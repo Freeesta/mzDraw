@@ -4542,6 +4542,52 @@ try {
     await want(pg, { atoms: 32 }); await frames(pg);
     await pdSame("pen");
   });
+  // tp-scheme-captions: the lines under a structure (its name, the m/z lines) take room in the pathway layout and the arrows are clipped at them; the page
+  // equals the replay of the golden requests of tests/data/log/pathway-captions.json (with the page's words for the status), by keyboard, by touch and by a pen
+  await step("pathway captions: with the m/z lines shown, the model added by keyboard is laid out with every caption clear; the page equals the replay of the golden; Arrange pathway down the page by a tap and by a pen equals the replay of the command, one undo step; the check counts no line on anything", async () => {
+    const capGold = JSON.parse(readFileSync(path.join(root, "tests/data/log/pathway-captions.json"), "utf8")).cases;
+    const PT = '[data-testid="d2-pathway-tree"]', SEL = '[id="d2-style-display.values"]';
+    const saved = what => pg.evaluate(`window.MZDRAW.save(${JSON.stringify(what)})`);
+    const words = await pg.evaluate("({ tentative: I18N.t('draw2.status.tentative'), not_detected: I18N.t('draw2.status.notDetected') })");
+    const replayed = (gold, out) => { const r = JSON.parse(JSON.stringify(gold.request)); r.commands[0].args.words = words; r.out = out; return pg.evaluate(q => window.MZDRAW.replay_glue(JSON.stringify(q)), r); };
+    const clear = async what => { const c = JSON.parse(await saved("pathway-check")); eq([c.engine, c.counts.under_box_overlaps, c.counts.arrow_box_crossings], [true, 0, 0], what + ": no line under a structure on anything"); };
+    // a new page: the ids of the drawing start at 1, as in the replay of the golden request
+    await ctx.close(); ({ ctx, pg, cx, cy } = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, hasTouch: true }));
+    await want(pg, { atoms: 0 });
+    // by keyboard: the select of the calculated values reached with the focus, then the model in the Add field and Enter
+    if (!(await pg.evaluate("document.querySelector('#d2-style-more').open"))) await pg.click("#d2-style-more summary");
+    await pg.focus(SEL); await pg.keyboard.press("End"); eq(await pg.inputValue(SEL), "mz");
+    await pg.fill("#d2-text", pdModel); await pg.focus("#d2-add"); await pg.keyboard.press("Enter");
+    await want(pg, { atoms: 32 }); await tool(pg, "fit"); await frames(pg);
+    const built = await saved("mzdraw"), svg = await saved("svg");
+    eq(built, await replayed(capGold[0], "mzdraw"), "keyboard: the document is the replay of the golden request");
+    eq(svg, await replayed(capGold[0], "svg"), "keyboard: the SVG is the replay of the golden request");
+    assert(svg.includes(">[M+H]+ 93.0699</text>") && svg.includes(">[M-H]- 121.0295</text>"), "the m/z lines of the engine are under the structures");
+    await clear("as built"); await shot(pg, "tp-scheme-captions");                                          // deviceScaleFactor 2
+    // by touch: the pathway is already laid out with its captions, so a tap on Arrange pathway changes nothing
+    await reveal(pg, PT); await pg.tap(PT); await frames(pg);
+    eq(await saved("mzdraw"), built, "tap: already laid out");
+    // down the page, by touch: the layout the same command gives natively for the same drawing, the arrows clipped at the captions
+    await pg.selectOption('[id="d2-style-pathway.dir"]', "down"); await until(pg, "JSON.parse(window.MZDRAW.style()).style['pathway.dir'] === 'down'");
+    const down = out => pg.evaluate(q => window.MZDRAW.replay_glue(JSON.stringify(q)), { import: built, set: ["pathway.dir=down", "display.values=mz"], commands: [{ command: "pathway:tree" }], out });
+    await reveal(pg, PT); await pg.tap(PT); await frames(pg);
+    const turned = await saved("mzdraw");
+    assert(turned !== built, "the layout moved the structures");
+    eq(turned, await down("mzdraw"), "tap: the document is the replay of the command"); eq(await saved("svg"), await down("svg"), "tap: the SVG is the replay of the command");
+    await clear("tap, down"); await tool(pg, "fit"); await shot(pg, "tp-scheme-captions-down");
+    await tool(pg, "undo"); eq(await saved("mzdraw"), built, "one undo step");
+    // by a pen: the same button, the same drawing; a second press changes nothing
+    const cdp = await pg.context().newCDPSession(pg);
+    const press = async () => {
+      await reveal(pg, PT);
+      const b = await pg.locator(PT).boundingBox(), px = b.x + b.width / 2, py = b.y + b.height / 2;
+      for (const [type, buttons] of [["mouseMoved", 0], ["mousePressed", 1], ["mouseReleased", 0]]) await cdp.send("Input.dispatchMouseEvent", { type, x: px, y: py, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+      await frames(pg);
+    };
+    await press(); eq(await saved("mzdraw"), turned, "pen: the same layout"); await clear("pen");
+    await press(); eq(await saved("mzdraw"), turned, "a second layout changes nothing");
+    await pg.selectOption('[id="d2-style-pathway.dir"]', "right"); await pg.selectOption(SEL, "off");
+  });
   await ctx.close();
 
   // plan-16: an agent's proposal shown as a layer, accepted or rejected hunk by hunk
