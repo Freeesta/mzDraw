@@ -43,6 +43,7 @@ I18N.add("en", {
   "draw2.import.skipped": "A drawing takes 64 records at a time; records of the file not read: {n}.",
   "draw2.import.queryAtoms": "Query atoms are not supported; read as R groups: {n}.",
   "draw2.import.queryBonds": "Query bonds are not supported; read as single bonds: {n}.",
+  "draw2.import.cxLabels": "CXSMILES atom labels are not kept; left out: {n}.",
   "draw2.import.sgroups": "S-groups are not supported; left out: {n}.",
   "draw2.import.dataLeft": "Data fields a drawing cannot hold (too many, too long, or with < or > in the name) were left out: {n}.",
   "draw2.import.runsAdjusted": "Formatting of texts that could not be kept as it was (a size, colour, font or length outside what a text can hold) was changed or left out: {n}.",

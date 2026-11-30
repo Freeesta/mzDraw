@@ -641,3 +641,170 @@ fn every_kind_of_import_note_comes_through_and_one_key_is_one_item() {
         .collect();
     assert_eq!(lines, [2, 4], "{v}");
 }
+
+fn note_items(line: &str) -> Vec<(String, u64)> {
+    let v: Value = serde_json::from_str(line).unwrap();
+    assert_eq!(v["format"], "draw-notes/1", "{line}");
+    (v["imported"].as_array().into_iter().flatten())
+        .map(|x| {
+            (
+                x["key"].as_str().unwrap().to_string(),
+                x["n"].as_u64().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_cxsmiles_polymer_group_and_atom_labels_are_said_in_the_import_notes() {
+    let tail = "*CC(*)C |$star_e;;;star_e;$,Sg:n:1,2,4::ht|";
+    let v = run(json!({"import": tail, "dry_run": true}));
+    assert_eq!(
+        v["imported"],
+        json!([{"key":"draw2.import.sgroups","n":1},{"key":"draw2.import.cxLabels","n":2}])
+    );
+    // a tail with nothing the drawing drops (a map, a coordinate list) says nothing; so does a plain SMILES
+    for plain in ["CCO", "CC[C@H](F)Cl |&1:2|", "[CH3:1]C |m:1:0|"] {
+        let v = run(json!({"import": plain, "dry_run": true}));
+        assert!(v.get("imported").is_none(), "{plain}: {v}");
+    }
+}
+
+#[test]
+fn the_plain_route_says_what_the_import_did_not_keep_as_one_json_line() {
+    // no `report`: the data is the bare output and the notes are a line of their own, for stderr
+    let r = replay_at(
+        &json!({"import": "*CC(*)C |$star_e;;;star_e;$,Sg:n:1,2,4::ht|", "out": "smiles"})
+            .to_string(),
+        7,
+    )
+    .unwrap();
+    assert_eq!(r.text, "[*]CC([*])C");
+    assert!(!r.notes.contains('\n'), "one line");
+    assert_eq!(
+        note_items(&r.notes),
+        [
+            ("draw2.import.sgroups".to_string(), 1),
+            ("draw2.import.cxLabels".to_string(), 2)
+        ]
+    );
+    assert_eq!(serde_json::from_str::<Value>(&r.notes).unwrap()["id"], 7);
+    // the `id` of the request wins over the index
+    let r = replay_at(
+        &json!({"id": "a", "import": "CC |Sg:n:0,1::ht|", "out": "smiles"}).to_string(),
+        7,
+    )
+    .unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&r.notes).unwrap()["id"], "a");
+    // a clean run is silent
+    assert!(
+        replay_at(&json!({"import": "CCO", "out": "smiles"}).to_string(), 0)
+            .unwrap()
+            .notes
+            .is_empty()
+    );
+    // the report route has its notes in the document, so no second line
+    let r = replay_at(
+        &json!({"import": "CC |Sg:n:0,1::ht|", "report": true}).to_string(),
+        0,
+    )
+    .unwrap();
+    assert!(r.notes.is_empty());
+}
+
+fn molfile_atoms(symbols: &[&str]) -> String {
+    let mut s = format!(
+        "$MOL\n\n  test\n\n{:>3}  0  0  0  0  0  0  0  0  0999 V2000\n",
+        symbols.len()
+    );
+    for (i, sym) in symbols.iter().enumerate() {
+        s += &format!(
+            "{:>10.4}{:>10.4}{:>10.4} {sym:<3} 0  0  0  0  0  0  0  0  0  0  0  0\n",
+            i as f64, 0.0, 0.0
+        );
+    }
+    s + "M  END\n"
+}
+
+#[test]
+fn every_query_file_of_the_plain_route_is_said_on_the_notes_line() {
+    // a V2000 file with query atoms, query bonds and an SRU group
+    let mol = "q\n\n  test\n  5  4  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.0000    0.0000    0.0000 A   0  0  0  0  0  0  0  0  0  0  0  0\n    2.0000    0.0000    0.0000 Q   0  0  0  0  0  0  0  0  0  0  0  0\n    3.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    4.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  5  0\n  2  3  1  0\n  3  4  8  0\n  4  5  1  0\nM  STY  1   1 SRU\nM  END\n";
+    let r = replay_at(&json!({"import": mol, "out": "smiles"}).to_string(), 0).unwrap();
+    assert_eq!(
+        note_items(&r.notes),
+        [
+            ("draw2.import.queryAtoms".to_string(), 2),
+            ("draw2.import.queryBonds".to_string(), 2),
+            ("draw2.import.sgroups".to_string(), 1)
+        ]
+    );
+    // V3000: an atom list and a multiple group
+    let v3 = "v3\n\n  test\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 3 2 1 0 0\nM  V30 BEGIN ATOM\nM  V30 1 C 0 0 0 0\nM  V30 2 [C,N] 1 0 0 0\nM  V30 3 C 2 0 0 0\nM  V30 END ATOM\nM  V30 BEGIN BOND\nM  V30 1 1 1 2\nM  V30 2 1 2 3\nM  V30 END BOND\nM  V30 BEGIN SGROUP\nM  V30 1 MUL 1 ATOMS=(1 2) XBONDS=(2 1 2) MULT=3\nM  V30 END SGROUP\nM  V30 END CTAB\nM  END\n";
+    let r = replay_at(&json!({"import": v3, "out": "smiles"}).to_string(), 0).unwrap();
+    assert_eq!(
+        note_items(&r.notes),
+        [
+            ("draw2.import.queryAtoms".to_string(), 1),
+            ("draw2.import.sgroups".to_string(), 1)
+        ]
+    );
+    // KET: a monomer and an S-group
+    let ket = json!({"root":{"nodes":[{"$ref":"mol0"},{"$ref":"monomer0"}]},
+        "mol0":{"type":"molecule","atoms":[{"label":"C","location":[0,0,0]},{"label":"C","location":[1,0,0]}],"bonds":[{"type":1,"atoms":[0,1]}],
+                "sgroups":[{"type":"SRU","atoms":[0,1],"connectivity":"ht","subscript":"n"}]},
+        "monomer0":{"type":"monomer","id":"1","alias":"A","templateId":"A"}});
+    let r = replay_at(
+        &json!({"import": ket.to_string(), "out": "smiles"}).to_string(),
+        0,
+    )
+    .unwrap();
+    let keys: Vec<String> = note_items(&r.notes).into_iter().map(|x| x.0).collect();
+    assert_eq!(keys, ["draw2.import.sgroups", "draw2.import.other"]);
+    // CDXML: an element list and brackets
+    let cdxml = "<?xml version=\"1.0\"?><CDXML><page><fragment><n id=\"1\" p=\"0 0\" Element=\"6\"/><n id=\"2\" p=\"30 0\" NodeType=\"ElementList\" ElementList=\"6 7\"/><n id=\"3\" p=\"60 0\" Element=\"6\"/><b id=\"4\" B=\"1\" E=\"2\"/><b id=\"5\" B=\"2\" E=\"3\"/><bracketedgroup id=\"9\" BracketUsage=\"SRU\" RepeatCount=\"n\"><bracketattachment id=\"10\"/></bracketedgroup><graphic id=\"11\" GraphicType=\"Bracket\" BracketType=\"SquareBrackets\" BoundingBox=\"0 0 10 10\"/></fragment></page></CDXML>";
+    let r = replay_at(&json!({"import": cdxml, "out": "smiles"}).to_string(), 0).unwrap();
+    let keys: Vec<String> = note_items(&r.notes).into_iter().map(|x| x.0).collect();
+    assert_eq!(keys, ["draw2.import.queryAtoms", "draw2.import.other"]);
+}
+
+#[test]
+fn an_rxn_agent_block_is_an_agent_above_the_arrow_not_a_reactant() {
+    let rxn = format!(
+        "$RXN\n\n  test\n\n  1  1  1\n{}{}{}",
+        molfile_atoms(&["C"]),
+        molfile_atoms(&["N"]),
+        molfile_atoms(&["O"])
+    );
+    let d = run(json!({"import": rxn, "report": true, "out": "mzdraw"}));
+    let doc: Value = serde_json::from_str(d["out"].as_str().unwrap()).unwrap();
+    let arrow = doc["objects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["t"] == "arrow")
+        .unwrap();
+    let (x1, x2) = (arrow["x"].as_f64().unwrap(), arrow["x2"].as_f64().unwrap());
+    let at = |el: &str| {
+        doc["atoms"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["el"] == el)
+            .unwrap()
+            .clone()
+    };
+    // reactant before the tail, product past the head, the agent between them and off the arrow's line
+    assert!(at("C")["x"].as_f64().unwrap() < x1);
+    assert!(at("N")["x"].as_f64().unwrap() > x2);
+    let o = at("O");
+    assert!(o["x"].as_f64().unwrap() > x1 && o["x"].as_f64().unwrap() < x2);
+    assert!(o["y"].as_f64().unwrap() != arrow["y"].as_f64().unwrap());
+    // and an RXN file written back gives the third count again: the agent kept its role
+    let back = run(json!({"import": rxn, "report": true, "out": "rxn"}));
+    let text = back["out"].as_str().unwrap();
+    assert!(
+        text.lines().nth(4).unwrap().starts_with("  1  1  1"),
+        "{text}"
+    );
+}

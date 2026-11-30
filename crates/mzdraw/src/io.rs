@@ -37,6 +37,8 @@ pub struct Imported {
     pub other: usize,
     /// Enhanced-stereo groups "and" / "or": the centres are drawn with their wedges, the grouping is not kept.
     pub stereo_groups: usize,
+    /// CXSMILES atom labels (`$...$`) the drawing does not keep (the `*` atoms get their R label from the SMILES itself): counted.
+    pub cx_labels: usize,
     /// Fields that should hold an atom-to-atom map and hold no whole number 1..=999 (negative, above 999, not a number): read as no map.
     pub maps_left: usize,
     /// Structures with one map number on more than one atom: kept as read.
@@ -85,6 +87,7 @@ impl Imported {
             ("draw2.import.queryAtoms", self.query_atoms),
             ("draw2.import.queryBonds", self.query_bonds),
             ("draw2.import.sgroups", self.sgroups),
+            ("draw2.import.cxLabels", self.cx_labels),
             ("draw2.import.stereoGroups", self.stereo_groups),
             ("draw2.import.runsAdjusted", self.runs_adjusted),
             ("draw2.import.textCut", self.text_cut),
@@ -813,6 +816,27 @@ pub fn import(text: &str) -> Result<(Document, Imported), &'static str> {
     checked(all, info, "error.draw2.smiles")
 }
 
+/// What a CXSMILES tail (` |...|`) says that the drawing does not keep, counted in `info`: the polymer and data S-groups (`Sg:`,
+/// `SgD:`, as the S-groups of a molfile) and the atom labels (`$a;b;$`, the non-empty ones).
+fn cx_features(tail: &str, info: &mut Imported) {
+    let Some(body) = tail.trim().strip_prefix('|') else {
+        return;
+    };
+    let body = body.split('|').next().unwrap_or("");
+    let mut rest = body.to_string();
+    if let Some(a) = body.find('$')
+        && let Some(n) = body[a + 1..].find('$')
+    {
+        let labels = &body[a + 1..a + 1 + n];
+        info.cx_labels += labels.split(';').filter(|l| !l.is_empty()).count();
+        rest = format!("{}{}", &body[..a], &body[a + n + 2..]);
+    }
+    info.sgroups += rest
+        .split(',')
+        .filter(|f| f.starts_with("Sg:") || f.starts_with("SgD:"))
+        .count();
+}
+
 /// One molecule of a SMILES (with its CXSMILES tail): its dative bonds (`->`, `<-`, `rsmiles::datives`) made bonds of the kind
 /// `dative` from the donor to the acceptor, its R groups and its atom maps read. `None` when the reader refuses it.
 fn smiles_molecule(smiles: &str, info: &mut Imported) -> Option<Document> {
@@ -823,6 +847,7 @@ fn smiles_molecule(smiles: &str, info: &mut Imported) -> Option<Document> {
     let plain = plain + tail;
     let (clean, labels) = formats::r_atoms(&plain);
     let m = Mol::from_smiles(&clean).ok()?;
+    cx_features(tail, info);
     let (mut d, placeholder) = labelled(&m, labels, info);
     d.set_maps(crate::maps::of_smiles(&plain), info);
     info.placeholder |= placeholder;

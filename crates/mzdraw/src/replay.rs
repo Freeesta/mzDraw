@@ -497,6 +497,9 @@ pub struct Reply {
     pub ok: bool,
     /// The output was `pathway-check` and it found an error: a CLI answers with its own exit code (3), apart from a refusal (1).
     pub check_failed: bool,
+    /// The plain route (no `report`, `dry_run` or `expect`) says what the import and the output did not keep here, as ONE JSON line
+    /// `draw-notes/1` (`outcome::notes_line`) for the diagnostics channel (a CLI writes it on stderr); empty when there is nothing to say.
+    pub notes: String,
 }
 
 /// The output `Editor::save` writes, or the context menu of `context:<x>,<y>` (for the golden parity of the menu).
@@ -591,6 +594,7 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
             text,
             ok: true,
             check_failed: false,
+            notes: String::new(),
         });
     }
     let mut e = Editor {
@@ -720,6 +724,7 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
             text,
             ok: true,
             check_failed: false,
+            notes: String::new(),
         });
     }
     if let Some(select) = &r.values {
@@ -729,6 +734,7 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
             text,
             ok: true,
             check_failed: false,
+            notes: String::new(),
         });
     }
     if let Some((select, form, keys)) = &r.props {
@@ -744,6 +750,7 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
             text,
             ok: true,
             check_failed: false,
+            notes: String::new(),
         });
     }
     // the numbers an export draws under the structures (`display.values` mass and mz, or a molecule's chosen lines)
@@ -787,10 +794,13 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
         },
     };
     if !r.envelope() {
-        return written.map_err(fail_out).map(|text| Reply {
+        let text = written.map_err(fail_out)?;
+        let lost = e.lost_on_save(r.out.as_deref().unwrap_or(crate::brand::SLUG));
+        return Ok(Reply {
             text,
             ok: true,
             check_failed: e.check_failed.get(),
+            notes: crate::outcome::notes_line(&n.to_string(), r.id.as_ref(), &imported, &lost),
         });
     }
     // an `out` the request cannot mean is an invalid request whatever the verdict; a refusal of the drawing (no arrow, no SMILES) only counts when it is written
@@ -844,5 +854,6 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
         ok: outcome.ok(),
         text: outcome.json(),
         check_failed: e.check_failed.get(),
+        notes: String::new(),
     })
 }

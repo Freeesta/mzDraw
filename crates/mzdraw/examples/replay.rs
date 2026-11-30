@@ -1,6 +1,6 @@
 //! Native twin of the `.wasm` export `replay`, for the parity test: reads a request on stdin, writes the output on stdout; a refusal
 //! goes to stderr as `{"error_key", "params": {"id"}}` with exit code 1. A `draw-result/1` document with `ok` false is a verdict: it
-//! is written on stdout and the exit code is 1 too. `MZDRAW_REQUEST_N` is the index of the request in its batch (default 0).
+//! is written on stdout and the exit code is 1 too. What the import or the output did not keep goes to stderr as one `draw-notes/1` JSON line (plain route only). `MZDRAW_REQUEST_N` is the index of the request in its batch (default 0).
 
 use std::io::Read;
 
@@ -16,6 +16,10 @@ fn main() {
     match mzdraw::replay::replay_at(&request, n) {
         Ok(r) => {
             print!("{}", r.text);
+            // what the import or the output did not keep, as one JSON line on stderr (the data stays on stdout)
+            if !r.notes.is_empty() {
+                eprintln!("{}", r.notes);
+            }
             if !r.ok {
                 std::process::exit(1);
             }
