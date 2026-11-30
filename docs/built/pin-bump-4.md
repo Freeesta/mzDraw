@@ -12,7 +12,7 @@ The pin alone moved no golden: with only `Cargo.toml` and `Cargo.lock` changed, 
 
 ## What the engine says now, and where it goes
 
-`cip/1` at this pin answers in four ways that leave something without a label. None is silent in mzDraw; each is an item of `lost` of a `draw-result/1` for a picture (`svg`, `pdf`, `png`) and a note of the page (`cip_notes`, the live line and the export note).
+`cip/1` at this pin answers in five ways that leave something without a label (the rows of the table: two refusals by a limit, the skip, the capped centres, any other error). None is silent in mzDraw; each is an item of `lost` of a `draw-result/1` for a picture (`svg`, `pdf`, `png`) and a note of the page (`cip_notes`, the live line and the export note).
 
 | engine | mzDraw `lost` key | `stage` | counted |
 |---|---|---|---|
@@ -22,7 +22,7 @@ The pin alone moved no golden: with only `Cargo.toml` and `Cargo.lock` changed, 
 | an answer with `capped` (centres whose own digraph passed the cap; the others are labelled) | `draw2.export.cipCentresCapped` | none | centres |
 | any other error | `draw2.export.cipFailed` (as before) | none | structures |
 
-A refusal is read by its key, `stage` and `atoms` alone (`cip::Refusal::engine`): the item is `{"key","n","stage","atoms"}`, one per key, stage and atoms, `n` the structures it stands for. The other params of the engine (`elements`, `work`, `limit`, `nodes`) are numbers that move with the engine: they are not kept, not compared and not written. A stage this version does not know is written empty, never made up. The page's note is one per key (`{n}` structures). `docs/schemas/draw-result-1.json` has the two optional fields of the item.
+A refusal is read by its key, `stage` and `atoms` alone (`cip::Refusal::engine`): the item is `{"key","n","stage","atoms"}`, one per key, stage and atoms, `n` the structures it stands for. The other params of the engine (`elements`, `work`, `limit`, `nodes`) are numbers that move with the engine: they are not kept, not compared and not written. A stage this version does not know is written empty, never made up. The page's note is one per key (`{n}` structures). A centre of `capped` that is no atom of the drawing (an atom of an expanded abbreviation, which is not drawn) is left out of the count, as the label of such an atom is left out of the picture: the note counts drawn centres. `docs/schemas/draw-result-1.json` has the two optional fields of the item.
 
 Found on the way: the `skip` of an answer was read as "no stereo" before. A structure of 401 to 500 atoms (over the engine's own limit, under the editor's cap) with drawn centres was drawn without labels and without a word. It is `draw2.export.cipSkipped` now.
 
@@ -41,7 +41,7 @@ Tests changed because the behaviour they pinned changed (stated here, rule 5): t
 
 ## `stereo.group`
 
-`draw_edit/1` of the pinned `mzlab-feat` has `stereo.group` (`chem/edit.rs`, with `atom.add`, `atom.set`, `bond.add`, `bond.set`, `remove`, `move`, `merge`): the CLI parity of the shape of the operation is engine-side too. `docs/built/enhanced-stereo-groups.md` and its queue row say so.
+`draw_edit/1` of the pinned `mzlab-feat` has `stereo.group`: checked in the source of mzLab at `5c74fbfb72e91c21b03269671b660fa72911290f`, `crates/mzlab-feat/src/chem/edit.rs`, the arm `"stereo.group" => ed.stereo_group(&op)` of the dispatch of the operations (its rules in `chem/edit_group.rs`, its tests in `chem/edit_group_tests.rs`; with `atom.add`, `atom.set`, `bond.add`, `bond.set`, `remove`, `move`, `merge`): the CLI parity of the shape of the operation is engine-side too. `docs/built/enhanced-stereo-groups.md` and its queue row say so.
 
 ## Tests
 
@@ -53,7 +53,7 @@ fmt, clippy (`-D warnings`), `cargo test --locked`, `tools/build_site.sh` (build
 
 ## Not built
 
-- The cost of a refusal is the engine's work limit, per structure, each time the drawing changes while `display.cip` is on: a drawing of many structures that are each refused pays it once per structure. That was so before this slice (the old caps let such structures through); no budget across the structures of a drawing was added.
-- The page says one note per key, with the count; the stage and the atoms are in `draw-result/1` only. No e2e step was added: the page's code path (`cip_notes`) is unchanged, only the keys it is given are new.
+- No budget across the structures of a drawing: the cost of a refusal is the engine's work limit, per structure, each time the drawing changes while `display.cip` is on, and a drawing of many structures that are each refused pays it once per structure. More structures reach that limit than before this slice: a piece with defined sites and more than 16 open sites used to be stopped by the cap on open sites at no cost (and without a label); it is now given to the engine, which labels it when it can and otherwise refuses it at its work limit (about the cost of the pieces of defined sites alone that the old cap already let through, as the test measures).
+- The page says one note per key, with the count; the stage and the atoms are in `draw-result/1` only. One e2e step ("cip refused (pin-bump-4)", keyboard) shows the live note `draw2.export.cipTooComplex` of a refused structure; the other three new keys are covered natively and by the golden cases, not in the browser.
 - The engine's `query` and `kekule` skips are mapped and unit-tested by their reason; no drawing of the editor was found that makes the engine answer them, so no test on the real engine shows one.
 - The V3000 reader of `mzlab-mol` still takes an atom that is no defined centre out of its collection without a word (said in `enhanced-stereo-groups.md`); not looked at here.
