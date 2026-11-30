@@ -942,6 +942,7 @@ I18N.add("en", {
   "pathway.crossing": "This arrow runs through the box of another structure.",
   "pathway.edgeCrossing": "These two arrows cross each other.",
   "pathway.labelOverlap": "The text of this arrow (estimated box) overlaps a structure or another text.",
+  "pathway.underOverlap": "The lines under this structure (its name, its values) overlap another structure, its lines or an arrow.",
   "pathway.isotopesNotCompared": "This structure has isotopes: formulas and formula changes were compared by element only; masses do count the isotopes.",
   "pathway.edgeUnlabelled": "This arrow has no label.",
   "pathway.edgeUnchecked": "This arrow could not be checked: no honest formula change for the two structures, or a numeric label without the mass engine.",
