@@ -1272,3 +1272,68 @@ fn infeasible(r: &[Rect], w: f64, h: f64) -> bool {
         || need(Dock::Left) > room * cols(Dock::Left, 0.0)
         || need(Dock::Right) > room * cols(Dock::Right, width(Dock::Left))
 }
+
+#[test]
+fn the_places_along_the_tools_palette_follow_the_room() {
+    use mzdraw::tool_groups::{rows_for, ROWS, SLOTS};
+    // a tall room keeps the two columns of eight; a shorter one gets the fewest columns that fit, evened out
+    for (room, rows) in [
+        (2000.0, 8),
+        (372.0, 8),
+        (371.0, 6),
+        (336.0, 6),
+        (328.0, 6),
+        (284.0, 6),
+        (283.0, 4),
+        (258.0, 4),
+        (196.0, 4),
+        (195.0, 3),
+        (152.0, 3),
+        (151.0, 2),
+        (10.0, 2),
+        (0.0, 2),
+        (-5.0, 2),
+        (f64::NAN, 2),
+        (f64::INFINITY, 2),
+    ] {
+        assert_eq!(rows_for(room), rows, "room {room}");
+    }
+    for room in 0..2000 {
+        let rows = rows_for(f64::from(room));
+        assert!((2..=ROWS).contains(&rows));
+        // the column fits the room wherever more than the least fits, with the frame of the palette
+        if rows > 2 {
+            assert!(rows as f64 * 44.0 + 20.0 <= f64::from(room), "room {room}");
+        }
+        // no column more than the fewest that hold every place
+        let columns = SLOTS.len().div_ceil(rows);
+        assert!((columns - 1) * rows < SLOTS.len());
+    }
+    // the answer for the page: a phone in landscape (844x390, 700x320) with the palettes as the page measures them on a finger
+    let rows_at = |l: &mut Layout, w: f64, h: f64, sizes: &[(String, f64, f64)]| {
+        let a: serde_json::Value = serde_json::from_str(&l.arranged_json(w, h, sizes)).unwrap();
+        a["rows"].as_u64().unwrap()
+    };
+    let measured = |tools: (f64, f64)| -> Vec<(String, f64, f64)> {
+        vec![
+            ("tools".into(), tools.0, tools.1),
+            ("file".into(), 282.0, 62.0),
+            ("history".into(), 106.0, 62.0),
+            ("edit".into(), 62.0, 62.0),
+            ("view".into(), 150.0, 62.0),
+        ]
+    };
+    let mut l = Layout::default();
+    assert_eq!(rows_at(&mut l, 1280.0, 800.0, &measured((106.0, 370.0))), 8);
+    assert_eq!(rows_at(&mut l, 844.0, 390.0, &measured((106.0, 370.0))), 6);
+    // the page measures the palette again with the new rows: the answer does not move (it depends on the room, not on the palette)
+    assert_eq!(rows_at(&mut l, 844.0, 390.0, &measured((150.0, 282.0))), 6);
+    assert_eq!(rows_at(&mut l, 700.0, 320.0, &measured((150.0, 282.0))), 4);
+    assert_eq!(rows_at(&mut l, 700.0, 320.0, &measured((194.0, 194.0))), 4);
+    // and the palette of that many rows stands clear of the top row and inside the page
+    let (rects, area) = l.arrange(700.0, 320.0, &measured((194.0, 194.0)));
+    let tools = rects.iter().find(|r| r.id == "tools").unwrap();
+    assert!(tools.y >= 62.0 && tools.y + tools.h <= 320.0 && area[2] >= 240.0);
+    // back on a tall page the two columns of eight are back
+    assert_eq!(rows_at(&mut l, 1280.0, 800.0, &measured((194.0, 194.0))), 8);
+}

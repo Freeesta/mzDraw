@@ -145,8 +145,29 @@ pub const SLOTS: [Slot; 16] = [
     Slot::Group(&TEXT),
 ];
 
-/// Places in a column of the palette: it is two columns of 44 px, 8 rows each.
+/// Places in a column of the palette where the page is tall enough: it is two columns of 44 px, 8 rows each.
 pub const ROWS: usize = 8;
+
+/// The side of a place of the palette in pixels (a target of 44 px, WCAG 2.5.5).
+const PLACE: f64 = 44.0;
+/// What a palette adds around its places (padding and frame; the widest the page gives it, on a finger).
+const CHROME: f64 = 20.0;
+/// The fewest places along the palette, however small the room.
+const MIN_ROWS: usize = 2;
+
+/// The places along the palette (a column of it, or a row when it lies) that fit `room` pixels: `ROWS` where they fit; else the
+/// fewest columns that hold every place within the room, evened out (16 places in 138 to 329 px: 3 columns of 6, 4 of 4, 6 of 3, 8 of 2).
+pub fn rows_for(room: f64) -> usize {
+    let fit = ((room - CHROME) / PLACE).floor();
+    // a room that is not a number, or too small for anything, gets the least
+    let most = if fit.is_finite() && fit >= MIN_ROWS as f64 {
+        (fit as usize).min(ROWS)
+    } else {
+        MIN_ROWS
+    };
+    let columns = SLOTS.len().div_ceil(most);
+    SLOTS.len().div_ceil(columns)
+}
 
 pub const GROUPS: [&Group; 6] = [&BONDS, &RINGS, &ATOMS, &CHARGES, &OBJECTS, &TEXT];
 

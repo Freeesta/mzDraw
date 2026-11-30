@@ -314,8 +314,12 @@ function measure() {
 export function layout() {
   const w = innerWidth, h = innerHeight;
   let a = JSON.parse(ed().palettes(w, h, ""));
+  // the places along the general tools palette are the module's (fewer on a short page): set before the sizes are measured
+  const rows = (/** @type {any} */ x) => { for (const p of Object.values(pals)) if (p.general) p.items.style.setProperty("--rows", x.rows); };
+  rows(a);
   for (const r of a.palettes) shape(r);
   a = JSON.parse(ed().palettes(w, h, JSON.stringify(measure())));
+  rows(a);
   last = a;
   faces(a.slots);
   for (const r of a.palettes) { shape(r); const el = pals[r.id]?.el; if (el) { el.style.left = r.x + "px"; el.style.top = r.y + "px"; } }
