@@ -1084,23 +1084,97 @@ pub fn captions(
     adducts: &[String],
     measured: &[Entry],
 ) -> Vec<Caption> {
-    captions_titled(doc, mode, adducts, measured, false)
+    captions_titled(doc, mode, adducts, measured, Legend::default())
 }
 
-/// `captions`, and with `titles` (`display.titles`) the title of a structure (`atom.title`) is its first line, its legend.
+/// The words IUPAC gives for a mixture of enantiomers and for one enantiomer of unknown configuration (2006 recommendations,
+/// ST-6), written under the structure.
+pub const AND_ENANTIOMER: &str = "and enantiomer";
+pub const OR_ENANTIOMER: &str = "or enantiomer";
+
+/// The structures whose enhanced-stereo groups can be said in words (`display.stereo_labels=words`): for every atom of such a
+/// structure, the words. A structure is one when its atoms hold exactly one group, an `and` or an `or` group, and every centre
+/// drawn in it (the narrow end of a solid or hashed wedge) is in that group: then "and enantiomer" (or "or enantiomer") says
+/// the whole of it. Any other structure with a group (two groups, an `abs` beside an `and`, a wedged centre outside the group)
+/// is not in the map: its groups are said by the labels at its centres. Linear in the atoms and bonds; empty without a group.
+pub fn stereo_words(doc: &Document) -> std::collections::HashMap<u32, &'static str> {
+    use std::collections::{HashMap, HashSet};
+    let mut out = HashMap::new();
+    if !doc.atoms.iter().any(crate::doc::Atom::has_stg) {
+        return out;
+    }
+    let group: HashMap<u32, String> = (doc.atoms.iter())
+        .filter(|a| a.has_stg())
+        .map(|a| (a.id, a.stg()))
+        .collect();
+    let wedged: HashSet<u32> = (doc.bonds.iter())
+        .filter(|b| matches!(b.s, 1 | 2))
+        .map(|b| b.a)
+        .collect();
+    for piece in crate::layout::pieces(doc) {
+        let mut groups = piece.iter().filter_map(|id| group.get(id));
+        let Some(first) = groups.next() else {
+            continue;
+        };
+        let words = if first.starts_with("and") {
+            AND_ENANTIOMER
+        } else if first.starts_with("or") {
+            OR_ENANTIOMER
+        } else {
+            continue;
+        };
+        let whole = groups.all(|g| g == first)
+            && (piece.iter()).all(|id| !wedged.contains(id) || group.contains_key(id));
+        if whole {
+            out.extend(piece.iter().map(|id| (*id, words)));
+        }
+    }
+    out
+}
+
+/// What a caption says besides the values: the title of each structure as its legend (`display.titles`), and the words of its
+/// enhanced-stereo group (`display.stereo_labels=words`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Legend {
+    pub titles: bool,
+    pub words: bool,
+}
+
+impl Legend {
+    /// The legend a style asks for.
+    pub fn of(style: &crate::settings::Style) -> Legend {
+        Legend {
+            titles: style.titles,
+            words: style.stereo == crate::settings::StereoLabels::Words,
+        }
+    }
+}
+
+/// `captions`, and with `says.titles` (`display.titles`) the title of a structure (`atom.title`) is a line of its own, its
+/// legend; with `says.words` the words of `stereo_words` are the first line of a structure they say (nearest to the drawing,
+/// before the title and the values).
 pub fn captions_titled(
     doc: &Document,
     mode: Mode,
     adducts: &[String],
     measured: &[Entry],
-    titles: bool,
+    says: Legend,
 ) -> Vec<Caption> {
-    let titled = titles && doc.atoms.iter().any(|a| !a.title().is_empty());
+    let titled = says.titles && doc.atoms.iter().any(|a| !a.title().is_empty());
+    let words = if says.words {
+        stereo_words(doc)
+    } else {
+        Default::default()
+    };
     if doc.atoms.is_empty()
-        || (mode == Mode::Off && !titled && doc.atoms.iter().all(|a| a.cap().is_empty()))
+        || (mode == Mode::Off
+            && !titled
+            && words.is_empty()
+            && doc.atoms.iter().all(|a| a.cap().is_empty()))
     {
         return Vec::new();
     }
+    let words_of = |s: &Structure| s.ids.first().and_then(|id| words.get(id)).copied();
     // the title of a structure: the first of its atoms (in pool order) that has one
     let title_of = |s: &Structure| -> String {
         if !titled {
@@ -1115,7 +1189,12 @@ pub fn captions_titled(
     let sc = scan(doc);
     (sc.structures.iter().enumerate())
         .filter(|(_, s)| !s.ids.is_empty())
-        .filter(|(_, s)| mode != Mode::Off || !s.cap.is_empty() || !title_of(s).is_empty())
+        .filter(|(_, s)| {
+            mode != Mode::Off
+                || !s.cap.is_empty()
+                || !title_of(s).is_empty()
+                || words_of(s).is_some()
+        })
         .map(|(k, s)| {
             let held = (measured.iter()).find(|e| e.matches(s));
             let now = held.and_then(|e| e.result.as_ref().ok());
@@ -1141,11 +1220,10 @@ pub fn captions_titled(
                 )
             };
             let title = title_of(s);
-            let lines = if title.is_empty() {
-                lines
-            } else {
-                std::iter::once(title).chain(lines).collect()
-            };
+            let lines: Vec<String> = (words_of(s).map(str::to_string).into_iter())
+                .chain((!title.is_empty()).then_some(title))
+                .chain(lines)
+                .collect();
             Caption {
                 anchor: s.anchor,
                 x: (s.bbox[0] + s.bbox[2]) / 2.0,
