@@ -4451,7 +4451,45 @@ try {
       eq(file, tp9Gold[kind], kind + ": the golden");
       eq(await pg.innerText("#d2-ex-note"), "", "nothing was left empty: no note");
     }
-    const rows = tp9Gold["tptable-csv"].trim().split("\n"); eq([rows.length, rows[0].split(",").length], [14, 15]);
+    const rows = tp9Gold["tptable-csv"].trim().split("\n"); eq([rows.length, rows[0].split(",").length], [14, 16]);
+  });
+  // tp-reaction-type: the reaction of an edge of a model stands before the label of its arrow and is the last column of the TP table; the downloads are the
+  // goldens of tests/data/log/tp-reaction.json (masses of the engine of the bridge), by keyboard, by touch and by a pen
+  await step("reaction type: a model whose edges name their reaction is added by keyboard, the arrows say it; the TP table (CSV by keyboard and by a tap, JSON by a pen) has it as its last column and is the golden; the check reads it", async () => {
+    const rx = JSON.parse(readFileSync(path.join(root, "tests/data/log/tp-reaction.json"), "utf8")).values;
+    await tool(pg, "clear"); await want(pg, { atoms: 0 });
+    await pg.fill("#d2-text", JSON.stringify(rx[0].request.commands[0].args.model)); await pg.focus("#d2-add"); await pg.keyboard.press("Enter");
+    await want(pg, { atoms: 31 }); await tool(pg, "fit"); await frames(pg);
+    const svg = await pg.evaluate("window.MZDRAW.save('svg')");
+    assert(svg.includes(">hydroxylation +O</text>") && svg.includes(">alcohol oxidation -2H</text>"), "the reaction stands before the label of each arrow");
+    await shot(pg, "tp-reaction-type");                                                                        // deviceScaleFactor 2
+    const c = JSON.parse(await pg.evaluate("window.MZDRAW.save('pathway-check')"));
+    eq([c.ok, c.engine, c.edges.map(e => e.reaction).sort()], [true, true, ["alcohol oxidation", "hydroxylation", "hydroxylation"]]);
+    // by keyboard: the CSV entry of the Save list focused and pressed with Enter
+    await reveal(pg, "#d2-ex-tptable-csv"); await pg.focus("#d2-ex-tptable-csv");
+    let [dl] = await Promise.all([pg.waitForEvent("download"), pg.keyboard.press("Enter")]);
+    const csv = readFileSync(await dl.path(), "utf8");
+    eq(csv, rx[0].out, "keyboard: the CSV is the golden");
+    const lines = csv.trim().split("\n"); assert(lines[0].endsWith(",identifier,reaction") && lines.filter(l => l.endsWith(",hydroxylation")).length === 2 && lines.some(l => l.endsWith(",alcohol oxidation")), "the last column is the reaction");
+    // by touch: the same entry tapped
+    await reveal(pg, "#d2-ex-tptable-csv");
+    let b = await pg.locator("#d2-ex-tptable-csv").boundingBox();
+    [dl] = await Promise.all([pg.waitForEvent("download"), pg.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2)]);
+    eq(readFileSync(await dl.path(), "utf8"), rx[0].out, "tap: the CSV is the golden");
+    // by a pen: the JSON entry
+    const cdp = await pg.context().newCDPSession(pg);
+    await reveal(pg, "#d2-ex-tptable");
+    b = await pg.locator("#d2-ex-tptable").boundingBox();
+    const px = b.x + b.width / 2, py = b.y + b.height / 2;
+    [dl] = await Promise.all([pg.waitForEvent("download"), (async () => { for (const [type, buttons] of [["mouseMoved", 0], ["mousePressed", 1], ["mouseReleased", 0]]) await cdp.send("Input.dispatchMouseEvent", { type, x: px, y: py, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 }); })()]);
+    eq(readFileSync(await dl.path(), "utf8"), rx[1].out, "pen: the JSON is the golden");
+    // a reaction that cannot stand before a label: nothing is added, the line of the edge is named
+    const bad = JSON.parse(JSON.stringify(rx[0].request.commands[0].args.model)); bad.edges[0].reaction = "O-Dealkylation";
+    const before = await pg.evaluate("window.MZDRAW.save('mzdraw')");
+    await pg.fill("#d2-text", JSON.stringify(bad)); await pg.focus("#d2-add"); await pg.keyboard.press("Enter");
+    await until(pg, "document.querySelector('#d2-note').textContent.length > 0");
+    eq(await pg.evaluate("window.MZDRAW.save('mzdraw')"), before, "nothing was added");
+    eq(JSON.parse(await pg.evaluate("window.MZDRAW.state()")).notice.what, "5", "the line of the failing edge");
   });
   await step("TP table says what it left empty: a salt, a charged structure and an adduct the engine lacks are three notes in words, and the file is still written", async () => {
     await tool(pg, "clear"); await want(pg, { atoms: 0 });

@@ -61,7 +61,8 @@ fn the_columns_are_in_the_order_of_the_contract_and_every_row_has_them_all() {
             "form_diff",
             "mass_diff",
             "level",
-            "identifier"
+            "identifier",
+            "reaction"
         ]
     );
     let e_text = || editor(TP12).save("tptable").unwrap();

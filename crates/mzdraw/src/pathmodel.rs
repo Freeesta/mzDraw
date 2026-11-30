@@ -4,8 +4,12 @@
 //! {"format":"pathway/1",
 //!  "nodes":[{"id":"P","smiles":"c1ccccc1C","label":"Parent","ion":"[M+H]+","mz":93.07,"rt":4.2,
 //!            "status":"observed","generation":0,"branch":"A","formula":"C7H8"}],
-//!  "edges":[{"from":"P","to":"M1","label":"+O"}]}
+//!  "edges":[{"from":"P","to":"M1","label":"+O","reaction":"hydroxylation"}]}
 //! ```
+//!
+//! `reaction` is the reaction type of an edge (tp-reaction-type): a word of 1 to 64 characters written before the label of the arrow
+//! (`hydroxylation +O`; before the computed delta when the edge has no `label`), which is where the checks and the TP table read it
+//! (`pathcheck::reaction_of`). A word that could not be read back as it is (`pathcheck::reaction_ok`) is `pathEdgeReaction`.
 //!
 //! The model is no new drawing code: the nodes become the rows of a TP list (`tp_list`: structures, anchored arrows, orientation,
 //! the tidy-tree layout of `pathway:tree`, formula deltas on the arrows) and a few plain operations are added on the same copy of the
@@ -66,6 +70,7 @@ const EDGE_SHAPE: &str = "error.draw2.pathEdgeShape";
 const EDGE_END: &str = "error.draw2.pathEdgeEnd";
 const EDGE_LOOP: &str = "error.draw2.pathEdgeLoop";
 const EDGE_DUP: &str = "error.draw2.pathEdgeDup";
+const EDGE_REACTION: &str = "error.draw2.pathEdgeReaction";
 
 /// One node of a model.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -88,6 +93,8 @@ pub struct Edge {
     pub from: String,
     pub to: String,
     pub label: String,
+    /// The reaction type, written before the label of the arrow; empty for none.
+    pub reaction: String,
 }
 
 /// A model that passed its own checks.
@@ -260,6 +267,11 @@ pub fn parse(v: &Value) -> Result<Model, Failure> {
                     .filter(|s| s.trim() == s)
                     .map(|s| e.label = s)
                     .ok_or(EDGE_SHAPE),
+                "reaction" => val
+                    .as_str()
+                    .filter(|s| crate::pathcheck::reaction_ok(s))
+                    .map(|s| e.reaction = s.to_string())
+                    .ok_or(EDGE_REACTION),
                 _ => Err(EDGE_SHAPE),
             };
             if let Err(k) = r {
@@ -373,14 +385,25 @@ pub fn build_ops(
         head.extend(extra.into_iter().map(|(k, v)| (k.to_string(), v)));
         ops.push(Op::AtomData { id: at, data: head });
     }
-    for e in model.edges.iter().filter(|e| !e.label.is_empty()) {
+    for e in (model.edges.iter()).filter(|e| !e.label.is_empty() || !e.reaction.is_empty()) {
         let (Some(&f), Some(&t)) = (anchor.get(&e.from), anchor.get(&e.to)) else {
             continue;
         };
         if let Some(o) = scratch.objects.iter().find(|o| o.from == f && o.to == t) {
+            // the reaction type stands before the label of the model, or before the delta the import wrote
+            let label = if e.label.is_empty() {
+                &o.text
+            } else {
+                &e.label
+            };
+            let text = [e.reaction.as_str(), label.as_str()]
+                .into_iter()
+                .filter(|p| !p.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
             ops.push(Op::ObjSet {
                 id: o.id,
-                text: Some(e.label.clone()),
+                text: Some(text),
                 runs: None,
                 x2: None,
                 y2: None,
@@ -393,7 +416,7 @@ pub fn build_ops(
     }
     // the layout ran before the labels of the model were set: run it again on the drawing as it now is, so that the room for the text of
     // each arrow is the room for the text it really has (the rule `label` of tp-05), and the arrows are routed to the moved structures
-    if model.edges.iter().any(|e| !e.label.is_empty()) {
+    if (model.edges.iter()).any(|e| !e.label.is_empty() || !e.reaction.is_empty()) {
         let mut again = doc.clone();
         again.apply(&ops).map_err(key)?;
         // the gap between two columns is at least the width of the widest text plus a margin: the horizontal text of an arrow then has
