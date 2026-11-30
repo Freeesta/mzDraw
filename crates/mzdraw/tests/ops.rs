@@ -430,16 +430,27 @@ fn random_step(s: &Session, r: &mut Rng) -> Vec<Op> {
             }
             vec![a]
         }
-        2 => vec![bond(atom(r), atom(r), 1 + r.next(3) as u8)],
+        2 => {
+            // a bond of order 1 to 3, and a wedge mark on some (refused where the mark does not fit the order)
+            let (o, s) = (1 + r.next(3) as u8, [0, 0, 1, 2, 3][r.next(5)]);
+            vec![Op::BondAdd {
+                id: None,
+                a: atom(r),
+                b: atom(r),
+                o,
+                s,
+            }]
+        }
         3 => vec![Op::AtomSet {
             // atom-to-atom maps: set, changed, taken away (0) and refused (above 999)
             map: [None, Some(0), Some(1), Some(7), Some(999), Some(1000)][r.next(6)],
             id: atom(r),
             el: Some(els[r.next(els.len())].into()),
             chg: Some(r.next(5) as i8 - 2),
-            iso: None,
-            rad: None,
-            h: None,
+            // an isotope, a radical (above three is clamped) and an explicit hydrogen count: left, set, taken to zero
+            iso: [None, None, Some(0), Some(13), Some(2000)][r.next(5)],
+            rad: [None, None, Some(0), Some(2), Some(5)][r.next(5)],
+            h: [None, None, Some(0), Some(3)][r.next(4)],
             lab: None,
             // lone pairs: set, taken away, refused (above four)
             lp: [None, None, Some(0), Some(1), Some(2), Some(5)][r.next(6)],
@@ -722,6 +733,8 @@ fn random_step(s: &Session, r: &mut Rng) -> Vec<Op> {
 fn undo_restores_the_identical_document_and_redo_the_identical_result() {
     // the random steps reach lone pairs and anchored curves, and curves whose anchor went (or the property would say nothing of them)
     let (mut pairs, mut anchored, mut freed) = (0, 0, 0);
+    // and the atom fields iso, rad and h, and the wedge mark and the order of a bond, that `atom.set` and `bond.add` set
+    let (mut iso, mut rad, mut hyd, mut wedge, mut order) = (0, 0, 0, 0, 0);
     let mut anchored_once = std::collections::HashMap::new();
     for seed in 1..=40u64 {
         let mut r = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
@@ -741,6 +754,11 @@ fn undo_restores_the_identical_document_and_redo_the_identical_result() {
                 states.push(s.doc.to_json());
             }
             pairs += usize::from(s.doc.atoms.iter().any(|a| a.lp() > 0));
+            iso += usize::from(s.doc.atoms.iter().any(|a| a.iso > 0));
+            rad += usize::from(s.doc.atoms.iter().any(|a| a.rad > 0));
+            hyd += usize::from(s.doc.atoms.iter().any(|a| a.h.is_some()));
+            wedge += usize::from(s.doc.bonds.iter().any(|b| b.s != 0));
+            order += usize::from(s.doc.bonds.iter().any(|b| b.o > 1));
             anchored += usize::from(
                 (s.doc.objects.iter()).any(|o| o.t == ObjKind::Curve && (o.from != 0 || o.to != 0)),
             );
@@ -788,6 +806,11 @@ fn undo_restores_the_identical_document_and_redo_the_identical_result() {
         pairs > 20 && anchored > 20 && freed > 5,
         "{pairs} {anchored} {freed}"
     );
+    assert!(
+        iso > 20 && rad > 20 && hyd > 20 && wedge > 20 && order > 20,
+        "iso {iso}, rad {rad}, h {hyd}, wedge {wedge}, order {order}"
+    );
+    println!("states reached: iso {iso}, rad {rad}, h {hyd}, wedge {wedge}, order {order}; lone pairs {pairs}");
 }
 
 #[test]
