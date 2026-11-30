@@ -12,7 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const wasm = createRequire(import.meta.url)(path.join(root, "target/pkg-node/mzdraw_wasm.js"));
 // the golden files: every *.json of tests/data/log/, sorted by name, each with some of the sections below (as crates/mzdraw/tests/common reads them)
 const logDir = path.join(root, "tests/data/log");
-const fx = { cases: [], contexts: [], refused: [], results: [], schemas: [], settings: [], pdf: [], trasf: [], diffs: [], losses: [], values: [], feedbacks: [], histories: [] };
+const fx = { cases: [], contexts: [], refused: [], results: [], schemas: [], settings: [], pdf: [], trasf: [], diffs: [], losses: [], values: [], feedbacks: [], histories: [], batches: [] };
 for (const f of readdirSync(logDir).filter(f => f.endsWith(".json")).sort()) {
   const part = JSON.parse(readFileSync(path.join(logDir, f), "utf8"));
   for (const k of Object.keys(part)) {
@@ -151,6 +151,23 @@ for (const c of fx.cases.filter(c => c.request.propose && !c.request.commands)) 
   for (const out of ["mzdraw", "log"]) {
     const want = R({ ...plain, out }), got = R({ ...c.request, out }), onPage = R({ ...c.request, out }, site);
     check(got === want && onPage === want, `${c.name}: propose + accept equals the plain replay of the accepted hunks (${out})`);
+  }
+}
+// batch input and streaming (`--batch`, NDJSON): the recorded lines, the exit code, and every answered line equal to the page's answer to the same request
+for (const c of fx.batches) {
+  const run = spawnSync(path.join(root, "target/debug/examples/replay"), c.flags, { input: c.input.join("\n") + "\n", encoding: "utf8" });
+  const lines = run.stdout.split("\n").slice(0, -1);
+  check(run.stdout.endsWith("\n") && lines.length === c.out.length && lines.every((l, i) => l === c.out[i]), `${c.name}: the recorded lines`);
+  check(run.status === c.exit, `${c.name}: exit code ${run.status}`);
+  // each line answers as the page does to the same request alone (a carried line starts from the line before it, which the page has no way to say)
+  if (!c.flags.includes("--carry")) {
+    const requests = c.input.filter(l => l.trim() !== "");
+    lines.forEach((text, i) => {
+      const row = JSON.parse(text), page = site(requests[i]);
+      if (row.error) check(page.status === 1 && JSON.parse(page.stderr).error_key === row.error.error_key && page.stderr === JSON.stringify(row.error), `${c.name}: line ${i}: the page refuses with the same line`);
+      // a `draw-result/1` without an id of its own is numbered by its index in a batch; the page has no batch, its number is 0
+      else if (row.index === 0 || !String(row.out).startsWith('{"format":"draw-result/1"') || /"id"\s*:/.test(requests[i])) check(page.status === 0 && page.stdout === row.out, `${c.name}: line ${i}: the page answers the same bytes`);
+    });
   }
 }
 for (const c of fx.refused) {

@@ -7,10 +7,11 @@
 use serde_json::Value;
 use std::path::PathBuf;
 
-const SECTIONS: [&str; 13] = [
+const SECTIONS: [&str; 14] = [
     "cases",
     "contexts",
     "refused",
+    "batches",
     "results",
     "schemas",
     "settings",

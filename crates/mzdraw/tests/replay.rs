@@ -128,6 +128,45 @@ fn every_case_replays_to_the_recorded_bytes() {
             let doc: Value = serde_json::from_str(&got.text).unwrap();
             assert_eq!(doc["ok"], json!(got.ok), "{}", case["name"]);
         }
+        // a batch (`--batch`, NDJSON): the lines the input gives and the code it ends with, as the example writes them
+        for case in section_mut(fx, "batches") {
+            let flags: Vec<&str> = case["flags"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|f| f.as_str().unwrap())
+                .collect();
+            let opts = mzdraw::batch::Options {
+                carry: flags.contains(&"--carry"),
+                stop_on_error: flags.contains(&"--stop-on-error"),
+            };
+            let lines: Vec<&str> = case["input"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|l| l.as_str().unwrap())
+                .collect();
+            let input = lines.join("\n") + "\n";
+            let mut out = Vec::new();
+            let done = mzdraw::batch::run(
+                input.as_bytes(),
+                &mut out,
+                mzdraw::replay::Engines::default(),
+                opts,
+            )
+            .unwrap();
+            let got: Vec<String> = String::from_utf8(out)
+                .unwrap()
+                .lines()
+                .map(str::to_string)
+                .collect();
+            if bless {
+                case["out"] = json!(got);
+                case["exit"] = json!(done.exit);
+            }
+            assert_eq!(case["out"], json!(got), "{}", case["name"]);
+            assert_eq!(case["exit"], json!(done.exit), "{}", case["name"]);
+        }
         // the report of a bug or an improvement (`feedback/1`): the same bytes on both sides, the issue form named by the request
         for case in section_mut(fx, "feedbacks") {
             let got = mzdraw::replay::replay(&case["request"].to_string()).unwrap();
