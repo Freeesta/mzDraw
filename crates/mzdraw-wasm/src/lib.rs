@@ -146,7 +146,7 @@ pub fn name() -> String {
     mzdraw::NAME.to_string()
 }
 
-/// A pointer event: `phase` 0 down, 1 move, 2 up, 3 cancel; `kind` 0 mouse, 1 pen, 2 finger; `mods` bit 1 Shift, bit 2 Ctrl/Cmd,
+/// A pointer event: `phase` 0 down, 1 move, 2 up, 3 cancel, 4 the pointer left the canvas; `kind` 0 mouse, 1 pen, 2 finger; `mods` bit 1 Shift, bit 2 Ctrl/Cmd,
 /// bit 4 the eraser end of a pen, bit 8 Alt, bit 16 the secondary button (right button of a mouse, barrel button of a pen), bit 32 the middle
 /// button; `id` the pointer id and `t` its time stamp in milliseconds (several fingers, a resting palm and a
 /// long press are told apart in Rust). Returns flags (1 repaint, 2 changed, 4 tool changed, 8 handled, 512 open the context menu: a finger or a pen held still, the secondary button released without a drag, the barrel button of a pen; a drag with the

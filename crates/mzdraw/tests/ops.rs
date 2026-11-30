@@ -131,6 +131,33 @@ fn refused_operations_change_nothing() {
             }],
             "error.draw2.noAtom",
         ),
+        (
+            vec![Op::Sprout {
+                atom: 99,
+                el: "O".into(),
+                o: 1,
+                s: 0,
+            }],
+            "error.draw2.noAtom",
+        ),
+        (
+            vec![Op::Sprout {
+                atom: 1,
+                el: "Xx".into(),
+                o: 1,
+                s: 0,
+            }],
+            "error.draw2.element",
+        ),
+        (
+            vec![Op::Sprout {
+                atom: 1,
+                el: "O".into(),
+                o: 4,
+                s: 0,
+            }],
+            "error.draw2.bond",
+        ),
         // the first operation is fine, the second is not: the whole step is rolled back
         (
             vec![add("N", 5.0, 5.0), bond(1, 99, 1)],
@@ -378,7 +405,7 @@ fn random_step(s: &Session, r: &mut Rng) -> Vec<Op> {
         )
     };
     let els = ["C", "N", "O", "S", "Cl", "Fe"];
-    match r.next(20) {
+    match r.next(22) {
         18 => {
             // a curved arrow: anchors on atoms, bonds, lone pairs and points; many of these are refused (no pair, same end twice)
             let ((x, y), (x2, y2)) = (xy(r), xy(r));
@@ -692,6 +719,12 @@ fn random_step(s: &Session, r: &mut Rng) -> Vec<Op> {
                 y,
             }]
         }
+        20 | 21 => vec![Op::Sprout {
+            atom: atom(r),
+            el: ["C", "N", "O", "Cl"][r.next(4)].into(),
+            o: 1 + r.next(3) as u8,
+            s: 0,
+        }],
         16 | 17 => {
             let (x, y) = xy(r);
             let on = r.next(3) == 1;

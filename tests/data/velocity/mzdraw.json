@@ -1,7 +1,7 @@
 {
  "format": "velocity-paths/1",
  "tool": "mzdraw",
- "note": "Hand-written. Coordinates: pixels from the centre of the canvas at the default view of a 1280x800 window (a bond is 40 px). Steps: tool NAME (a toolbar button), click x y, drag x0 y0 x1 y1, key K, type TEXT (typed in the field the last key opened, then Enter), focus (the keyboard focus goes to the canvas). One step is one action. The general tools palette lists the tools of a group in a flyout: the button of a group (`head-bonds`, `head-rings`, `head-charges`) selects the member it shows (the first of the group until another is used), a member not in view is chosen by its key (`w`, `Shift+w`, `-`, `Shift+a`); a list that is open covers the canvas at its side until the next press.",
+ "note": "Hand-written. Coordinates: pixels from the centre of the canvas at the default view of a 1280x800 window (a bond is 40 px). Steps: tool NAME (a toolbar button), click x y, drag x0 y0 x1 y1, key K, type TEXT (typed in the field the last key opened, then Enter), focus (the keyboard focus goes to the canvas). One step is one action. The general tools palette lists the tools of a group in a flyout: the button of a group (`head-bonds`, `head-rings`, `head-charges`) selects the member it shows (the first of the group until another is used), a member not in view is chosen by its key (`w`, `Shift+w`, `-`, `Shift+a`); a list that is open covers the canvas at its side until the next press. A step `move x y` puts the pointer there without pressing (a hover key acts on what is under it) and is not an action. The variants `keys` are the same tasks drawn with the hover keys (Alt + an element letter sprouts that element from the atom under the pointer, `=` a carbonyl oxygen).",
  "tasks": {
   "benzene": {
    "steps": [
@@ -95,6 +95,39 @@
        "o"
       ]
      ]
+    },
+    "keys": {
+     "steps": [
+      [
+       "click",
+       -100,
+       20
+      ],
+      [
+       "key",
+       "Alt+o"
+      ]
+     ]
+    },
+    "keyboard-keys": {
+     "pointer": "keyboard",
+     "steps": [
+      [
+       "focus"
+      ],
+      [
+       "key",
+       "Enter"
+      ],
+      [
+       "key",
+       "Enter"
+      ],
+      [
+       "key",
+       "Alt+o"
+      ]
+     ]
     }
    }
   },
@@ -126,7 +159,37 @@
      -65,
      -80
     ]
-   ]
+   ],
+   "variants": {
+    "keys": {
+     "steps": [
+      [
+       "click",
+       -100,
+       20
+      ],
+      [
+       "click",
+       -65,
+       0
+      ],
+      [
+       "click",
+       -65,
+       0
+      ],
+      [
+       "move",
+       -65,
+       -40
+      ],
+      [
+       "key",
+       "Alt+o"
+      ]
+     ]
+    }
+   }
   },
   "ibuprofen": {
    "steps": [
@@ -298,7 +361,111 @@
      33,
      -32
     ]
-   ]
+   ],
+   "variants": {
+    "keys": {
+     "steps": [
+      [
+       "tool",
+       "ring:6"
+      ],
+      [
+       "click",
+       -40,
+       0
+      ],
+      [
+       "tool",
+       "ring:5"
+      ],
+      [
+       "click",
+       -5,
+       0
+      ],
+      [
+       "move",
+       -75,
+       -20
+      ],
+      [
+       "key",
+       "n"
+      ],
+      [
+       "key",
+       "Alt+c"
+      ],
+      [
+       "move",
+       -40,
+       40
+      ],
+      [
+       "key",
+       "n"
+      ],
+      [
+       "key",
+       "Alt+c"
+      ],
+      [
+       "move",
+       33,
+       -32
+      ],
+      [
+       "key",
+       "n"
+      ],
+      [
+       "key",
+       "Alt+c"
+      ],
+      [
+       "move",
+       33,
+       32
+      ],
+      [
+       "key",
+       "n"
+      ],
+      [
+       "move",
+       -40,
+       -40
+      ],
+      [
+       "key",
+       "="
+      ],
+      [
+       "move",
+       -75,
+       20
+      ],
+      [
+       "key",
+       "="
+      ],
+      [
+       "key",
+       "2"
+      ],
+      [
+       "click",
+       -5,
+       0
+      ],
+      [
+       "click",
+       44,
+       16
+      ]
+     ]
+    }
+   }
   },
   "anthracene": {
    "steps": [
@@ -434,7 +601,59 @@
      -14,
      10
     ]
-   ]
+   ],
+   "variants": {
+    "keys": {
+     "steps": [
+      [
+       "click",
+       -100,
+       20
+      ],
+      [
+       "click",
+       -65,
+       0
+      ],
+      [
+       "click",
+       -31,
+       20
+      ],
+      [
+       "key",
+       "Alt+o"
+      ],
+      [
+       "move",
+       -65,
+       0
+      ],
+      [
+       "key",
+       "Alt+o"
+      ],
+      [
+       "move",
+       -65,
+       -20
+      ],
+      [
+       "key",
+       "w"
+      ],
+      [
+       "move",
+       -14,
+       10
+      ],
+      [
+       "key",
+       "Shift+w"
+      ]
+     ]
+    }
+   }
   },
   "glycine-zwitterion": {
    "steps": [
@@ -502,7 +721,63 @@
      -31,
      60
     ]
-   ]
+   ],
+   "variants": {
+    "keys": {
+     "steps": [
+      [
+       "click",
+       -100,
+       20
+      ],
+      [
+       "click",
+       -65,
+       0
+      ],
+      [
+       "move",
+       -31,
+       20
+      ],
+      [
+       "key",
+       "="
+      ],
+      [
+       "key",
+       "Alt+o"
+      ],
+      [
+       "move",
+       -100,
+       20
+      ],
+      [
+       "key",
+       "n"
+      ],
+      [
+       "tool",
+       "head-charges"
+      ],
+      [
+       "click",
+       -100,
+       20
+      ],
+      [
+       "key",
+       "-"
+      ],
+      [
+       "click",
+       3,
+       0
+      ]
+     ]
+    }
+   }
   },
   "boc-amine": {
    "steps": [

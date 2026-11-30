@@ -1,0 +1,237 @@
+{
+ "format": "velocity-agent/1",
+ "note": "Hand-written draw_edit/1 patches that draw a task with the shorthand operations `ring`, `chain` and `sprout`: no coordinate is computed by hand beyond the start, the ids are those the counter gives (atoms and bonds take ids from one counter in the order they are made). The harness replays them as rows with \"variant\": \"short\" next to the explicit patches of agent.json.",
+ "tasks": {
+  "ethanol": [
+   {
+    "op": "chain",
+    "n": 1,
+    "x": 0,
+    "y": 0,
+    "deg": 30
+   },
+   {
+    "op": "sprout",
+    "atom": 2,
+    "el": "O"
+   }
+  ],
+  "isobutanol": [
+   {
+    "op": "chain",
+    "n": 2,
+    "x": 0,
+    "y": 0,
+    "deg": 30
+   },
+   {
+    "op": "sprout",
+    "atom": 2,
+    "el": "C"
+   },
+   {
+    "op": "sprout",
+    "atom": 6,
+    "el": "O"
+   }
+  ],
+  "ibuprofen": [
+   {
+    "op": "ring",
+    "n": 6,
+    "arom": true,
+    "x": 0,
+    "y": 0
+   },
+   {
+    "op": "sprout",
+    "atom": 1,
+    "el": "C"
+   },
+   {
+    "op": "sprout",
+    "atom": 13,
+    "el": "C"
+   },
+   {
+    "op": "sprout",
+    "atom": 15,
+    "el": "C"
+   },
+   {
+    "op": "sprout",
+    "atom": 15,
+    "el": "C"
+   },
+   {
+    "op": "sprout",
+    "atom": 4,
+    "el": "C"
+   },
+   {
+    "op": "sprout",
+    "atom": 21,
+    "el": "C"
+   },
+   {
+    "op": "sprout",
+    "atom": 21,
+    "el": "C"
+   },
+   {
+    "op": "sprout",
+    "atom": 25,
+    "el": "O",
+    "o": 2
+   },
+   {
+    "op": "sprout",
+    "atom": 25,
+    "el": "O"
+   }
+  ],
+  "caffeine": [
+   {
+    "op": "ring",
+    "n": 6,
+    "arom": false,
+    "x": 0,
+    "y": 0
+   },
+   {
+    "op": "ring",
+    "n": 5,
+    "arom": false,
+    "bond": 11
+   },
+   {
+    "op": "atom.set",
+    "id": 2,
+    "el": "N"
+   },
+   {
+    "op": "atom.set",
+    "id": 4,
+    "el": "N"
+   },
+   {
+    "op": "atom.set",
+    "id": 13,
+    "el": "N"
+   },
+   {
+    "op": "atom.set",
+    "id": 15,
+    "el": "N"
+   },
+   {
+    "op": "bond.set",
+    "id": 11,
+    "o": 2
+   },
+   {
+    "op": "bond.set",
+    "id": 18,
+    "o": 2
+   },
+   {
+    "op": "sprout",
+    "atom": 1,
+    "el": "O",
+    "o": 2
+   },
+   {
+    "op": "sprout",
+    "atom": 3,
+    "el": "O",
+    "o": 2
+   },
+   {
+    "op": "sprout",
+    "atom": 2,
+    "el": "C"
+   },
+   {
+    "op": "sprout",
+    "atom": 4,
+    "el": "C"
+   },
+   {
+    "op": "sprout",
+    "atom": 13,
+    "el": "C"
+   }
+  ],
+  "butanediol-rr": [
+   {
+    "op": "chain",
+    "n": 3,
+    "x": 0,
+    "y": 0,
+    "deg": 30
+   },
+   {
+    "op": "sprout",
+    "atom": 2,
+    "el": "O",
+    "s": 1
+   },
+   {
+    "op": "sprout",
+    "atom": 3,
+    "el": "O",
+    "s": 1
+   }
+  ],
+  "glycine-zwitterion": [
+   {
+    "op": "chain",
+    "n": 2,
+    "x": 0,
+    "y": 0,
+    "deg": 30
+   },
+   {
+    "op": "atom.set",
+    "id": 1,
+    "el": "N",
+    "chg": 1
+   },
+   {
+    "op": "sprout",
+    "atom": 3,
+    "el": "O",
+    "o": 2
+   },
+   {
+    "op": "sprout",
+    "atom": 3,
+    "el": "O"
+   },
+   {
+    "op": "atom.set",
+    "id": 8,
+    "chg": -1
+   }
+  ],
+  "boc-amine": [
+   {
+    "op": "chain",
+    "n": 3,
+    "x": 0,
+    "y": 0,
+    "deg": 30
+   },
+   {
+    "op": "atom.set",
+    "id": 3,
+    "el": "N"
+   },
+   {
+    "op": "atom.set",
+    "id": 4,
+    "lab": "Boc"
+   }
+  ]
+ }
+}

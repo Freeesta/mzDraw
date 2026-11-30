@@ -513,6 +513,19 @@ pub const OPS: &[OpSpec] = &[
         mzdraw: true,
         mzlab: false,
     },
+    OpSpec {
+        name: "sprout",
+        fields: &[
+            f("atom", "uint", true, "", "the atom the new atom is bonded to; the new atom is one bond length away at the sprout angle (30 degrees on a bare atom, a zigzag after one bond, else the middle of the widest free angle)"),
+            f("el", "string", false, "", "an element symbol, default C"),
+            f("o", "uint", false, "", "1..=3, default 1"),
+            f("s", "uint", false, "", "wedge mark 0..=3 of a single bond, narrow end at `atom`, default 0"),
+        ],
+        inverse: "DropAtom, DropBond, Next",
+        since: crate::brand::FIRST_DOCUMENT_ID,
+        mzdraw: true,
+        mzlab: false,
+    },
     // Not read here yet (arch-web-09 adds it); the fields are those mzLab reads.
     OpSpec {
         name: "merge",

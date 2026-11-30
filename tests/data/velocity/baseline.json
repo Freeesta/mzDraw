@@ -133,6 +133,48 @@
    "pointer": "mouse",
    "actions": 34,
    "ok": true
+  },
+  {
+   "task": "ethanol",
+   "variant": "keys",
+   "pointer": "mouse",
+   "actions": 2,
+   "ok": true
+  },
+  {
+   "task": "ethanol",
+   "variant": "keyboard-keys",
+   "pointer": "keyboard",
+   "actions": 4,
+   "ok": true
+  },
+  {
+   "task": "isobutanol",
+   "variant": "keys",
+   "pointer": "mouse",
+   "actions": 4,
+   "ok": true
+  },
+  {
+   "task": "caffeine",
+   "variant": "keys",
+   "pointer": "mouse",
+   "actions": 16,
+   "ok": true
+  },
+  {
+   "task": "butanediol-rr",
+   "variant": "keys",
+   "pointer": "mouse",
+   "actions": 7,
+   "ok": true
+  },
+  {
+   "task": "glycine-zwitterion",
+   "variant": "keys",
+   "pointer": "mouse",
+   "actions": 9,
+   "ok": true
   }
  ]
 }

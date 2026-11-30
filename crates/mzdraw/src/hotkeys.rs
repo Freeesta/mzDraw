@@ -1,6 +1,6 @@
 //! Hover keys: with the pointer over an atom or a bond (or the keyboard focus on an atom, or on the bond just walked), a key acts on
 //! that object without selecting it first. The one table `TABLE` says which key does what; `Editor::key` reads it before the tool
-//! keys. Every command is made of operations that exist (`bond.set`, `atom.set`, `chain`, `ring`), so a session with hover keys
+//! keys. Every command is made of operations of the log (`bond.set`, `atom.set`, `chain`, `ring`, `sprout`), so a session with hover keys
 //! replays natively to the same bytes and each key is one undo step. With the pointer over nothing and no focus the keys pick
 //! their tools as ever, and so they do with a drawing tool active: the keys that already picked a tool act on the object only with
 //! the select tool or the plain single-bond tool, which is the tool the page starts with (the Alt keys and the rings work with any
@@ -34,6 +34,9 @@ pub enum Cmd {
     Chain(u8),
     /// A ring of this many atoms that shares the atom as one corner, a spiro or pendant ring (`ring`).
     Ring(u8),
+    /// A new atom of this element sprouts from the atom on a bond of this order (`sprout`, at the sprout angle): a substituent in
+    /// one key.
+    Sprout(&'static str, u8),
 }
 
 /// What a hover key would do to its object.
@@ -101,7 +104,28 @@ pub const TABLE: &[Hot] = &[
     row(Atom, "6", true, false, Cmd::Ring(6)),
     row(Atom, "7", true, false, Cmd::Ring(7)),
     row(Atom, "8", true, false, Cmd::Ring(8)),
+    // Alt + the letter of an element: that element as a new substituent (the plain letter sets the element of the atom itself)
+    row(Atom, "c", false, true, Cmd::Sprout("C", 1)),
+    row(Atom, "n", false, true, Cmd::Sprout("N", 1)),
+    row(Atom, "o", false, true, Cmd::Sprout("O", 1)),
+    row(Atom, "s", false, true, Cmd::Sprout("S", 1)),
+    row(Atom, "p", false, true, Cmd::Sprout("P", 1)),
+    row(Atom, "f", false, true, Cmd::Sprout("F", 1)),
+    row(Atom, "i", false, true, Cmd::Sprout("I", 1)),
+    row(Atom, "b", false, true, Cmd::Sprout("B", 1)),
+    row(Atom, "c", true, true, Cmd::Sprout("Cl", 1)),
+    row(Atom, "b", true, true, Cmd::Sprout("Br", 1)),
+    row(Atom, "s", true, true, Cmd::Sprout("Si", 1)),
+    // `=`: a carbonyl oxygen (the key is typed with Shift on some layouts: both rows)
+    row(Atom, "=", false, false, Cmd::Sprout("O", 2)),
+    row(Atom, "=", true, false, Cmd::Sprout("O", 2)),
 ];
+
+/// Whether a plain key of the table also picks a tool (or has another meaning) when it does not act on an object: those act on
+/// the object only with the select tool or the plain single-bond tool. `=` has no other meaning.
+fn contested(key: &str, shift: bool, alt: bool) -> bool {
+    !alt && key != "=" && !(shift && key.len() == 1 && key.as_bytes()[0].is_ascii_digit())
+}
 
 /// The row for a key, if any (`key` lower case).
 pub fn find(target: Target, key: &str, shift: bool, alt: bool) -> Option<&'static Hot> {
@@ -123,6 +147,7 @@ pub fn help_json() -> String {
                 Cmd::Group(l) => ("group", format!("\"label\":\"{l}\"")),
                 Cmd::Chain(n) => ("chain", format!("\"n\":{n}")),
                 Cmd::Ring(n) => ("ring", format!("\"n\":{n}")),
+                Cmd::Sprout(el, o) => ("sprout", format!("\"el\":\"{el}\",\"n\":{o}")),
             };
             format!(
                 "{{\"target\":\"{t}\",\"key\":\"{}\",\"shift\":{},\"alt\":{},\"focus\":{},\"cmd\":\"{cmd}\",{param}}}",
@@ -161,8 +186,7 @@ impl Editor {
         // a key that already picks a tool (digits, W, Y, M, E, Shift+F, Shift+O) acts on the object only with the select tool or the plain
         // single-bond tool (the tool the page starts with), so that the flow "pick a tool with the key, then click" of the drawing
         // tools is what it was; the Alt keys and the rings are new keys
-        let contested = !alt && !(shift && key.len() == 1 && key.as_bytes()[0].is_ascii_digit());
-        if contested && !matches!(self.tool, Tool::Select | Tool::Bond(1, 0)) {
+        if contested(key, shift, alt) && !matches!(self.tool, Tool::Select | Tool::Bond(1, 0)) {
             return None;
         }
         let bond = self.hot_bond();
@@ -232,8 +256,12 @@ impl Editor {
                     Check::Go
                 }
             }
-            Cmd::Chain(_) | Cmd::Ring(_) => {
-                let new = if matches!(cmd, Cmd::Ring(_)) { 2 } else { 1 };
+            Cmd::Chain(_) | Cmd::Ring(_) | Cmd::Sprout(..) => {
+                let new = match cmd {
+                    Cmd::Ring(_) => 2,
+                    Cmd::Sprout(_, o) => u32::from(o),
+                    _ => 1,
+                };
                 match d.atom(id) {
                     Some(a) if self.free_valence(a) < new => {
                         Check::Refuse("error.draw2.hotValence")
@@ -333,6 +361,20 @@ impl Editor {
                     y: 0.0,
                 };
                 self.run(&[op], "draw2.say.ring", &n.to_string())
+            }
+            Cmd::Sprout(el, o) => {
+                let op = Op::Sprout {
+                    atom: id,
+                    el: el.into(),
+                    o,
+                    s: 0,
+                };
+                let say = if o == 2 {
+                    "draw2.say.sproutDouble"
+                } else {
+                    "draw2.say.sprout"
+                };
+                self.run(&[op], say, el)
             }
         }
     }

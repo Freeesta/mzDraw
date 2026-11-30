@@ -278,3 +278,41 @@ pub(crate) fn chain(doc: &Document, op: &Op) -> Result<Vec<Op>, OpError> {
     }
     Ok(ops)
 }
+
+/// The primitive operations of a `sprout` operation: the new atom one bond length from `atom` at its sprout angle, then the bond
+/// (narrow end of a wedge at `atom`). A place already taken by an atom is refused (`error.draw2.sproutTaken`, with the id of the
+/// atom that is there): the element asked for would be lost if the bond went to it.
+pub(crate) fn sprout(doc: &Document, op: &Op) -> Result<Vec<Op>, OpError> {
+    let Op::Sprout { atom, el, o, s } = op else {
+        return Ok(Vec::new());
+    };
+    let a = doc.atom(*atom).ok_or(OpError {
+        key: "error.draw2.noAtom",
+        id: *atom,
+    })?;
+    let ang = sprout_angle(doc, *atom);
+    let (x, y) = (a.x + m::cos(ang), a.y + m::sin(ang));
+    if let Some(there) = (doc.atoms.iter()).find(|b| m::hypot(b.x - x, b.y - y) < MERGE) {
+        return Err(OpError {
+            key: "error.draw2.sproutTaken",
+            id: there.id,
+        });
+    }
+    let next = doc.next;
+    Ok(vec![
+        Op::AtomAdd {
+            map: None,
+            id: Some(next),
+            el: el.clone(),
+            x,
+            y,
+        },
+        Op::BondAdd {
+            id: Some(next + 1),
+            a: *atom,
+            b: next,
+            o: *o,
+            s: *s,
+        },
+    ])
+}

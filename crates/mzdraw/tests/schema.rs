@@ -163,6 +163,12 @@ fn full_ops() -> Vec<Op> {
             atoms: vec![2, 4],
             g: "and1".into(),
         },
+        Op::Sprout {
+            atom: 1,
+            el: "O".into(),
+            o: 1,
+            s: 1,
+        },
     ]
 }
 
@@ -181,12 +187,12 @@ fn every_operation_of_the_writer_is_a_row_with_exactly_its_fields() {
         v["op"].as_str().unwrap().to_string()
     };
     let names: BTreeSet<String> = ops.iter().map(name).collect();
-    // the 19 rows read here; `merge` is not read yet
+    // the 20 rows read here; `merge` is not read yet
     let read: BTreeSet<String> = (OPS.iter().filter(|o| o.mzdraw))
         .map(|o| o.name.to_string())
         .collect();
     assert_eq!(names, read);
-    assert_eq!(read.len(), 19);
+    assert_eq!(read.len(), 20);
     // the fields written by the samples of one row, together, are the fields of the row (a row may need two samples: an arrow and a
     // curve say different fields of `obj.add`)
     let mut said: std::collections::BTreeMap<String, BTreeSet<String>> = Default::default();
