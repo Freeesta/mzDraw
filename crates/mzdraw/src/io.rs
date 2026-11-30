@@ -1332,7 +1332,7 @@ mod size_tests {
         for (smiles, n) in [
             ("", 0),
             ("CCO", 3),
-            ("ClCCBr", 3),
+            ("ClCCBr", 4),
             ("c1ccccc1", 6),
             ("C[C@H](N)C(=O)[O-]", 6),
             ("[Na+].[Cl-]", 2),
