@@ -335,7 +335,9 @@ impl Geometry {
                 Op::Move { atoms, .. } | Op::Rotate { atoms, .. } if !atoms.is_empty() => {
                     sets.push((atoms.iter().copied().collect(), false));
                 }
-                Op::Flip { atoms, .. } if !atoms.is_empty() => {
+                // a mirror, and places given one by one (`atoms.xy`), may arrange what they act on otherwise even when they act
+                // on all of it
+                Op::Flip { atoms, .. } | Op::AtomsXy { atoms, .. } if !atoms.is_empty() => {
                     sets.push((atoms.iter().copied().collect(), true));
                 }
                 _ => {}

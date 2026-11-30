@@ -938,6 +938,7 @@ impl Editor {
             (true, "y") => self.redo(),
             (true, "a") => self.select_all(),
             (true, "d") => self.duplicate(),
+            (true, "l") => self.clean(),
             // copy, cut and paste arrive from the page as clipboard events
             (true, _) => return 0,
             (false, "delete" | "backspace") => self.delete_selection(),
