@@ -73,7 +73,7 @@ I18N.add("en", {
   "error.draw2.tpTableSize": "That drawing is too large for a TP table: at most 15,000 atoms and 1,000 structures.",
   "draw2.export.mapsLost": "This format has no place for atom maps: {n} left out of the file.",
   "draw2.import.codePage": "Some text of the file is in a character set {app} does not decode: it was read as Latin-1 and some characters may be wrong ({n} pieces of text).",
-  "draw2.import.stereoGroups": "Enhanced stereo groups (and / or) are not kept; read as their wedges only: {n}.",
+  "draw2.import.stereoGroups": "Enhanced stereo groups (and / or) that cannot stand on a stereocentre of the drawing are not kept; read as their wedges only: {n}.",
   "draw2.export": "Save",
   "draw2.export.molfile": "Molfile",
   "draw2.export.molfile.title": "Save the drawing as a molfile",

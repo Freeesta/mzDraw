@@ -251,17 +251,17 @@ R = read, W = write. "Slice" is when it lands; "who" names the code that owns it
 | MOL V3000 | yes | yes | as V2000; enhanced stereo groups kept | 1 / `mzlab-mol` |
 | SDF | yes (every record, data fields into `meta`) | yes | as MOL; one record per structure | 3 / `sdf/1` |
 | SMILES, CXSMILES | yes (laid out by D1) | yes | coordinates, wedge choice, arrows, text; `unknown` stereo not writable | 1 read with stub layout, 3 full |
-| RXN, RDF | yes | yes | text and styles; arrow shape (always one straight arrow) | later / new reader on the molfile blocks |
+| RXN, RDF | yes (RXN V2000 and V3000, RD) | RXN V2000 | text and styles; arrow shape (always one straight arrow) | 3 / `rxn.rs` (`built/slice-3e-reaction-files.md`) |
 | KET | yes | yes | macromolecule and query parts refused; our annotations not written | 3 / D4 writer, reader in `mzdraw` |
 | CDXML | yes | yes | R: only structure, arrows, text, basic style (the open schema; no fidelity claim, `drawing-menu.md`); W: annotations as plain text | 3 / DRAW-CDXML reader, D4 writer |
-| CDX (binary) | later | no | same subset as CDXML once the tag table is read; never written | later, to decide by measurement of the reader size |
-| MRV (Marvin) | later | later | structure, arrows, text only | later |
-| CML | later | later | structure only | later |
+| CDX (binary) | yes | no | same subset as CDXML; never written | `cdx.rs` (`built/std-22-cdx-read.md`) |
+| MRV (Marvin) | yes (the CML reader) | later | structure, arrows, text only | `cml.rs` (`built/slice-3f-cml-mrv.md`) |
+| CML | yes | yes (one molecule) | structure only | `cml.rs` (`built/slice-3f-cml-mrv.md`) |
 | XYZ, PDB | later | no | read as 3D atoms projected to 2D, bonds perceived by distance (PDB: `CONECT`); organic small molecules only | later, where sensible |
 | InChI | no | later | no InChI reader is written (`mol.md`); writing needs an InChI engine outside the capped wasm | later / app and CLI only |
 | SVG | no | yes | not re-readable; the `mzdraw/1` document can be embedded in `<metadata>` to make the SVG re-openable | 1 |
 | PNG | no | yes | raster; same embedded document in a `tEXt` chunk | 3 (page: canvas raster of the SVG; CLI: `resvg` behind the `png` feature) |
-| PDF | no | yes | vector, text as text; no embedded fonts beyond the base 14 | later / small own writer on the display list |
+| PDF | no | yes | vector, text as text; no embedded fonts beyond the base 14 | `pdf.rs`, a small own writer on the display list (`built/arch-std-18-pdf-writer.md`) |
 | clipboard | yes | yes | writes `text/plain` molfile, `image/svg+xml`, `web chemical/x-mdl-molfile`, own `web application/x-mzdraw+json`; reads the same plus SMILES text, KET and CDXML text | 2 |
 Every reader returns an import report (`{read, lost: [{what, count}]}`) shown after opening: the user sees what did not come through.
 
@@ -295,7 +295,7 @@ Rules taken: (1) everything on the canvas is reachable in one gesture and revers
 | 1 | crate `mzdraw` (document, ids, atom/bond add/remove/move/set, ring templates, charge, undo/redo, command log, display list, hit-test, select/erase tools), `mzdraw-wasm` + cap, page `draw2/` (canvas, palette, SMILES/molfile in, molfile/SVG/`mzdraw/1` out, live `check/1` marks), unit + property + parity + e2e tests | 3 |
 | 2 | copy/paste and clipboard formats, rotate/flip, wedge/hash/wavy with stereo through the record, labels and abbreviations, R1/R2, text, reaction arrow and plus, chains, touch and pen gestures, full keyboard editing, accessibility pass, settings file with presets, OPFS autosave | 4 |
 | 3 | KET and CDXML in/out (D4, DRAW-CDXML), SDF, PNG, clean-up wired to D1, CIP marks, `mol draw` replay of the log (D3), speed bench in this file, comparison page next to Ketcher (test only) | 3 |
-| later | RXN/RDF, MRV, CML, XYZ/PDB, CDX, PDF, shapes, template library editor, name search, annotations rendering with the identification features, the Drawing page panels (labels, analysis, fragments, cuts, mechanism, partials, evidence colours, substructure, links), `TPDraw` API, desktop window | 1-2 each |
+| later | XYZ/PDB, shapes, template library editor, name search, annotations rendering with the identification features, the Drawing page panels (labels, analysis, fragments, cuts, mechanism, partials, evidence colours, substructure, links), `TPDraw` API, desktop window | 1-2 each |
 
 ## Limits stated
 - The page rasterises PNG from the SVG with a canvas; the CLI uses `resvg`: parity is on SVG bytes, not PNG bytes.
