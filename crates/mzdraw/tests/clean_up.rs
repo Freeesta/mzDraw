@@ -106,6 +106,62 @@ fn atoms_xy_puts_each_atom_at_its_place_and_undo_gives_the_identical_document() 
 }
 
 #[test]
+fn atoms_xy_places_a_long_list_of_atoms_as_it_places_a_short_one() {
+    // more than 16 atoms: the operation looks the atoms up through an index of the pool, not one by one. Forty atoms placed in
+    // an order that is not the pool's, each at its own place; the same places given one atom per operation give the same bytes
+    let mut s = Session::default();
+    s.replay(r#"[{"op":"chain","n":39,"x":0,"y":0}]"#).unwrap();
+    let before = s.doc.to_json();
+    let mut ids: Vec<u32> = s.doc.atoms.iter().map(|a| a.id).collect();
+    assert_eq!(ids.len(), 40);
+    ids.reverse();
+    ids.swap(3, 29);
+    let xy: Vec<(f64, f64)> = (ids.iter())
+        .map(|id| (f64::from(*id) * 0.37 - 5.0, 12.5 - f64::from(*id) * 1.01))
+        .collect();
+    let mut one_by_one = Session::default();
+    one_by_one
+        .replay(r#"[{"op":"chain","n":39,"x":0,"y":0}]"#)
+        .unwrap();
+    for (id, p) in ids.iter().zip(&xy) {
+        one_by_one
+            .run(&[Op::AtomsXy {
+                atoms: vec![*id],
+                xy: vec![*p],
+            }])
+            .unwrap();
+    }
+    s.run(&[Op::AtomsXy {
+        atoms: ids.clone(),
+        xy: xy.clone(),
+    }])
+    .unwrap();
+    assert_eq!(s.doc.to_json(), one_by_one.doc.to_json());
+    for (id, p) in ids.iter().zip(&xy) {
+        let a = s.doc.atom(*id).unwrap();
+        let r = |v: f64| (v * 1e4).round() / 1e4;
+        assert_eq!((a.x, a.y), (r(p.0), r(p.1)), "atom {id}");
+    }
+    // one undo step for the forty, exact; in a long list too an atom twice or an unknown atom refuses the whole and changes nothing
+    assert!(s.undo());
+    assert_eq!(s.doc.to_json(), before);
+    let mut twice = ids.clone();
+    twice[20] = twice[5];
+    let e = s
+        .run(&[Op::AtomsXy {
+            atoms: twice.clone(),
+            xy: xy.clone(),
+        }])
+        .unwrap_err();
+    assert_eq!((e.key, e.id), ("error.draw2.atomsXy", twice[5]));
+    let mut unknown = ids.clone();
+    unknown[33] = 9999;
+    let e = s.run(&[Op::AtomsXy { atoms: unknown, xy }]).unwrap_err();
+    assert_eq!((e.key, e.id), ("error.draw2.noAtom", 9999));
+    assert_eq!(s.doc.to_json(), before);
+}
+
+#[test]
 fn atoms_xy_refuses_what_has_no_single_meaning_and_changes_nothing() {
     let mut s = Session::default();
     s.replay(r#"[{"op":"chain","n":3,"x":0,"y":0}]"#).unwrap();
@@ -138,6 +194,17 @@ fn atoms_xy_refuses_what_has_no_single_meaning_and_changes_nothing() {
         run(&mut s, vec![ids[0]], vec![(2e6, 0.0)]),
         ("error.draw2.coordinate", 0)
     );
+    // a place that is no number (the text form cannot write one, an operation built in code can): refused as out of range
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(
+            run(&mut s, vec![ids[0]], vec![(bad, 0.0)]),
+            ("error.draw2.coordinate", 0)
+        );
+        assert_eq!(
+            run(&mut s, vec![ids[1], ids[0]], vec![(0.0, 1.0), (1.0, bad)]),
+            ("error.draw2.coordinate", 0)
+        );
+    }
     assert_eq!(s.doc.to_json(), before);
     // the text form: a pair that is not two numbers, or a missing list, is no operation
     for bad in [
