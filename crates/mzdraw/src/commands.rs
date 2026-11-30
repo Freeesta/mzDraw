@@ -31,32 +31,227 @@ pub(crate) fn group_of(name: &str) -> Option<&str> {
     crate::tool_groups::Group::named(g).map(|_| g)
 }
 
-/// Whether `name` is a command of this editor.
+/// One command of this editor: the name as the schema writes it (`<...>` and `N` stand for a part that varies), what takes the
+/// place of a name in a request (`example`, which `known` must accept), the test of a written name, and a sentence for the schema row
+/// when the table of the request fields has no longer text of its own.
+pub(crate) struct CommandSpec {
+    pub name: &'static str,
+    pub example: &'static str,
+    pub matches: fn(&str) -> bool,
+    pub args: &'static str,
+    pub meaning: &'static str,
+}
+
+const fn c(
+    name: &'static str,
+    example: &'static str,
+    matches: fn(&str) -> bool,
+    args: &'static str,
+    meaning: &'static str,
+) -> CommandSpec {
+    CommandSpec {
+        name,
+        example,
+        matches,
+        args,
+        meaning,
+    }
+}
+
+fn is_steps(kind: &'static str) -> impl Fn(&str) -> bool {
+    move |n| steps_of(n).is_some_and(|k| k.0 == kind)
+}
+
+/// The commands, the one table `known` reads and the schema (`"out":"schema"`) is written from, so that a command that runs is a row
+/// and a row is a command that runs. The order is the order of the schema.
+pub(crate) const TABLE: &[CommandSpec] = &[
+    c(
+        "move",
+        "move",
+        |n| n == "move",
+        "the fields of the operation `move`: `{\"atoms\":[ids],\"objects\":[ids],\"dx\",\"dy\"}`",
+        "shifts atoms and objects by `dx`, `dy` (bond lengths) as one undo step, and the arrows anchored to what moved follow",
+    ),
+    c(
+        "rotate",
+        "rotate",
+        |n| n == "rotate",
+        "the fields of the operation `rotate`; `x`, `y` may be left out",
+        "turns atoms and objects about a point (the centre of the box of the atoms when `x`, `y` are left out, as the buttons of the page do), one undo step with the route of the anchored arrows",
+    ),
+    c(
+        "flip",
+        "flip",
+        |n| n == "flip",
+        "the fields of the operation `flip`; `at` may be left out",
+        "mirrors atoms and objects across a line (through the centre of the box of the atoms when `at` is left out), one undo step with the route of the anchored arrows",
+    ),
+    c(
+        "scheme:row",
+        "scheme:row",
+        |n| n == "scheme:row",
+        "`{\"gap\",\"wrap\",\"atoms\",\"objects\"}`, all optional (see the request field `args`)",
+        "lays the structures out as one line of a scheme (reactants, arrow, products), writes `move` and `obj.set` operations as one undo step",
+    ),
+    c(
+        "grid",
+        "grid",
+        |n| n == "grid",
+        "`{\"cols\",\"gap\",\"order\",\"atoms\"}`, all optional (see the request field `args`)",
+        "lays the structures out on a grid, writes `move` operations as one undo step; the result key `grid` lists the free objects it left",
+    ),
+    c(
+        "scheme:orient",
+        "scheme:orient",
+        |n| n == "scheme:orient",
+        "no `args`",
+        "turns every structure after an arrow onto the one before it, one undo step; a scheme oriented already is a no-op (`changed` false)",
+    ),
+    c(
+        "lonepairs",
+        "lonepairs",
+        |n| n == "lonepairs",
+        "`{\"atoms\":[ids]}`, optional (default every atom)",
+        "draws the lone pairs of the atoms that have them (`curve` operations), one undo step; atoms with none are left alone and the command says so",
+    ),
+    c(
+        "align:<edge>",
+        "align:left",
+        |n| n.starts_with("align:"),
+        "`{\"atoms\":[ids],\"objects\":[ids]}`, both optional (nothing named: the selection, or the whole drawing)",
+        "aligns the named atoms and objects on one edge of their box: `left`, `centre`, `right`, `top`, `middle` or `bottom`, one undo step",
+    ),
+    c(
+        "distribute:<axis>",
+        "distribute:h",
+        |n| n.starts_with("distribute:"),
+        "`{\"atoms\":[ids],\"objects\":[ids]}`, both optional",
+        "spaces the named atoms and objects with equal gaps along `h` (horizontal) or `v` (vertical), one undo step",
+    ),
+    c(
+        "rotate:<deg>",
+        "rotate:45",
+        |n| n.starts_with("rotate:"),
+        "`{\"atoms\":[ids],\"objects\":[ids]}`, both optional",
+        "turns the named atoms and objects by that many degrees (counter-clockwise, modulo 360, at most the coordinate limit) about the centre of their box, one undo step; an angle that is no number is `error.draw2.arrangeAngle`",
+    ),
+    c(
+        "nudge:<dx>,<dy>",
+        "nudge:0.5,-1",
+        |n| n.starts_with("nudge:"),
+        "`{\"atoms\":[ids],\"objects\":[ids]}`, both optional",
+        "shifts the named atoms and objects by `dx`, `dy` bond lengths, one undo step; a shift that is not two numbers is `error.draw2.arrangeShift`",
+    ),
+    c(
+        "undo:N",
+        "undo:1",
+        |n| is_steps("undo")(n),
+        "no `args`",
+        "undoes N steps (N from 1)",
+    ),
+    c(
+        "redo:N",
+        "redo:1",
+        |n| is_steps("redo")(n),
+        "no `args`",
+        "redoes N steps (N from 1); the steps undone stay in the history until a new edit forgets them",
+    ),
+    c(
+        "jump:N",
+        "jump:0",
+        |n| is_steps("jump")(n),
+        "no `args`",
+        "leaves the drawing as step number N of the `history` output made it (N from 0, 0 is the start), by undoing or redoing",
+    ),
+    c(
+        "group:<name>",
+        "group:bonds",
+        |n| group_of(n).is_some(),
+        "no `args`",
+        "the click on the button of a group of the tools palette",
+    ),
+    c(
+        "pathway:tree",
+        "pathway:tree",
+        |n| n == "pathway:tree",
+        "no `args`",
+        "lays out the whole pathway of the anchored arrows",
+    ),
+    c(
+        "pathway:anchor",
+        "pathway:anchor",
+        |n| n == "pathway:anchor",
+        "`{\"arrow\":ID}`",
+        "anchors each end of that arrow to the nearest structure",
+    ),
+    c(
+        "pathway:route",
+        "pathway:route",
+        |n| n == "pathway:route",
+        "no `args`",
+        "routes every anchored arrow in one step",
+    ),
+    c(
+        "pathway:label",
+        "pathway:label",
+        |n| n == "pathway:label",
+        "`{\"force\",\"isomer\",\"adduct\"}`, all optional",
+        "writes the formula delta of the two structures as the text of every arrow anchored at both ends",
+    ),
+    c(
+        "pathway:build",
+        "pathway:build",
+        |n| n == "pathway:build",
+        "`{\"model\":OBJECT,\"words\":{...}}`",
+        "draws a pathway from a `pathway/1` model",
+    ),
+    c(
+        "tp:derive",
+        "tp:derive",
+        |n| n == "tp:derive",
+        "`{\"of\":ATOM_ID,\"patch\"|\"step\"...}`",
+        "makes a transformation product of the structure that holds `of`, anchored to it",
+    ),
+    c(
+        "tp:import",
+        "tp:import",
+        |n| n == "tp:import",
+        "`{\"csv\":TEXT}` or `{\"rows\":[OBJECT]}`",
+        "a list of transformation products becomes the drawing",
+    ),
+    c(
+        "tp:number",
+        "tp:number",
+        |n| n == "tp:number",
+        "`{\"force\":BOOL}`, optional",
+        "numbers the transformation products (`TP_ID`)",
+    ),
+    c(
+        "new",
+        "new",
+        |n| n == "new",
+        "`{\"discard\":BOOL}`, optional",
+        "a new, empty drawing as one undo step",
+    ),
+    c(
+        "open",
+        "open",
+        |n| n == "open",
+        "`{\"text\":TEXT,\"discard\":BOOL}`",
+        "opens a document",
+    ),
+    c(
+        "save",
+        "save",
+        |n| n == "save",
+        "`{\"format\":KIND}`, optional",
+        "the file of that kind is the saved point",
+    ),
+];
+
+/// Whether `name` is a command of this editor (a row of `TABLE`).
 pub(crate) fn known(name: &str) -> bool {
-    steps_of(name).is_some()
-        || group_of(name).is_some()
-        || crate::arrange::is_arrange(name)
-        || matches!(
-            name,
-            "move"
-                | "rotate"
-                | "flip"
-                | "scheme:row"
-                | "grid"
-                | "pathway:anchor"
-                | "pathway:route"
-                | "pathway:tree"
-                | "pathway:label"
-                | "scheme:orient"
-                | "tp:derive"
-                | "tp:import"
-                | "tp:number"
-                | "pathway:build"
-                | "new"
-                | "open"
-                | "save"
-                | "lonepairs"
-        )
+    TABLE.iter().any(|c| (c.matches)(name))
 }
 
 /// Checks the shape of a command before any command runs: a known name, `args` an object whose fields are the fields of the

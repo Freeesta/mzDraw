@@ -128,7 +128,7 @@ pub fn read_expect(v: &Value) -> Result<Vec<Expectation>, &'static str> {
             "smiles" => Check::Smiles(val.as_str().ok_or(BAD_EXPECT)?.to_string()),
             "lossless" => Check::Lossless(
                 val.as_str()
-                    .filter(|f| crate::loss::FORMATS.contains(f))
+                    .filter(|f| crate::loss::is_format(f))
                     .ok_or(BAD_EXPECT)?
                     .to_string(),
             ),

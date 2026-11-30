@@ -433,7 +433,10 @@ fn every_feature_the_document_can_hold_has_a_row_and_every_format_a_column() {
 #[test]
 fn an_unknown_format_and_a_refusing_writer_are_errors() {
     let d = parse(SAMPLE);
-    assert_eq!(loss(&d, "pdf").unwrap_err(), "error.draw2.request");
+    assert_eq!(loss(&d, "png").unwrap_err(), "error.draw2.request");
+    // a PDF embeds the document as an SVG does, so it answers with the column of the SVG
+    assert_eq!(loss(&d, "pdf").unwrap(), loss(&d, "svg").unwrap());
+    assert!(loss(&d, "pdf").unwrap().is_empty());
     // a reaction file needs one arrow
     let none = parse(
         r#"{"format":"mzdraw/1","next":2,"atoms":[{"id":1,"el":"C","x":0.0,"y":0.0}],"bonds":[]}"#,
@@ -761,4 +764,21 @@ fn the_doc_table_is_the_table_of_the_code() {
         want,
         "docs/mzdraw-formats.md drifted from loss.rs"
     );
+}
+
+#[test]
+fn lossless_and_loss_name_pdf_as_they_name_svg() {
+    let run = |request: serde_json::Value| mzdraw::replay::replay(&request.to_string()).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&run(
+        serde_json::json!({"import": SAMPLE, "expect": [{"lossless": "pdf"}]}),
+    ))
+    .unwrap();
+    assert_eq!(v["ok"], true, "{v}");
+    let out = run(serde_json::json!({"import": SAMPLE, "out": "loss:pdf"}));
+    assert_eq!(out, r#"{"format":"loss/1","target":"pdf","items":[]}"#);
+    // a format that is none is still an invalid request
+    assert!(mzdraw::replay::replay(
+        &serde_json::json!({"import": SAMPLE, "out": "loss:png"}).to_string()
+    )
+    .is_err());
 }
