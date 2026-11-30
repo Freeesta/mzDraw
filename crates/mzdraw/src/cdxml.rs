@@ -550,7 +550,7 @@ impl Document {
         let mut out = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE CDXML SYSTEM \"http://www.camsoft.com/xml/cdxml.dtd\">\n<CDXML CreationProgram=\"{}\" BondLength=\"{}\">\n{font_table}\n{}<page>\n",
             crate::NAME,
-            // as an integer: an `f64` given to the formatter of the standard library costs 22 kB of module
+            // as an integer: an `f64` given to the formatter of the standard library pulls its float formatting into the module
             BOND as u32,
             if table.is_empty() {
                 String::new()

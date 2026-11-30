@@ -171,7 +171,7 @@ pub enum Op {
 }
 
 /// The operations as the JSON text of a command log. Written by hand (`Op::write`), as the reader is: the derived writer of the
-/// enum cost about 3 kB of `.wasm`.
+/// enum costs a noticeable amount of `.wasm`.
 pub fn log_text(ops: &[Op]) -> String {
     let mut out = String::from("[");
     for (i, op) in ops.iter().enumerate() {
@@ -475,7 +475,7 @@ impl Op {
     }
 }
 
-/// Read by hand from a JSON value (`Op::from_value`): the derived reader of a tagged enum costs about 2 kB of `.wasm` per variant.
+/// Read by hand from a JSON value (`Op::from_value`): the derived reader of a tagged enum costs a noticeable amount of `.wasm` per variant.
 impl<'de> Deserialize<'de> for Op {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let v = serde_json::Value::deserialize(d)?;
