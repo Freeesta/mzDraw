@@ -481,6 +481,8 @@ pub(crate) fn assemble(
 ) -> Result<Document, &'static str> {
     let mut d = Document::default();
     let mut k = 1.0;
+    // counted before the record is built
+    crate::io::admit(info, atoms.len())?;
     if !atoms.is_empty() {
         let mut text = format!(
             "file\n\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS {} {} 0 0 0\nM  V30 BEGIN ATOM\n",

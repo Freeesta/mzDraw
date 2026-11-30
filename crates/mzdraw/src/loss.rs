@@ -495,7 +495,7 @@ pub fn loss(d: &Document, format: &str) -> Result<Vec<Loss>, &'static str> {
         }
         // a file the reader refuses (its own bounds on elements and depth) is too large to check: the key is `error.draw2.lossSize`,
         // not the reader's, and the schema row says so
-        let back = crate::io::import(&write(d, format)?)
+        let back = crate::io::import_unbounded(&write(d, format)?)
             .map_err(|_| "error.draw2.lossSize")?
             .0;
         if shape && back.atoms.len() > MAX_BACK_ATOMS {
