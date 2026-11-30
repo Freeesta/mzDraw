@@ -182,7 +182,7 @@ mod tests {
             .to_json();
         assert!(want.contains(DOCUMENT_ID) && !want.contains(OLD));
         assert_eq!(want, doc().to_json());
-        // the route of the page and of `mzlab-cli mol draw --import`: the bytes of a file
+        // the route of the page and of the replay request (`examples/replay.rs`) `import`: the bytes of a file
         for name in ["document.json", "drawing.svg", "drawing.png", "drawing.pdf"] {
             let bytes = fixture(name);
             assert!(

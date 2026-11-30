@@ -34,7 +34,7 @@ A collapsed palette shows only its head. The head shows the kind last used from 
 - **Built key**: as `Editor::key` binds it today. Only these keys appear in tooltips; an action with no key names its gesture or button there.
 - **Planned key**: the wished key, for a later Rust slice that binds it through `Editor::key` returning page flags (Q2).
 - **Page command**: what the page sends (`ed.command(...)`, a tool name, or a page call).
-- **Log op**: what `save("log")` writes in `draw_edit/1`, replayed by `tests/parity.mjs` and by `mzlab-cli mol draw`. A tool writes ops only when it is used on the canvas.
+- **Log op**: what `save("log")` writes in `draw_edit/1`, replayed by `tests/parity.mjs` and by the replay request (`examples/replay.rs`). A tool writes ops only when it is used on the canvas.
 
 | action | level | built key | planned key | page command | log op |
 |---|---|---|---|---|---|

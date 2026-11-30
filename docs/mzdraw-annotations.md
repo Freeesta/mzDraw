@@ -94,7 +94,7 @@ checked against it before a release.
   when it is not in it), the identifier, the evidence (one per line, `kind: reference`) and a note. Apply adds an
   entry after the ones the structure has (`Editor::annotate`, one undo step, `by` = `chemist`); "Not annotated" takes the
   annotation away. The list "What is drawn" says the level.
-- Headless (`replay`, the route of `mzlab-cli mol draw`): the `atom.ann` operation in the `log` of a request; `out: "sdf"`,
+- Headless (the replay request, `examples/replay.rs`): the `atom.ann` operation in the `log` of a request; `out: "sdf"`,
   `"svg"` or `"mzdraw"` gives the same bytes as the page (`tests/parity.mjs`).
 
 ## Not built
