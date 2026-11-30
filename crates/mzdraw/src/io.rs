@@ -145,9 +145,9 @@ pub const MAX_RECORDS: usize = 64;
 /// The most atoms one import reads, counted over every record of the file and every format that is read as a structure text
 /// (SMILES, molfile V2000 and V3000, SDF, RXN and RDF, KET, CDXML and CDX, CML): more is `IMPORT_SIZE`, with nothing drawn. It is
 /// counted before the 2D layout of `mzlab-mol` runs, whose time grows with the square of the atoms of a record (measured: about
-/// 0.8 s for 6,000 atoms of a chain, 3.5 s for 6,000 atoms of fused rings, 4 times that for twice the atoms); a document of the
+/// 1.4 s for 8,000 atoms of a chain, 6 s for 8,000 atoms of fused rings, 4 times that for twice the atoms); a document of the
 /// page (`mzdraw/1`, or an SVG, PNG or PDF that carries one) is no structure text and has no such limit.
-pub const MAX_ATOMS: usize = 6000;
+pub const MAX_ATOMS: usize = 8000;
 
 /// The error of an import above `MAX_ATOMS`.
 pub const IMPORT_SIZE: &str = "error.draw2.importSize";
