@@ -59,7 +59,115 @@ fn words_is_the_default_and_says_a_whole_structure_under_it() {
         height(&svg) > height(&plain.save("svg").unwrap()),
         "the page grows for the line"
     );
-    assert!(y > height(&plain.save("svg").unwrap()) - 30.0, "{y}");
+    // under the structure: lower than every bond line and every other text of the picture (its lowest atom is one of them)
+    let numbers = |key: &str| -> Vec<f64> {
+        (svg.split(key).skip(1))
+            .filter_map(|rest| rest.split('"').next()?.parse().ok())
+            .collect()
+    };
+    let lines = [numbers(" y1=\""), numbers(" y2=\"")].concat();
+    assert!(lines.len() >= 6, "the bonds are lines: {}", lines.len());
+    let texts = numbers(" y=\"");
+    assert!(texts.contains(&y));
+    let lowest = (lines.iter())
+        .chain(texts.iter().filter(|t| **t != y))
+        .fold(f64::MIN, |m, v| m.max(*v));
+    assert!(y > lowest, "the words at {y}, the drawing down to {lowest}");
+}
+
+#[test]
+fn a_group_without_a_drawn_centre_is_not_said_in_words() {
+    // a document as an older file or another program may hold it: a group on an atom of a structure with no wedge at all. No
+    // centre is drawn, so "and enantiomer" would say more than the drawing does: no words, in the map or in the captions
+    let text = r#"{"format":"mzdraw/1","next":8,"atoms":[{"id":1,"el":"C","x":0,"y":0},{"id":2,"el":"C","x":0.866,"y":0.5,"stg":"and1"},{"id":3,"el":"N","x":0.866,"y":1.5},{"id":4,"el":"O","x":1.732,"y":0}],"bonds":[{"id":5,"a":1,"b":2,"o":1},{"id":6,"a":2,"b":3,"o":1},{"id":7,"a":2,"b":4,"o":1}]}"#;
+    let doc = mzdraw::Document::from_json(text).unwrap();
+    assert_eq!(doc.atom(2).unwrap().stg(), "and1");
+    assert!(stereo_words(&doc).is_empty());
+    let says = mzdraw::values::Legend {
+        titles: false,
+        words: true,
+    };
+    let caps = mzdraw::values::captions_titled(&doc, mzdraw::values::Mode::Off, &[], &[], says);
+    assert!(caps.iter().all(|c| c.lines.is_empty()), "{caps:?}");
+    // the same structure with the wedge that draws the centre: the words
+    let wedged = text.replace(
+        r#"{"id":6,"a":2,"b":3,"o":1}"#,
+        r#"{"id":6,"a":2,"b":3,"o":1,"s":1}"#,
+    );
+    let doc = mzdraw::Document::from_json(&wedged).unwrap();
+    assert_eq!(stereo_words(&doc).len(), 4);
+    let caps = mzdraw::values::captions_titled(&doc, mzdraw::values::Mode::Off, &[], &[], says);
+    assert_eq!(caps.len(), 1);
+    assert_eq!(caps[0].lines, [AND_ENANTIOMER.to_string()]);
+}
+
+#[test]
+fn the_words_and_the_labels_never_both_go_missing() {
+    // the caption and the label pass read one map (`stereo_words`): for drawings of several structures, with a label, charges
+    // and an object between them, every atom with a group is said by the words under its structure or by the label at it, and
+    // the captions with words are exactly the structures the map says
+    let pool = [
+        "C[C@H](N)C(=O)O |&1:1|",
+        "C[C@H](F)[C@H](Cl)CC |o1:1,3|",
+        "C[C@H](F)[C@H](Cl)CC |&1:1,o1:3|",
+        "C[C@H](N)C(=O)O.C[C@H](F)[C@H](Cl)CC |&1:1,&2:7,o1:9|",
+        "CCO.C[C@H](N)C(=O)[O-].[Na+].C[C@@H](O)c1ccccc1 |&1:4,o1:11|",
+        "C[C@H](N)C(=O)O.C[C@H](N)C(=O)O.C[C@H](N)C(=O)O |&1:1,&2:7,a:13|",
+    ];
+    for smiles in pool {
+        let mut e = drawn(smiles);
+        e.session
+            .replay(r#"[{"op":"atom.set","id":1,"lab":"Me"},{"op":"obj.add","t":"text","x":3,"y":4,"text":"note"}]"#)
+            .unwrap();
+        let said = stereo_words(e.doc());
+        let caps = mzdraw::values::captions_titled(
+            e.doc(),
+            e.style.values,
+            &e.style.adducts,
+            &[],
+            mzdraw::values::Legend::of(&e.style),
+        );
+        let with_words = (caps.iter())
+            .filter(|c| (c.lines.iter()).any(|l| l == AND_ENANTIOMER || l == OR_ENANTIOMER))
+            .count();
+        let pieces = mzdraw::layout::pieces(e.doc());
+        // a piece is in the map whole or not at all, and each piece in it has one caption with the words
+        for p in &pieces {
+            let n = p.iter().filter(|id| said.contains_key(id)).count();
+            assert!(n == 0 || n == p.len(), "{smiles}: {p:?}");
+        }
+        let in_map = pieces.iter().filter(|p| said.contains_key(&p[0])).count();
+        assert_eq!(with_words, in_map, "{smiles}");
+        // every grouped atom is said: by the words of its structure or by its own label in the picture (`abs` alone says
+        // nothing more than its wedges)
+        let svg = e.save("svg").unwrap();
+        let other_kind =
+            (e.doc().atoms.iter()).any(|a| a.stg().starts_with("and") || a.stg().starts_with("or"));
+        for a in e.doc().atoms.iter().filter(|a| !a.stg().is_empty()) {
+            let label = svg.contains(&format!(">{}<", a.stg()));
+            let quiet_abs = a.stg() == "abs" && !other_kind;
+            assert!(
+                said.contains_key(&a.id) || label || quiet_abs,
+                "{smiles}: atom {} is unsaid",
+                a.id
+            );
+        }
+        // and a group whose atoms are all said in words has no label in the picture
+        for a in e
+            .doc()
+            .atoms
+            .iter()
+            .filter(|a| said.contains_key(&a.id) && !a.stg().is_empty())
+        {
+            let elsewhere =
+                (e.doc().atoms.iter()).any(|b| !said.contains_key(&b.id) && b.stg() == a.stg());
+            assert!(
+                elsewhere || !svg.contains(&format!(">{}<", a.stg())),
+                "{smiles}: atom {} has the words and a label",
+                a.id
+            );
+        }
+    }
 }
 
 #[test]

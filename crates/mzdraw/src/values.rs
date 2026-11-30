@@ -1093,8 +1093,8 @@ pub const AND_ENANTIOMER: &str = "and enantiomer";
 pub const OR_ENANTIOMER: &str = "or enantiomer";
 
 /// The structures whose enhanced-stereo groups can be said in words (`display.stereo_labels=words`): for every atom of such a
-/// structure, the words. A structure is one when its atoms hold exactly one group, an `and` or an `or` group, and every centre
-/// drawn in it (the narrow end of a solid or hashed wedge) is in that group: then "and enantiomer" (or "or enantiomer") says
+/// structure, the words. A structure is one when its atoms hold exactly one group, an `and` or an `or` group, a centre is drawn
+/// in it (the narrow end of a solid or hashed wedge) and every such centre is in that group: then "and enantiomer" (or "or enantiomer") says
 /// the whole of it. Any other structure with a group (two groups, an `abs` beside an `and`, a wedged centre outside the group)
 /// is not in the map: its groups are said by the labels at its centres. Linear in the atoms and bonds; empty without a group.
 pub fn stereo_words(doc: &Document) -> std::collections::HashMap<u32, &'static str> {
@@ -1123,7 +1123,9 @@ pub fn stereo_words(doc: &Document) -> std::collections::HashMap<u32, &'static s
         } else {
             continue;
         };
+        // (a structure with a group and no wedge start shows no centre: the words would say more than the drawing does)
         let whole = groups.all(|g| g == first)
+            && piece.iter().any(|id| wedged.contains(id))
             && (piece.iter()).all(|id| !wedged.contains(id) || group.contains_key(id));
         if whole {
             out.extend(piece.iter().map(|id| (*id, words)));
@@ -1174,7 +1176,19 @@ pub fn captions_titled(
     {
         return Vec::new();
     }
-    let words_of = |s: &Structure| s.ids.first().and_then(|id| words.get(id)).copied();
+    // the words of a structure are those of its atoms in `stereo_words`, the one place that decides them: the label pass of the
+    // scene reads the same map and leaves out the labels of exactly the atoms in it. A structure has the words as soon as one of
+    // its atoms is in the map, so an atom whose label is left out always has the words under it, even if the structures of the
+    // captions were ever cut otherwise than the pieces of the map (they are the same connected pieces: asserted in debug builds
+    // and by a test)
+    let words_of = |s: &Structure| {
+        let word = s.ids.iter().find_map(|id| words.get(id)).copied();
+        debug_assert!(
+            s.ids.iter().all(|id| words.get(id).copied() == word),
+            "a structure of the captions is one piece of stereo_words"
+        );
+        word
+    };
     // the title of a structure: the first of its atoms (in pool order) that has one
     let title_of = |s: &Structure| -> String {
         if !titled {
