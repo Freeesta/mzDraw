@@ -5,6 +5,7 @@ use crate::doc::Document;
 use crate::editor::Editor;
 use crate::ops::{Op, OpError};
 use crate::outcome::{read_expect, Expectation, Failed, IdSets, Outcome};
+pub use crate::refusal::ReplayError;
 
 /// The request, read by hand from its JSON value (as the operations and the document are).
 #[derive(Default)]
@@ -22,6 +23,9 @@ struct Request {
     paste: Option<String>,
     canvas: Option<(f64, f64)>,
     log: Vec<Op>,
+    /// The `op` name of each item of `log` and of `propose`, to name the one a run refuses.
+    log_names: Vec<String>,
+    propose_names: Vec<String>,
     /// `propose`: a patch held as a proposal (`Editor::propose`) after `commands`; `accept`: the hunks (1-based, as `diff::hunks` numbers
     /// them) accepted in that order, one undo step each. The log then holds exactly their operations; the hunks left are dropped.
     propose: Option<Vec<Op>>,
@@ -76,7 +80,7 @@ enum Event {
 }
 
 /// The fields of a request. A field outside this list is refused (`error.draw2.requestField`); `engines` belongs to the glue door.
-const FIELDS: [&str; 23] = [
+pub(crate) const FIELDS: [&str; 23] = [
     "keys",
     "propose",
     "accept",
@@ -112,6 +116,16 @@ impl Request {
         let text_of = |k: &str| match v.get(k) {
             None | Some(serde_json::Value::Null) => Ok(None),
             Some(x) => x.as_str().map(|s| Some(s.to_string())).ok_or(BAD),
+        };
+        let names = |k: &str| -> Vec<String> {
+            (v.get(k).and_then(|l| l.as_array()).into_iter().flatten())
+                .map(|o| {
+                    o.get("op")
+                        .and_then(|n| n.as_str())
+                        .unwrap_or("")
+                        .to_string()
+                })
+                .collect()
         };
         let log = match v.get("log") {
             None => Vec::new(),
@@ -423,6 +437,8 @@ impl Request {
             values,
             props,
             feedback,
+            log_names: names("log"),
+            propose_names: names("propose"),
             propose,
             accept,
             events,
@@ -492,11 +508,28 @@ impl Request {
 
 /// What a request gave: the text to print and whether the run is good. A bare request is always good (its refusal is an `Err`); a
 /// `draw-result/1` document with `ok` false is a verdict, which a CLI reports with exit code 1.
+#[derive(Debug)]
 pub struct Reply {
     pub text: String,
     pub ok: bool,
     /// The output was `pathway-check` and it found an error: a CLI answers with its own exit code (3), apart from a refusal (1).
     pub check_failed: bool,
+    /// The verdict is false only because an `expect` check is: no operation or command failed (`crate::refusal::EXIT_EXPECT`).
+    pub expect_failed: bool,
+}
+
+impl Reply {
+    /// The exit code of a CLI (`crate::refusal::EXIT_CODES`): 0 for a good run, 3 for a `pathway-check` that found an error, 5 for a
+    /// verdict whose `expect` is false, 1 for any other verdict that is false (an operation or a command failed).
+    pub fn exit_code(&self) -> i32 {
+        use crate::refusal::{EXIT_CHECK, EXIT_EXPECT, EXIT_REFUSED};
+        match (self.ok, self.expect_failed, self.check_failed) {
+            (false, true, _) => EXIT_EXPECT,
+            (false, false, _) => EXIT_REFUSED,
+            (true, _, true) => EXIT_CHECK,
+            (true, _, false) => 0,
+        }
+    }
 }
 
 /// The output `Editor::save` writes, or the context menu of `context:<x>,<y>` (for the golden parity of the menu).
@@ -545,12 +578,12 @@ fn produce(
 /// Runs a request `{"import", "import_base64", "style", "set", "log", "out", "report", "dry_run", "expect", "id"}`; the error is an i18n key and the
 /// id it is about. Without `report`, `dry_run` and `expect` the answer is the bare output; with one of them it is `draw-result/1`.
 pub fn replay(request: &str) -> Result<String, OpError> {
-    replay_at(request, 0).map(|r| r.text)
+    replay_at(request, 0).map(|r| r.text).map_err(|e| e.err)
 }
 
 /// Like `replay`, for the request number `n` (0-based) of a batch: `n` is the `id` of the document when the request has none, and
 /// the reply says whether the run is good.
-pub fn replay_at(request: &str, n: u64) -> Result<Reply, OpError> {
+pub fn replay_at(request: &str, n: u64) -> Result<Reply, ReplayError> {
     replay_with(request, n, None)
 }
 
@@ -568,7 +601,7 @@ pub fn replay_with(
     request: &str,
     n: u64,
     engine: Option<crate::values::Measurer>,
-) -> Result<Reply, OpError> {
+) -> Result<Reply, ReplayError> {
     replay_engines(
         request,
         n,
@@ -580,10 +613,11 @@ pub fn replay_with(
 }
 
 /// Like `replay_with`, with every engine the bridge has (`Engines`): `display.cip` draws the labels of `engines.cip`.
-pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, OpError> {
+pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, ReplayError> {
     let engine = engines.measure;
-    let fail = |key| OpError { key, id: 0 };
-    let r = Request::read(request).map_err(fail)?;
+    let fail = ReplayError::key;
+    let r =
+        Request::read(request).map_err(|key| crate::refusal::diagnose(request, key, &FIELDS))?;
     // the diff of two documents stands alone and answers its own document (not `draw-result/1`)
     if let Some((a, b)) = &r.diff {
         let text = crate::diff::json(a, &crate::diff::diff(a, b));
@@ -591,6 +625,7 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
             text,
             ok: true,
             check_failed: false,
+            expect_failed: false,
         });
     }
     let mut e = Editor {
@@ -611,8 +646,15 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
     if let Some(style) = &r.style {
         e.set_style(style).map_err(fail)?;
     }
-    for setting in &r.set {
-        e.set(setting).map_err(fail)?;
+    for (i, setting) in r.set.iter().enumerate() {
+        e.set(setting).map_err(|key| {
+            let mut err = fail(key);
+            err.culprit.stage = Some("set");
+            err.culprit.index = Some(i);
+            // the key of `<section>.<key>=<value>`
+            err.culprit.field = Some(setting.split('=').next().unwrap_or("").to_string());
+            err
+        })?;
     }
     let before = IdSets::of(e.doc());
     let stereo_start = (r
@@ -625,7 +667,8 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
     for (i, op) in r.log.iter().enumerate() {
         if let Err(err) = e.session.run(std::slice::from_ref(op)) {
             if !r.envelope() {
-                return Err(err);
+                let name = r.log_names.get(i).map_or("", String::as_str);
+                return Err(ReplayError::at(err, "log", i, name));
             }
             failed = Some(Failed::log(i, err.key, err.id));
             break;
@@ -646,7 +689,7 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
         for (i, (name, args)) in r.commands.iter().enumerate() {
             if let Err(err) = crate::commands::run(&mut e, name, args) {
                 if !r.envelope() {
-                    return Err(err);
+                    return Err(ReplayError::at(err, "commands", i, name));
                 }
                 let mut f = Failed::command(i, err.key, err.id);
                 f.rows = e.failed_rows.clone();
@@ -667,7 +710,18 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
         }
         if let Err((i, err)) = run {
             if !r.envelope() {
-                return Err(err);
+                let name = i.and_then(|i| r.propose_names.get(i.saturating_sub(1)));
+                let mut e = ReplayError::at(
+                    err,
+                    "propose",
+                    i.unwrap_or(0),
+                    name.map_or("", String::as_str),
+                );
+                if i.is_none() {
+                    e.culprit.index = None;
+                    e.culprit.op = None;
+                }
+                return Err(e);
             }
             failed = Some(Failed::proposal(i, err.key, err.id));
         }
@@ -691,7 +745,7 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
         })
         .collect();
     let mut flags = flags;
-    for k in &r.keys {
+    for (ki, k) in r.keys.iter().enumerate() {
         // an id that is not in the drawing (as the keys before it left it) is a bad entry, never a silent fall-through to the tool keys
         let d = e.doc();
         let known = match k.hover {
@@ -702,7 +756,10 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
             d.atom(a).is_some() && from.is_none_or(|f| d.atom(f).is_some())
         });
         if !known {
-            return Err(fail("error.draw2.keys"));
+            let mut e = fail("error.draw2.keys");
+            e.culprit.stage = Some("keys");
+            e.culprit.index = Some(ki);
+            return Err(e);
         }
         flags.push(e.key_over(&k.key, k.mods, k.hover, k.focus));
     }
@@ -720,6 +777,7 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
             text,
             ok: true,
             check_failed: false,
+            expect_failed: false,
         });
     }
     if let Some(select) = &r.values {
@@ -729,6 +787,7 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
             text,
             ok: true,
             check_failed: false,
+            expect_failed: false,
         });
     }
     if let Some((select, form, keys)) = &r.props {
@@ -744,6 +803,7 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
             text,
             ok: true,
             check_failed: false,
+            expect_failed: false,
         });
     }
     // the numbers an export draws under the structures (`display.values` mass and mz, or a molecule's chosen lines)
@@ -776,26 +836,32 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
     let kind = r.out.as_deref().unwrap_or(crate::brand::SLUG);
     let written = produce(&mut e, kind, &flags, r.out_args.as_ref());
     // a refused transformation names its first atom, as a refused operation does
-    let fail_out = |key| OpError {
-        key,
-        id: if kind == "trasf" {
+    let fail_out = |key| {
+        let id = if kind == "trasf" {
             (e.trasf_problem())
                 .and_then(|p| p.1.first().copied())
                 .unwrap_or(0)
         } else {
             0
-        },
+        };
+        let mut err = ReplayError::from(OpError { key, id });
+        // an `out` the request cannot mean is named
+        if key == "error.draw2.request" {
+            err.culprit.field = Some("out".into());
+        }
+        err
     };
     if !r.envelope() {
         return written.map_err(fail_out).map(|text| Reply {
             text,
             ok: true,
             check_failed: e.check_failed.get(),
+            expect_failed: false,
         });
     }
     // an `out` the request cannot mean is an invalid request whatever the verdict; a refusal of the drawing (no arrow, no SMILES) only counts when it is written
     if matches!(written, Err("error.draw2.request")) {
-        return Err(fail("error.draw2.request"));
+        return Err(fail_out("error.draw2.request"));
     }
     let after = IdSets::of(e.doc());
     let expect = (!r.expect.is_empty()).then(|| {
@@ -840,9 +906,12 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
         let text = written.map_err(fail_out)?;
         outcome.out = (!r.dry_run).then_some(text);
     }
+    // every operation ran and a check is false: a verdict of its own (exit 5), apart from a log or a command that failed (exit 1)
+    let expect_failed = outcome.failed.is_none() && (outcome.expect.iter().flatten()).any(|x| !x.1);
     Ok(Reply {
         ok: outcome.ok(),
         text: outcome.json(),
         check_failed: e.check_failed.get(),
+        expect_failed,
     })
 }

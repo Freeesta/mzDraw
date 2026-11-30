@@ -1,13 +1,16 @@
 //! Native twin of the `.wasm` export `replay`, for the parity test: reads a request on stdin, writes the output on stdout; a refusal
-//! goes to stderr as `{"error_key", "params": {"id"}}` with exit code 1. A `draw-result/1` document with `ok` false is a verdict: it
-//! is written on stdout and the exit code is 1 too. `MZDRAW_REQUEST_N` is the index of the request in its batch (default 0).
+//! goes to stderr as one line `{"error_key", "params": {"id", "stage"?, "index"?, "op"?, "command"?, "field"?}, "class", "exit"}` ending
+//! in a newline. The exit code is the table `mzdraw::refusal::EXIT_CODES` (`docs/built/exit-codes.md`): 0 ok, 1 refused (or a verdict
+//! whose log failed), 2 stdin unreadable, 3 `pathway-check` found an error, 4 invalid request, 5 a verdict whose `expect` is false. A
+//! `draw-result/1` document with `ok` false is a verdict: it is written on stdout and the exit code says why. `MZDRAW_REQUEST_N` is
+//! the index of the request in its batch (default 0).
 
 use std::io::Read;
 
 fn main() {
     let mut request = String::new();
     if std::io::stdin().read_to_string(&mut request).is_err() {
-        std::process::exit(2);
+        std::process::exit(mzdraw::refusal::EXIT_UNREADABLE);
     }
     let n = std::env::var("MZDRAW_REQUEST_N")
         .ok()
@@ -16,20 +19,11 @@ fn main() {
     match mzdraw::replay::replay_at(&request, n) {
         Ok(r) => {
             print!("{}", r.text);
-            if !r.ok {
-                std::process::exit(1);
-            }
-            // a failed `pathway-check` has its own code, apart from a refusal (1)
-            if r.check_failed {
-                std::process::exit(3);
-            }
+            std::process::exit(r.exit_code());
         }
         Err(e) => {
-            eprint!(
-                "{{\"error_key\":\"{}\",\"params\":{{\"id\":{}}}}}",
-                e.key, e.id
-            );
-            std::process::exit(1);
+            eprintln!("{}", e.to_json());
+            std::process::exit(e.exit_code());
         }
     }
 }

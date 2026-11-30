@@ -55,6 +55,7 @@ pub mod png;
 pub mod prefs;
 pub mod proposal;
 pub mod props;
+pub mod refusal;
 pub mod replay;
 pub mod route;
 pub(crate) mod rsmiles;
