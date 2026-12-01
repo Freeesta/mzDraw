@@ -99,8 +99,9 @@ pub const TABLE: &[(&str, [Carry; 10])] = &[
     ("atom.lp", [N, N, N, N, N, N, N, N, Y, Y]),
     ("atom.map", [Y, Y, Y, Y, Y, N, N, Y, Y, Y]),
     ("atom.radical", [Y, Y, P, Y, Y, Y, Y, Y, Y, Y]),
-    // V3000 collections and the CXSMILES tail; a group on an atom that is no stereocentre there is dropped by the reader
-    ("atom.stereoGroup", [N, P, P, N, N, N, N, N, Y, Y]),
+    // V3000 collections, the CXSMILES tail and the `stereoLabel` of a KET atom; a group on an atom that is no stereocentre there
+    // is dropped by the reader
+    ("atom.stereoGroup", [N, P, P, N, P, N, N, N, Y, Y]),
     ("bond.bdash", [N, N, N, N, N, N, N, N, Y, Y]),
     ("bond.bold", [N, N, N, N, N, Y, N, N, Y, Y]),
     ("bond.dash", [N, N, N, N, N, Y, N, N, Y, Y]),

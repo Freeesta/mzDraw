@@ -23,4 +23,4 @@
 - The quality of the layout is the engine's: a cage (bicyclo[2.2.2]octane) still comes out with atoms on each other (queue row "cage and crowded polycycle layouts", mzLab side); the clean-up says nothing about it.
 - A wedge is turned over, never moved to another bond (IUPAC ST-1.1 placement is not re-solved); allenes and atropisomers are not read by the guard.
 - Align to a template or a given core (the other half of rdkit-compare item 10); cleaning a reaction scheme as a whole; the selection by a lasso is cleaned as its atoms, a selected bond or object alone names no atom (every structure is cleaned then).
-- `docs/built/stereo-guard.md` and `arch-cd-15-align-distribute.md` still say `atoms.xy` is not an operation (their own notes; not edited here).
+- (Done since, in a docs-only PR: `docs/built/stereo-guard.md` and `arch-cd-15-align-distribute.md` no longer say `atoms.xy` is not an operation.)

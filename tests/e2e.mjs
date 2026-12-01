@@ -4199,6 +4199,39 @@ try {
     await fresh();
   });
 
+  await step("KET stereo labels (arch-std-19): a KET file whose atom has stereoLabel is added by keyboard, by touch and by pen; the group is kept and written back (KET, SMILES), a number is compacted, no group is assumed without a label, and a label on an atom that is no centre is said in the import note", async () => {
+    const file = JSON.parse(readFileSync(path.join(root, "tests/data/log/ket-stereo.json"), "utf8"));
+    const g = name => file.cases.find(c => c.name.startsWith(name));
+    const cdp = await ctx.newCDPSession(pg);
+    const pen = (type, x, y) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+    const penTap = async (x, y) => { await pen("mouseMoved", x, y); await pen("mousePressed", x, y); await pen("mouseReleased", x, y); };
+    const fresh = async () => { await tool(pg, "clear"); await want(pg, { atoms: 0, objects: 0 }); };
+    const labels = async () => JSON.parse(await pg.evaluate("window.MZDRAW.save('ket')")).mol0.atoms.map(a => a.stereoLabel || "");
+    const groups = async () => JSON.parse(await pg.evaluate("window.MZDRAW.save('mzdraw')")).atoms.map(a => a.stg || "");
+    // the keyboard: the file in the field, the Add button reached by its focus, Enter
+    let c = g("a KET atom with stereoLabel &1");
+    await fresh(); await reveal(pg, "#d2-text"); await pg.fill("#d2-text", c.request.import);
+    await pg.focus("#d2-add"); await pg.keyboard.press("Enter"); await want(pg, { atoms: 5 });
+    eq(await groups(), ["and1", "", "", "", ""]); eq(await labels(), ["&1", "", "", "", ""]);
+    eq(await pg.evaluate("window.MZDRAW.save('smiles')"), c.out.smiles);
+    await tool(pg, "fit"); await frames(pg); await shot(pg, "arch-std-19-ket-stereo");
+    // a finger: or7 is read as or1 (the numbers are compacted)
+    c = g("stereoLabel or7");
+    await fresh(); await pg.fill("#d2-text", c.request.import); await pg.touchscreen.tap(...await pfAt("#d2-add")); await want(pg, { atoms: 5 });
+    eq(await groups(), ["or1", "", "", "", ""]); eq(await labels(), ["or1", "", "", "", ""]);
+    // a pen: a wedged centre without a label gets no group
+    c = g("a wedged centre without stereoLabel");
+    await fresh(); await pg.fill("#d2-text", c.request.import); await penTap(...await pfAt("#d2-add")); await want(pg, { atoms: 5 });
+    eq(await groups(), ["", "", "", "", ""]); eq(await labels(), ["", "", "", "", ""]);
+    // a label on an atom that is no stereocentre: not kept, and the note under the field says so
+    const lost = file.results[0].request.import;
+    await fresh(); await pg.fill("#d2-text", lost); await pg.focus("#d2-add"); await pg.keyboard.press("Enter"); await want(pg, { atoms: 5 });
+    eq(await groups(), ["", "", "", "", ""]);
+    const note = await pg.evaluate("I18N.t('draw2.import.stereoGroups', { n: 1 })");
+    assert((await pg.innerText("#d2-note")).includes(note), await pg.innerText("#d2-note"));
+    await fresh();
+  });
+
   await step("chiral flag (arch-std-19): a V2000 molfile with wedged centres is added by keyboard, by touch and by pen; the note under the field says what its chiral flag means and that no group is assumed; an absolute drawing is written with the flag on", async () => {
     const file = JSON.parse(readFileSync(path.join(root, "tests/data/log/chiral-flag.json"), "utf8"));
     const cdp = await ctx.newCDPSession(pg);
