@@ -246,3 +246,120 @@ fn the_request_route_gives_the_bytes_of_the_editor_and_a_dry_run_writes_nothing(
         (json!(true), Value::Null)
     );
 }
+
+#[test]
+fn a_template_given_as_a_text_turns_every_structure_that_holds_it() {
+    // a molfile of the carboxyl group with its own places: the acid carbon at the origin, the hydroxyl up, the carbonyl oxygen
+    // to the right. No structure is the reference: the three acids are turned to it
+    let template = "\n  template\n\n  3  2  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    0.0000    1.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n    1.0000    0.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0  0  0  0\n  1  3  2  0  0  0  0\nM  END\n";
+    let mut e = series();
+    let (before, steps) = (e.doc().to_json(), e.session.steps());
+    let (atoms, smiles) = (e.doc().atoms.len(), e.save("smiles").unwrap());
+    e.run_command("core:align", &json!({"template": template}))
+        .unwrap();
+    assert_eq!(e.said, ("draw2.say.coreAligned", "3".to_string()));
+    assert_eq!(e.session.steps(), steps + 1);
+    // nothing of the template is added; the three carboxyl groups point the same way: the drawn angle between the two C-O
+    // bonds is 120 degrees and the template's is 90, so each lies 15 degrees inside the template's
+    assert_eq!(
+        (e.doc().atoms.len(), e.save("smiles").unwrap()),
+        (atoms, smiles)
+    );
+    for p in 0..3 {
+        let ids = piece(&e, p);
+        let n = ids.len();
+        let (c, o_double, o_single) = (ids[n - 3], ids[n - 2], ids[n - 1]);
+        assert!(
+            same_angle(direction(&e, c, o_single), 105.0),
+            "{}",
+            direction(&e, c, o_single)
+        );
+        assert!(
+            same_angle(direction(&e, c, o_double), 345.0),
+            "{}",
+            direction(&e, c, o_double)
+        );
+    }
+    let turned = e.doc().to_json();
+    e.undo();
+    assert_eq!(e.doc().to_json(), before);
+    // a SMILES as the template: its places are the layout of the library; deterministic, and a second run changes nothing
+    let mut a = series();
+    a.run_command("core:align", &json!({"template": "CC(=O)O"}))
+        .unwrap();
+    let mut b = series();
+    b.run_command("core:align", &json!({"template": "CC(=O)O"}))
+        .unwrap();
+    assert_eq!(a.doc().to_json(), b.doc().to_json());
+    assert_ne!(a.doc().to_json(), before);
+    let steps = a.session.steps();
+    a.run_command("core:align", &json!({"template": "CC(=O)O"}))
+        .unwrap();
+    assert_eq!(
+        (a.said.0, a.session.steps()),
+        ("draw2.say.arrangedSame", steps)
+    );
+    // the request route gives the same bytes
+    let req = json!({"import": before, "commands": [{"command": "core:align", "args": {"template": template}}], "out": "mzdraw"});
+    assert_eq!(mzdraw::replay::replay(&req.to_string()).unwrap(), {
+        let mut again = Editor::default();
+        again.import(&turned).unwrap();
+        again.save("mzdraw").unwrap()
+    });
+    // what is no template, and a template no structure holds
+    let key = |e: &mut Editor, args: Value| e.run_command("core:align", &args).unwrap_err().key;
+    let mut e = series();
+    for bad in ["not a structure )(", "C", "CCO.CC", "CC>>CO"] {
+        assert_eq!(
+            key(&mut e, json!({"template": bad})),
+            "error.draw2.coreTemplate",
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        key(&mut e, json!({"template": "c1ccccc1"})),
+        "error.draw2.coreNone"
+    );
+    assert_eq!(
+        key(&mut e, json!({"template": "CC", "atoms": [1, 2]})),
+        "error.draw2.request"
+    );
+    assert_eq!(key(&mut e, json!({"template": ""})), "error.draw2.request");
+    assert_eq!(key(&mut e, json!({"template": 5})), "error.draw2.request");
+    assert_eq!(e.doc().to_json(), before);
+}
+
+#[test]
+fn a_core_that_occurs_more_than_once_uses_the_occurrence_that_fits_best_and_says_so() {
+    // malonic acid has two carboxyl groups: the one that fits best after its turn is used, and the answer says that one
+    // structure held the core more than once
+    let mut e = drawn("CC(=O)O.OC(=O)CC(=O)O");
+    let (first, second) = (piece(&e, 0), piece(&e, 1));
+    e.run_command("rotate:80", &json!({"atoms": second}))
+        .unwrap();
+    let start = e.doc().to_json();
+    e.run_command("core:align", &json!({"atoms": first[1..].to_vec()}))
+        .unwrap();
+    assert_eq!(e.said, ("draw2.say.coreAlignedSeveral", "1, 1".to_string()));
+    // one of the two groups points as the reference does
+    let want = [
+        direction(&e, first[1], first[2]),
+        direction(&e, first[1], first[3]),
+    ];
+    let groups = [
+        [second[1], second[2], second[0]],
+        [second[4], second[5], second[6]],
+    ];
+    let lies = groups.iter().any(|g| {
+        same_angle(direction(&e, g[0], g[1]), want[0])
+            && same_angle(direction(&e, g[0], g[2]), want[1])
+    });
+    assert!(lies);
+    // deterministic: the same choice every time
+    let mut again = Editor::default();
+    again.import(&start).unwrap();
+    again
+        .run_command("core:align", &json!({"atoms": first[1..].to_vec()}))
+        .unwrap();
+    assert_eq!(again.doc().to_json(), e.doc().to_json());
+}

@@ -87,8 +87,11 @@ pub(crate) fn check(name: &str, args: &Value) -> Result<(), &'static str> {
         crate::arrange::parse(name)?;
         return arrange_args(args).map(|_| ());
     }
-    if name == "clean" || name == "core:align" {
+    if name == "clean" {
         return clean_args(args).map(|_| ());
+    }
+    if name == "core:align" {
+        return core_args(args).map(|_| ());
     }
     if name == "pathway:anchor" || name == "pathway:route" {
         return pathway_args(name, args).map(|_| ());
@@ -211,6 +214,20 @@ fn clean_args(args: &Value) -> Result<Vec<u32>, &'static str> {
     match arrange_args(args)? {
         (atoms, objects) if objects.is_empty() && args.get("objects").is_none() => Ok(atoms),
         _ => Err("error.draw2.request"),
+    }
+}
+
+/// The arguments of `core:align`: `{"atoms":[ID,...]}` (the core, atoms of the drawing) or `{"template":TEXT}` (a structure text
+/// of at most 100 000 characters), never both, nothing else; neither is the selection of the page.
+fn core_args(args: &Value) -> Result<(Vec<u32>, Option<String>), &'static str> {
+    const BAD: &str = "error.draw2.request";
+    let obj = args.as_object().ok_or(BAD)?;
+    match obj.get("template") {
+        None => clean_args(args).map(|atoms| (atoms, None)),
+        Some(Value::String(t)) if obj.len() == 1 && !t.trim().is_empty() && t.len() <= 100_000 => {
+            Ok((Vec::new(), Some(t.clone())))
+        }
+        Some(_) => Err(BAD),
     }
 }
 
@@ -418,7 +435,10 @@ pub(crate) fn run(e: &mut Editor, name: &str, args: &Value) -> Result<(), OpErro
         return e.clean_up(&atoms);
     }
     if name == "core:align" {
-        let mut atoms = clean_args(args).map_err(bad)?;
+        let (mut atoms, template) = core_args(args).map_err(bad)?;
+        if let Some(text) = template {
+            return e.core_align_to(&text);
+        }
         if atoms.is_empty() {
             atoms = e.over.sel_atoms.clone();
         }

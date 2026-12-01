@@ -15,6 +15,9 @@ pub struct Aligned {
     pub ops: Vec<Op>,
     pub held: usize,
     pub turned: usize,
+    /// The structures in which the core occurs more than once (on more than one set of atoms): the occurrence that fits best
+    /// after its turn was used, the first of equal ones.
+    pub several: usize,
 }
 
 /// How far (bond lengths, along x or y) a new place may be from the old one and still be the old one (as in a clean-up).
@@ -96,12 +99,68 @@ pub fn plan(doc: &Document, core: &[u32]) -> Result<Aligned, (&'static str, u32)
         Vec::new(),
     ));
     query.bonds = tests;
+    let drawn: Vec<(f64, f64)> = core
+        .iter()
+        .map(|&i| (doc.atoms[i].x, doc.atoms[i].y))
+        .collect();
+    turn(doc, &m, &query, &drawn, Some(core[0]))
+}
+
+/// The plan of `core:align` for a template given as a text (a SMILES, whose places are the 2D layout of `mzlab-mol`, or a
+/// molfile or a document with its own places): one structure of at least two atoms, read as any structure text is
+/// (`error.draw2.coreTemplate` for a text that is none, that holds more than one structure, objects, or fewer than two atoms).
+/// Every structure of the drawing in which the template occurs is turned so that the matched atoms lie as the template is
+/// drawn; none is a reference, and nothing of the template is added to the drawing. The rest is as in `plan`.
+pub fn plan_template(doc: &Document, template: &str) -> Result<Aligned, (&'static str, u32)> {
+    const BAD: (&str, u32) = ("error.draw2.coreTemplate", 0);
+    let (mut t, _) = crate::io::import(template).map_err(|_| BAD)?;
+    if t.atoms.len() < 2 || !t.objects.is_empty() || crate::layout::pieces(&t).len() != 1 {
+        return Err(BAD);
+    }
+    for a in &mut t.atoms {
+        a.lab.clear();
+    }
+    let q = t.to_mol_stereo();
+    if q.atoms.len() != t.atoms.len() {
+        return Err(BAD);
+    }
+    let mut plain = Document {
+        atoms: doc.atoms.clone(),
+        bonds: doc.bonds.clone(),
+        next: doc.next,
+        ..Document::default()
+    };
+    for a in &mut plain.atoms {
+        a.lab.clear();
+    }
+    let m = plain.to_mol_stereo();
+    if m.atoms.len() != doc.atoms.len() {
+        return Err(("error.draw2.coreSearch", 0));
+    }
+    let drawn: Vec<(f64, f64)> = t.atoms.iter().map(|a| (a.x, a.y)).collect();
+    // the stereo of the template is no part of the search: a core is a skeleton
+    let query = SubQuery::exact(Mol::new(q.atoms, q.bonds, Vec::new(), Vec::new()));
+    turn(doc, &m, &query, &drawn, None)
+}
+
+/// The turns: `query` (its atom `k` drawn at `drawn[k]`) searched in the record `m` of the drawing (atom `i` of the record is atom
+/// `i` of `doc`); the structure that holds the atom `home` of the drawing is the reference and does not move.
+fn turn(
+    doc: &Document,
+    m: &Mol,
+    query: &SubQuery,
+    drawn: &[(f64, f64)],
+    home: Option<usize>,
+) -> Result<Aligned, (&'static str, u32)> {
+    let place: HashMap<u32, usize> = (doc.atoms.iter().enumerate())
+        .map(|(i, a)| (a.id, i))
+        .collect();
     // a hydrogen drawn as an atom is folded into its neighbour by the search and has no column: such a core is not one
-    if query.mapped_atoms() != core.len() {
+    if query.mapped_atoms() != drawn.len() {
         return Err(("error.draw2.coreAtoms", 0));
     }
     let found = query
-        .matches(&m, &SubOptions::default())
+        .matches(m, &SubOptions::default())
         .map_err(|_| ("error.draw2.coreSearch", 0))?;
     // the structures, and the one the core was named in
     let pieces = crate::layout::pieces(doc);
@@ -111,7 +170,7 @@ pub fn plan(doc: &Document, core: &[u32]) -> Result<Aligned, (&'static str, u32)
             piece_of[place[id]] = p;
         }
     }
-    let home = piece_of[core[0]];
+    let home = home.map(|i| piece_of[i]);
     let centre = |idx: &mut dyn Iterator<Item = usize>| {
         let (mut x, mut y, mut n) = (0.0, 0.0, 0.0);
         for i in idx {
@@ -119,23 +178,28 @@ pub fn plan(doc: &Document, core: &[u32]) -> Result<Aligned, (&'static str, u32)
         }
         (x / n, y / n)
     };
-    let c0 = centre(&mut core.iter().copied());
+    let n = drawn.len() as f64;
+    let c0 = drawn
+        .iter()
+        .fold((0.0, 0.0), |s, p| (s.0 + p.0 / n, s.1 + p.1 / n));
     // for each structure the occurrence that fits best: (what is left of the distances after the best turn, the turn, its centre)
     let mut best: HashMap<usize, (f64, f64, (f64, f64))> = HashMap::new();
+    let mut times: HashMap<usize, usize> = HashMap::new();
     for row in &found {
         let row: Vec<usize> = row.iter().map(|&t| t as usize).collect();
-        let (Some(&first), true) = (row.first(), row.len() == core.len()) else {
+        let (Some(&first), true) = (row.first(), row.len() == drawn.len()) else {
             continue;
         };
         let p = piece_of[first];
-        if p == home {
+        if Some(p) == home {
             continue;
         }
+        *times.entry(p).or_insert(0usize) += 1;
         let c1 = centre(&mut row.iter().copied());
         let (mut c, mut s, mut size) = (0.0, 0.0, 0.0);
-        for (&t, &q) in row.iter().zip(&core) {
+        for (&t, q) in row.iter().zip(drawn) {
             let a = (doc.atoms[t].x - c1.0, doc.atoms[t].y - c1.1);
-            let b = (doc.atoms[q].x - c0.0, doc.atoms[q].y - c0.1);
+            let b = (q.0 - c0.0, q.1 - c0.1);
             c += a.0 * b.0 + a.1 * b.1;
             s += a.0 * b.1 - a.1 * b.0;
             size += a.0 * a.0 + a.1 * a.1 + b.0 * b.0 + b.1 * b.1;
@@ -157,6 +221,7 @@ pub fn plan(doc: &Document, core: &[u32]) -> Result<Aligned, (&'static str, u32)
     }
     let mut out = Aligned {
         held: best.len(),
+        several: times.values().filter(|&&n| n > 1).count(),
         ..Aligned::default()
     };
     let (mut ids, mut xy) = (Vec::new(), Vec::new());
@@ -202,6 +267,17 @@ impl Editor {
     /// holds the core lies that way already, that nothing changed, with no undo step.
     pub(crate) fn core_align_on(&mut self, atoms: &[u32]) -> Result<(), crate::ops::OpError> {
         let plan = plan(self.doc(), atoms).map_err(|(key, id)| crate::ops::OpError { key, id })?;
+        self.core_aligned(plan)
+    }
+
+    /// `core:align` with a template text (`plan_template`), as `core_align_on`.
+    pub(crate) fn core_align_to(&mut self, template: &str) -> Result<(), crate::ops::OpError> {
+        let plan = plan_template(self.doc(), template)
+            .map_err(|(key, id)| crate::ops::OpError { key, id })?;
+        self.core_aligned(plan)
+    }
+
+    fn core_aligned(&mut self, plan: Aligned) -> Result<(), crate::ops::OpError> {
         self.error = "";
         if plan.ops.is_empty() {
             self.said = ("draw2.say.arrangedSame", String::new());
@@ -210,7 +286,13 @@ impl Editor {
         let guard = crate::stereo_guard::before(self.doc(), &plan.ops);
         let ops = self.following(&plan.ops);
         self.session.run(&ops)?;
-        self.said = ("draw2.say.coreAligned", plan.turned.to_string());
+        self.said = match plan.several {
+            0 => ("draw2.say.coreAligned", plan.turned.to_string()),
+            n => (
+                "draw2.say.coreAlignedSeveral",
+                format!("{}, {n}", plan.turned),
+            ),
+        };
         self.say_stereo(guard);
         self.prune();
         Ok(())
