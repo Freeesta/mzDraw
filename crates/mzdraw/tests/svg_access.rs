@@ -306,6 +306,12 @@ fn every_golden_svg_uses_only_svg_1_1() {
                 while let Some(eq) = attrs.find("=\"") {
                     let key = attrs[..eq].trim();
                     assert!(ATTRIBUTES.contains(&key), "{} : {name} {key}", case["name"]);
+                    // the turn belongs to the `g` of the text of a sloped arrow and to nothing else
+                    assert!(
+                        key != "transform" || name == "g",
+                        "{} : transform on <{name}>",
+                        case["name"]
+                    );
                     let close = attrs[eq + 2..].find('"').unwrap() + eq + 2;
                     attrs = attrs[close + 1..].trim();
                 }
