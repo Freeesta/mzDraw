@@ -97,10 +97,17 @@ pub fn run(engine: &str, doc: &Document, args: &str) -> Result<String, GlueError
 /// The engine behind `display.cip` (`mzdraw::cip::Labeller`): `cip/1` of mzLab on the drawing's molfile, its atom and bond
 /// numbers (0-based, molfile order) turned into document ids (`ids`). An atom number past the drawing's own atoms is an atom of an
 /// expanded abbreviation, which is not drawn: its label is left out; so is a bond label whose two atoms are not one bond of the drawing.
-pub fn cip_labels(doc: &Document) -> Result<Vec<mzdraw::cip::CipLabel>, &'static str> {
-    let answer = run("cip", doc, "").map_err(|_| "error.draw2.cipEngine")?;
+/// The centres of `capped` (left without a label by the node cap) come back by id; a refusal comes back as `cip::Refusal`.
+pub fn cip_labels(doc: &Document) -> Result<mzdraw::cip::Answer, mzdraw::cip::Refusal> {
+    // a refusal of the engine is read by its key, stage and atoms (`Refusal::engine`); anything else is the plain failure
+    let answer =
+        run("cip", doc, "").map_err(|e| mzdraw::cip::Refusal::engine(&e.key, &e.params))?;
     let v: serde_json::Value =
         serde_json::from_str(&answer).map_err(|_| "error.draw2.cipEngine")?;
+    // an answer that labels nothing and says why (`skip`: `tooBig`, `query`, `kekule`) is a refusal too, never an empty answer
+    if let Some(why) = v["skip"].as_str() {
+        return Err(mzdraw::cip::Refusal::skipped(why, doc.atoms.len()));
+    }
     let ids = ids(doc);
     let id = |k: &serde_json::Value| k.as_u64().and_then(|k| ids.get(k as usize)).copied();
     let text = |x: &serde_json::Value| x["label"].as_str().map(str::to_string);
@@ -130,7 +137,14 @@ pub fn cip_labels(doc: &Document) -> Result<Vec<mzdraw::cip::CipLabel>, &'static
             });
         }
     }
-    Ok(out)
+    // the centres the engine left without a label (`capped`): said, never dropped in silence
+    let capped = (v["capped"].as_array().into_iter().flatten())
+        .filter_map(id)
+        .collect();
+    Ok(mzdraw::cip::Answer {
+        labels: out,
+        capped,
+    })
 }
 
 /// The engine behind `display.values` and the request field `values` (`mzdraw::values::Measurer`): `sel` on the molfile of one

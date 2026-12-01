@@ -170,3 +170,69 @@ fn the_gap_is_the_same_through_the_replay_request_and_the_editor() {
         mzdraw::svg::to_svg_styled(e.doc(), &e.style)
     );
 }
+
+/// The lines of the display list as (x1, y1, x2, y2, width); a `LINE` primitive is `[1, x1, y1, x2, y2, width, colour]`.
+fn scene_lines(doc: &mzdraw::Document, over: &mzdraw::scene::Overlay, gap: &str) -> Vec<[f32; 5]> {
+    let mut style = Style::default();
+    style.set("crossing_gap", gap).unwrap();
+    let m = style.metrics(40.0, true);
+    let view = mzdraw::scene::View {
+        scale: 40.0,
+        ox: 0.0,
+        oy: 0.0,
+    };
+    let list = mzdraw::scene::build(doc, view, over, m).data;
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < list.len() {
+        let n = match list[i] as u32 {
+            1 | 2 => 7,
+            3 => 6,
+            4 | 5 => 5,
+            6 => 8,
+            7 => 13,
+            _ => panic!("unknown primitive {}", list[i]),
+        };
+        if list[i] as u32 == 1 {
+            out.push([
+                list[i + 1],
+                list[i + 2],
+                list[i + 3],
+                list[i + 4],
+                list[i + 5],
+            ]);
+        }
+        i += n;
+    }
+    out
+}
+
+#[test]
+fn the_halo_of_a_selected_or_hovered_bond_is_never_cut() {
+    // bond 1 is crossed by bond 2 and so has cuts; bond 2 is painted next, and its halo must not take bond 1's cuts
+    let mut e = mzdraw::Editor::default();
+    e.import(&x()).unwrap();
+    let doc = e.doc().clone();
+    let ids: Vec<u32> = doc.bonds.iter().map(|b| b.id).collect();
+    for (sel, hover) in [
+        (vec![ids[1]], None),
+        (vec![], Some(ids[1])),
+        (vec![ids[0]], None),
+    ] {
+        let over = mzdraw::scene::Overlay {
+            sel_bonds: sel.clone(),
+            hover_bond: hover,
+            ..Default::default()
+        };
+        let line = Style::default().metrics(40.0, true).line as f32;
+        let halos = |gap: &str| -> Vec<[f32; 5]> {
+            scene_lines(&doc, &over, gap)
+                .into_iter()
+                .filter(|l| (l[4] - line * 5.0).abs() < 1e-3)
+                .collect()
+        };
+        // one halo, whole, with the gap on exactly as with it off
+        assert_eq!(halos("3").len(), 1, "{sel:?} {hover:?}");
+        assert_eq!(halos("3"), halos("0"), "{sel:?} {hover:?}");
+    }
+}

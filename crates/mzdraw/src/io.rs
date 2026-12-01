@@ -898,6 +898,25 @@ fn checked(
     }
 }
 
+/// The enhanced-stereo groups a reader put on the atoms, settled as at the end of a patch: a group only stands on a stereocentre
+/// of the drawing (the wedges it has), so one on another atom is taken away and said as not kept (`draw2.import.stereoGroups`,
+/// one per group name that lost an atom), and the numbers left are compacted (`and1` dropped and `and2` kept is read `and1`; a
+/// file that numbers its groups 1 and 3 is read 1 and 2). Nothing is computed for a drawing without a group.
+pub(crate) fn settle_read_groups(d: &mut Document, info: &mut Imported) {
+    if d.atoms.iter().any(|a| !a.stg().is_empty()) {
+        let centres = d.stereocentres();
+        let mut dropped = std::collections::BTreeSet::new();
+        for a in &mut d.atoms {
+            if !a.stg().is_empty() && !centres.contains(&a.id) {
+                dropped.insert(a.stg());
+                a.set_stg("");
+            }
+        }
+        info.stereo_groups += dropped.len();
+        d.compact_groups();
+    }
+}
+
 /// The drawing of a record whose atoms `labels` (index, label) are stand-ins of R groups: they get their label back. What the
 /// drawing does not keep of the record is counted in `info`.
 pub(crate) fn labelled(
@@ -931,20 +950,7 @@ pub(crate) fn labelled(
             d.atoms[i as usize].set_stg(&sg);
         }
     }
-    // a group only stands on a stereocentre of the drawing (the wedges it has): one on another atom is said as not kept
-    if d.atoms.iter().any(|a| !a.stg().is_empty()) {
-        let centres = d.stereocentres();
-        let mut dropped = std::collections::BTreeSet::new();
-        for a in &mut d.atoms {
-            if !a.stg().is_empty() && !centres.contains(&a.id) {
-                dropped.insert(a.stg());
-                a.set_stg("");
-            }
-        }
-        info.stereo_groups += dropped.len();
-        // a group dropped leaves no gap: `and1` dropped and `and2` kept is read `and1`, as the end of a patch numbers them
-        d.compact_groups();
-    }
+    settle_read_groups(&mut d, info);
     // the bonds the file drew from one atom to the other: dative and hydrogen bonds (the donor is the first atom of the line)
     for (from, to, kind) in std::mem::take(&mut info.links) {
         let ids = (

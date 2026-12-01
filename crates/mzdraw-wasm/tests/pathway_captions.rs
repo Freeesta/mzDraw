@@ -45,13 +45,13 @@ fn the_captions_of_the_engine_fit_the_room_kept_for_them() {
             e.style.values,
             &e.style.adducts,
             e.measured_entries(),
-            e.style.titles,
+            mzdraw::values::Legend::of(&e.style),
         );
         let room = mzdraw::values::captions_room(
             e.doc(),
             e.style.values,
             &e.style.adducts,
-            e.style.titles,
+            mzdraw::values::Legend::of(&e.style),
         );
         assert_eq!(shown.len(), 4);
         let n = adducts.split(',').count();

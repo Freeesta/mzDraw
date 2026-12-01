@@ -639,7 +639,9 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
         .any(|c| crate::commands::reports_change(&c.0));
     let before_commands = (r.envelope() && reports).then(|| e.doc().to_json());
     // the mass modes of `pathway:label` take their numbers from the engine
-    if engine.is_some() && r.commands.iter().any(|c| c.0 == "pathway:label") {
+    // (and the table drawn on the canvas its masses and m/z)
+    if engine.is_some() && (r.commands.iter()).any(|c| c.0 == "pathway:label" || c.0 == "tp:table")
+    {
         e.measurer = engine;
     }
     if failed.is_none() {
@@ -824,6 +826,7 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
         removed: before.minus(&after),
         imported,
         lost: Vec::new(),
+        refused: Vec::new(),
         failed,
         changed: before_commands.map(|b| b != e.doc().to_json()),
         dirty: e.dirty(),
@@ -836,7 +839,11 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
         expect,
     };
     if outcome.ok() {
-        outcome.lost = e.lost_on_save(r.out.as_deref().unwrap_or(crate::brand::SLUG));
+        let kind = r.out.as_deref().unwrap_or(crate::brand::SLUG);
+        outcome.lost = e.lost_on_save(kind);
+        if matches!(kind, "svg" | "pdf" | "png") {
+            outcome.refused = e.cip_labelled().refused;
+        }
         let text = written.map_err(fail_out)?;
         outcome.out = (!r.dry_run).then_some(text);
     }

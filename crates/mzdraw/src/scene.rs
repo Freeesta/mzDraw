@@ -508,9 +508,10 @@ impl Painter<'_> {
             } else {
                 colour::HOVER
             };
-            self.line(s, e, w * 5.0, c);
+            // the halo is never cut (and `cuts` still holds the previous bond's: it is set for this bond below)
+            self.raw_line(s, e, w * 5.0, c);
         }
-        // where a later bond crosses this one, its lines are cut (the highlight above is not)
+        // where a later bond crosses this one, its lines are cut (the halo above is not)
         self.cuts = self.cuts_of(b, centre_s, centre_e);
         self.axis = (centre_s.0, centre_s.1, ux, uy);
         let off = self.m.spacing;
@@ -1441,8 +1442,17 @@ impl Painter<'_> {
             let g = a.stg();
             g.starts_with("and") || g.starts_with("or")
         });
+        // (`display.stereo_labels`: `groups` labels every centre; `words` only the centres of a structure the words under it do
+        // not say; `off` none)
+        use crate::settings::StereoLabels;
+        let in_words = if self.m.stereo == StereoLabels::Words && grouped {
+            crate::values::stereo_words(doc)
+        } else {
+            HashMap::new()
+        };
         let group: HashMap<u32, String> = (doc.atoms.iter())
-            .filter(|_| grouped)
+            .filter(|_| grouped && self.m.stereo != StereoLabels::Off)
+            .filter(|a| !in_words.contains_key(&a.id))
             .map(|a| (a.id, a.stg()))
             .filter(|(_, g)| !g.is_empty() && (g != "abs" || mixed))
             .collect();
