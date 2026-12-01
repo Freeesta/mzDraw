@@ -5455,6 +5455,7 @@ try {
       await draw();
       const cdp = await ctx.newCDPSession(pg), [x, y] = await atomPx((await doc()).bonds[0].b);
       await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, pointerType: "pen", button: "none", buttons: 0 });
+      penAt = await pg.evaluate("performance.now()");      // the last pen event of this step: a finger within half a second of it is a palm
       await pg.focus("#d2-canvas");
       await pg.keyboard.press("m"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms[1].lab === 'Me'");
     });
@@ -5499,11 +5500,15 @@ try {
     });
     await step("sprout keys by touch and pen: a tap is no hover, so Alt+O after a tap adds nothing; a pen that hovers over an atom is a pointer over it, so = adds the carbonyl oxygen", async () => {
       await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "bond:1");
+      // the pen of "hover keys by pen" hovered two short steps ago (about half a second on a quick machine): a finger inside the palm
+      // window of that pen event is ignored by the module, so the tap waits, on the page's clock, until the window is over
+      await palmOver(pg, penAt);
       await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 2, bonds: 1 }); await pg.focus("#d2-canvas");
       await pg.keyboard.press("Alt+o"); await pg.keyboard.press("=");
       eq(await els(), "CC");
       const cdp = await ctx.newCDPSession(pg), [x, y] = await atomPx((await doc()).bonds[0].b);
       await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, pointerType: "pen", button: "none", buttons: 0 });
+      penAt = await pg.evaluate("performance.now()");      // for a step after this one that starts with a finger
       await pg.focus("#d2-canvas");
       await pg.keyboard.press("="); await want(pg, { atoms: 3, bonds: 2 });
       eq(await els(), "CCO");
