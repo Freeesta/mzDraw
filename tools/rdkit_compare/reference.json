@@ -1479,13 +1479,13 @@
   },
   {
    "note": "",
-   "ours": false,
-   "ours_error": "{\"error_key\":\"error.draw2.styleValue\",\"params\":{\"id\":0}}",
+   "ours": true,
+   "ours_error": null,
    "ours_request": {
     "import": "C[C@@H](O)c1ccccc1",
     "out": "svg",
     "set": [
-     "display.ids=on"
+     "display.ids=atoms"
     ]
    },
    "probe": "atom indices in the picture",
@@ -1505,9 +1505,9 @@
    "rdkit_api": "atom map numbers drawn by default"
   },
   {
-   "note": "",
-   "ours": false,
-   "ours_error": "{\"error_key\":\"error.draw2.styleKey\",\"params\":{\"id\":0}}",
+   "note": "the labels come from the engine `cip` of mzLab, which the page and the replay with engines have; the core replay has none",
+   "ours": true,
+   "ours_error": null,
    "ours_request": {
     "import": "C[C@@H](O)c1ccccc1",
     "out": "svg",
@@ -1520,9 +1520,9 @@
    "rdkit_api": "MolDrawOptions.addStereoAnnotation"
   },
   {
-   "note": "the editor keeps the title in the document and the molfile; it is not drawn",
-   "ours": false,
-   "ours_error": "ran, but the output does not show it",
+   "note": "the editor keeps the title in the document and the molfile, and draws it under its structure with display.titles=on",
+   "ours": true,
+   "ours_error": null,
    "ours_request": {
     "import": "C[C@@H](O)c1ccccc1",
     "log": [
@@ -1532,7 +1532,10 @@
       "title": "compound 7"
      }
     ],
-    "out": "svg"
+    "out": "svg",
+    "set": [
+     "display.titles=on"
+    ]
    },
    "probe": "legend (caption) under a molecule",
    "rdkit": true,
@@ -1823,8 +1826,8 @@
   },
   {
    "note": "the CLI route gives no loss item for the dropped group (the page says it on import; see the study)",
-   "ours": false,
-   "ours_error": "ran, but the output does not show it",
+   "ours": true,
+   "ours_error": null,
    "ours_request": {
     "import": "C[C@H](F)Cl |&1:1|",
     "out": "smiles"
