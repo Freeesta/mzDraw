@@ -70,7 +70,7 @@ fn the_key_is_off_by_default_and_bounded() {
     assert_eq!(s.crossing_gap, 0.0);
     s.set("crossing_gap", "2.7").unwrap();
     s.set("crossing_gap", "0").unwrap();
-    // a file that names it is read back, 
+    // a file that names it is read back,
     s.set("crossing_gap", "3").unwrap();
     let back = Style::from_text(&s.to_json()).unwrap();
     assert_eq!(back.crossing_gap, 3.0);
