@@ -32,6 +32,9 @@ pub const EMPTY_NOTICE: &str = "draw2.ctx.empty";
 /// The charge of an atom is kept within +-4 (`Op::AtomSet`): the charge items are disabled at the limit.
 const CHARGE_MAX: i8 = 4;
 
+/// The most groups of one kind the menu "Stereo group" lists by number (the lowest ones); a new group is always offered.
+const STG_LISTED: usize = 6;
+
 /// The elements of the quick list, with their keys.
 const ELEMENTS: [(&str, &str); 9] = [
     ("C", "C"),
@@ -371,6 +374,31 @@ impl Editor {
 
     /// The ids of the families `atom.el.<symbol>`, `bond.o.<order>`, `bond.s.<mark>` and `sel.copyas.<kind>`.
     fn run_choice(&mut self, target: Target, id: &str) -> u32 {
+        if let Some(g) = id.strip_prefix("atom.stg.") {
+            let atoms = match target {
+                Target::Atom(a) => vec![a],
+                Target::Selection => self.over.sel_atoms.clone(),
+                _ => Vec::new(),
+            };
+            let atoms = self.stereo_centres_of(&atoms);
+            let same = (atoms.iter())
+                .filter_map(|a| self.doc().atom(*a))
+                .all(|a| a.stg() == if g == "none" { "" } else { g });
+            return if atoms.is_empty() || same {
+                0
+            } else {
+                let op = Op::StereoGroup {
+                    atoms,
+                    g: g.to_string(),
+                };
+                let say = if g == "none" {
+                    "draw2.say.stereoGroupNone"
+                } else {
+                    "draw2.say.stereoGroup"
+                };
+                self.run(&[op], say, g)
+            };
+        }
         if let Target::Atom(a) = target
             && let Some(el) = id.strip_prefix("atom.el.")
             && mzlab_mol::is_element(el)
@@ -576,7 +604,85 @@ impl Editor {
         }
         let now = self.doc().atom(a).map(|x| x.col());
         put_before(&mut items, "edit.copy", self.colour_group(now));
+        if let Some(g) = self.stereo_group_items(&[a]) {
+            put_before(&mut items, "atom.label", g);
+        }
         items
+    }
+
+    /// The group "Stereo group" of the menu of a stereocentre, or of a selection that holds one (`atoms`: the atoms the menu is
+    /// about): absolute, each `and` and `or` group the drawing has and one new group of each kind, and no group; what every centre
+    /// among `atoms` has now is ticked. `None` when no atom of `atoms` is a stereocentre of the drawing (`Document::stereocentres`:
+    /// the group goes on a defined tetrahedral centre only), so the menu of any other atom is as it was. Every item is the
+    /// operation `stereo.group` on the centres among `atoms`.
+    fn stereo_group_items(&self, atoms: &[u32]) -> Option<Value> {
+        let centres = self.stereo_centres_of(atoms);
+        if centres.is_empty() {
+            return None;
+        }
+        let d = self.doc();
+        let now: Vec<String> = (centres.iter())
+            .filter_map(|id| d.atom(*id))
+            .map(|a| a.stg())
+            .collect();
+        let all = |g: &str| now.iter().all(|n| n == g);
+        // the numbers each kind has in the drawing, and the next free one (a new group)
+        let numbers = |kind: &str| -> Vec<u32> {
+            let mut n: Vec<u32> = (d.atoms.iter())
+                .filter_map(|a| a.stg().strip_prefix(kind).and_then(|n| n.parse().ok()))
+                .collect();
+            n.sort_unstable();
+            n.dedup();
+            n
+        };
+        let mut kids = vec![checked(
+            item("atom.stg.abs", "Absolute (abs)", "", true),
+            all("abs"),
+        )];
+        for (kind, word) in [("and", "And"), ("or", "Or")] {
+            let have = numbers(kind);
+            for n in have.iter().take(STG_LISTED) {
+                let g = format!("{kind}{n}");
+                kids.push(checked(
+                    item(
+                        &format!("atom.stg.{g}"),
+                        &format!("{word} {n} ({g})"),
+                        "",
+                        true,
+                    ),
+                    all(&g),
+                ));
+            }
+            let next = have.last().map_or(1, |n| n + 1);
+            if next <= crate::doc::MAX_SG {
+                let g = format!("{kind}{next}");
+                kids.push(item(
+                    &format!("atom.stg.{g}"),
+                    &format!("New {kind} group ({g})"),
+                    "",
+                    true,
+                ));
+            }
+        }
+        kids.push(checked(
+            item("atom.stg.none", "No group", "", true),
+            all(""),
+        ));
+        Some(group("atom.stg", "Stereo group", kids))
+    }
+
+    /// The stereocentres of the drawing among `atoms`, in the order given.
+    fn stereo_centres_of(&self, atoms: &[u32]) -> Vec<u32> {
+        // (the centres are read from the record, a molfile round trip: only when a wedge starts at one of the atoms)
+        let wedged =
+            (self.doc().bonds.iter()).any(|b| matches!(b.s, 1 | 2) && atoms.contains(&b.a));
+        if !wedged {
+            return Vec::new();
+        }
+        let centres = self.doc().stereocentres();
+        (atoms.iter().copied())
+            .filter(|a| centres.contains(a))
+            .collect()
     }
 
     /// The two groups that choose what "Label arrows" writes: the mode and, for a mode with numbers, the adduct of the m/z. What is
@@ -694,6 +800,9 @@ impl Editor {
             item("edit.delete", "Delete", "Del", true),
             group("sel.copyas", "Copy as", copy_as),
         ];
+        if let Some(g) = self.stereo_group_items(&self.over.sel_atoms) {
+            put_before(&mut items, "edit.delete", g);
+        }
         let d = self.doc();
         let cols: Vec<String> = (d.atoms.iter())
             .filter(|a| self.over.sel_atoms.contains(&a.id))

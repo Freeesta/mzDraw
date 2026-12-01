@@ -411,7 +411,7 @@ fn random_step(s: &Session, r: &mut Rng) -> Vec<Op> {
         )
     };
     let els = ["C", "N", "O", "S", "Cl", "Fe"];
-    match r.next(22) {
+    match r.next(24) {
         18 => {
             // a curved arrow: anchors on atoms, bonds, lone pairs and points; many of these are refused (no pair, same end twice)
             let ((x, y), (x2, y2)) = (xy(r), xy(r));
@@ -750,13 +750,19 @@ fn random_step(s: &Session, r: &mut Rng) -> Vec<Op> {
         }
         _ => {
             let (x, y) = xy(r);
+            let moved = atom(r);
             vec![
                 add("C", x, y),
                 Op::Move {
-                    atoms: vec![atom(r)],
+                    atoms: vec![moved],
                     objects: vec![],
                     dx: 0.5,
                     dy: 0.5,
+                },
+                // the absolute twin of `move`: the same atom put at a place of its own (more digits than the document keeps)
+                Op::AtomsXy {
+                    atoms: vec![moved],
+                    xy: vec![(y + 0.123_456, x - 0.000_04)],
                 },
             ]
         }

@@ -667,7 +667,7 @@ pub(crate) fn touched(op: &Op) -> Vec<u32> {
         | Op::AtomCap { id, .. }
         | Op::AtomTitle { id, .. }
         | Op::BondSet { id, .. } => vec![*id],
-        Op::StereoGroup { atoms, .. } => atoms.clone(),
+        Op::StereoGroup { atoms, .. } | Op::AtomsXy { atoms, .. } => atoms.clone(),
         // the set of a curve (the diff always says its two flags) is in one hunk with the pieces it is anchored to
         Op::ObjSet {
             id, from, to, cv, ..
