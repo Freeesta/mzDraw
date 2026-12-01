@@ -145,6 +145,46 @@ fn advance(c: char) -> f64 {
     }
 }
 
+/// The line the painter writes under a structure given as its atoms (`Painter::levels`): the name (data `TP_ID`), its status and the
+/// level of its annotation; `None` when it has none of them. The room kept under a structure counts this same text (`route::under`).
+pub(crate) fn under_label(of: &[&Atom]) -> Option<String> {
+    let texts: Vec<String> = of.iter().map(|a| a.ann()).collect();
+    let level = crate::ann::current(&crate::ann::join(texts.iter().map(String::as_str)))
+        .map(|now| format!("L{}", now.level));
+    let name = of.iter().find_map(|a| {
+        a.data()
+            .into_iter()
+            .find(|(k, v)| k == "TP_ID" && !v.is_empty())
+            .map(|(_, v)| v)
+    });
+    // a product that is only tentative or was not detected says so next to its name
+    let status = of.iter().find_map(|a| {
+        a.data()
+            .into_iter()
+            .find(|(k, v)| k == "STATUS" && matches!(v.as_str(), "tentative" | "not_detected"))
+            .map(|(_, v)| {
+                // the words the document carries (the language of whoever built it), else the English default
+                let text = a
+                    .data()
+                    .into_iter()
+                    .find(|(k, w)| k == "STATUS_TEXT" && !w.is_empty());
+                text.map_or_else(|| v.replace('_', " "), |(_, w)| w)
+            })
+    });
+    let name = match (name, status) {
+        (Some(n), Some(s)) => Some(format!("{n} ({s})")),
+        (None, Some(s)) => Some(format!("({s})")),
+        (n, None) => n,
+    };
+    let label = match (name, level) {
+        (Some(n), Some(l)) => format!("{n} \u{b7} {l}"),
+        (Some(n), None) => n,
+        (None, Some(l)) => l,
+        (None, None) => return None,
+    };
+    Some(label)
+}
+
 pub fn width(s: &str, size: f64) -> f64 {
     s.chars().map(advance).sum::<f64>() * size
 }
@@ -1077,41 +1117,8 @@ impl Painter<'_> {
             }
         }
         for of in members {
-            let texts: Vec<String> = of.iter().map(|a| a.ann()).collect();
-            let level = crate::ann::current(&crate::ann::join(texts.iter().map(String::as_str)))
-                .map(|now| format!("L{}", now.level));
-            let name = of.iter().find_map(|a| {
-                a.data()
-                    .into_iter()
-                    .find(|(k, v)| k == "TP_ID" && !v.is_empty())
-                    .map(|(_, v)| v)
-            });
-            // a product that is only tentative or was not detected says so next to its name
-            let status = of.iter().find_map(|a| {
-                a.data()
-                    .into_iter()
-                    .find(|(k, v)| {
-                        k == "STATUS" && matches!(v.as_str(), "tentative" | "not_detected")
-                    })
-                    .map(|(_, v)| {
-                        // the words the document carries (the language of whoever built it), else the English default
-                        let text = a
-                            .data()
-                            .into_iter()
-                            .find(|(k, w)| k == "STATUS_TEXT" && !w.is_empty());
-                        text.map_or_else(|| v.replace('_', " "), |(_, w)| w)
-                    })
-            });
-            let name = match (name, status) {
-                (Some(n), Some(s)) => Some(format!("{n} ({s})")),
-                (None, Some(s)) => Some(format!("({s})")),
-                (n, None) => n,
-            };
-            let label = match (name, level) {
-                (Some(n), Some(l)) => format!("{n} \u{b7} {l}"),
-                (Some(n), None) => n,
-                (None, Some(l)) => l,
-                (None, None) => continue,
+            let Some(label) = under_label(&of) else {
+                continue;
             };
             let (mut x0, mut x1, mut y1) = (f64::MAX, f64::MIN, f64::MIN);
             for a in of {

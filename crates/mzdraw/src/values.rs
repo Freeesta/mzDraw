@@ -1162,6 +1162,49 @@ pub fn captions_titled(
     measured: &[Entry],
     says: Legend,
 ) -> Vec<Caption> {
+    captions_scanned(doc, None, mode, adducts, measured, says)
+}
+
+/// The widest number a caption line holds, as the room of a caption counts it (`captions_room`).
+const ROOM_NUMBER: f64 = 8888.8888;
+
+/// The captions as they would stand if the engine had given every number: the same lines as `captions_titled`, each number written
+/// as `8888.8888` (the m/z of every adduct of `adducts` for a neutral structure, its own m/z for a charged one). The pathway layout
+/// and the routes of the arrows keep this room under a structure (`route::under`), so the room is the same with and without the
+/// engine and a drawing laid out by the page and by the plain replay has the same bytes. It is an upper bound: a structure the
+/// engine refuses writes fewer lines than the room kept for it.
+pub fn captions_room(doc: &Document, mode: Mode, adducts: &[String], says: Legend) -> Vec<Caption> {
+    let sc = scan(doc);
+    let full: Vec<Entry> = (sc.structures.iter())
+        .map(|s| Entry {
+            anchor: s.anchor,
+            formula: s.formula.clone(),
+            iso: s.iso.clone(),
+            result: Ok(Measured {
+                mass: ROOM_NUMBER,
+                average: Some(ROOM_NUMBER),
+                ion_mz: (s.charge != 0).then_some(ROOM_NUMBER),
+                mz: (adducts.iter())
+                    .map(|_| (s.charge == 0).then_some(ROOM_NUMBER))
+                    .collect(),
+                pct: (s.composition.iter())
+                    .map(|(el, _)| (el.clone(), 88.88))
+                    .collect(),
+            }),
+        })
+        .collect();
+    captions_scanned(doc, Some(&sc), mode, adducts, &full, says)
+}
+
+/// `captions_titled` on a scan already made (`None`: it is made here).
+fn captions_scanned(
+    doc: &Document,
+    given: Option<&Scan>,
+    mode: Mode,
+    adducts: &[String],
+    measured: &[Entry],
+    says: Legend,
+) -> Vec<Caption> {
     let titled = says.titles && doc.atoms.iter().any(|a| !a.title().is_empty());
     let words = if says.words {
         stereo_words(doc)
@@ -1200,7 +1243,14 @@ pub fn captions_titled(
             .find(|t| !t.is_empty())
             .unwrap_or_default()
     };
-    let sc = scan(doc);
+    let scanned;
+    let sc = match given {
+        Some(sc) => sc,
+        None => {
+            scanned = scan(doc);
+            &scanned
+        }
+    };
     (sc.structures.iter().enumerate())
         .filter(|(_, s)| !s.ids.is_empty())
         .filter(|(_, s)| {
