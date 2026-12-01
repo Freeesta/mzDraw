@@ -1603,9 +1603,9 @@ try {
     eq(await pg.evaluate("[...document.body.children].filter(el => el.id !== 'd2-unsaved' && el.tagName !== 'SCRIPT').every(el => el.inert)"), true);
     await pg.evaluate(s => document.querySelector(s).click(), NEW); eq(await dlg(), true);
     await pg.click("#d2-unsaved-save"); await want(pg, { atoms: 0 });
-    // the file is what is waited for (not a fixed time); a second one, if the guard let it through, comes in the same turn of the page, before the next frames
+    // the file is what is waited for (not a fixed time); a second one, if the guard let it through, would come after it
     for (const t0 = Date.now(); files < 1; await new Promise(r => setTimeout(r, 25))) if (Date.now() - t0 > 10000) throw new Error("timeout: the file of Save");
-    await frames(pg);
+    await hold(pg, 500);        // the same 500 ms as before, on the page's clock: a second file would have come inside it
     eq(files, 1); pg.off("download", count); eq(await dlg(), false);
     eq(await pg.evaluate("[...document.body.children].some(el => el.inert)"), false);                // the page is live again
     await pg.keyboard.press("Control+z"); await want(pg, { atoms: 3, dirty: true });
@@ -2926,7 +2926,7 @@ try {
     const barrel = (type, x, y) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "right", buttons: type === "mousePressed" ? 2 : 0, clickCount: 1 });
     await barrel("mouseMoved", ...atom); await barrel("mousePressed", ...atom);
     await shown(pg); eq([(await menuNow(pg)).kind, (await menuNow(pg)).target], ["pen", "atom"]);
-    await barrel("mouseReleased", ...atom); await frames(pg);
+    await barrel("mouseReleased", ...atom); await hold(pg, 100);       // the same 100 ms as before, on the page's clock: the menu must still be there
     eq(await doc(), d0); assert((await menuNow(pg)) !== null, "the menu stays after the release");
     await pg.keyboard.press("Escape"); await shown(pg, false);
     // a menu from the keyboard on a device that also has a finger has the large targets

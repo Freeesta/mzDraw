@@ -6,13 +6,13 @@ Why: six `pg.waitForTimeout(...)` in `tests/e2e.mjs` waited a fixed time of the 
 
 | where | before | after |
 |---|---|---|
-| unsaved guard, Save then "one file, not two" | `waitForTimeout(500)` then `files === 1` | wait until the download event was counted (25 ms poll, 10 s limit), then `frames(pg)` (two animation frames, fades over), then `files === 1` |
+| unsaved guard, Save then "one file, not two" | `waitForTimeout(500)` then `files === 1` | wait until the download event was counted (25 ms poll, 10 s limit), then `hold(pg, 500)`: the same 500 ms, on the page clock, so the absence check keeps its window |
 | touch long press, two steps (context menu, mass labels by touch) | `waitForTimeout(700)` between `touchStart` and `touchEnd` | `hold(pg)`: the page's own clock (the one the press time is read from) 700 ms past the press, the helper the long press of the same step already used |
 | short tap "opens nothing" | `touchStart`, `waitForTimeout(100)`, `touchEnd` | `touchStart`, `touchEnd` at once: the shortest tap, far under the long-press limit of 500 ms, so the case is stronger, not weaker |
-| pen barrel release, then "the document is unchanged, the menu stays" | `waitForTimeout(100)` | `frames(pg)`: the page has drawn what the release caused |
+| pen barrel release, then "the document is unchanged, the menu stays" | `waitForTimeout(100)` | `hold(pg, 100)`: the same 100 ms on the page clock |
 | autosave paused while the offer waits | `waitForTimeout(1500)` then `saves() === 0` | `hold(pg, 1500)` on the page's clock |
 
-The last one is an absence (nothing is written), which has no event to wait for; the page's autosave timer is 1 s on that same clock, so 1.5 s of it is the window. It is still a time, but the page's, not the driver's, and the message says why. The 25 ms poll of `until` itself is a poll on a condition and stays.
+The three absence checks (Save gives one file, the menu stays after the barrel release, nothing is autosaved while the offer waits) keep the window they had, on the page clock: an absence has no event to wait for, and a shorter window would be a looser test. The last one: the page's autosave timer is 1 s on that same clock, so 1.5 s of it is the window. It is still a time, but the page's, not the driver's, and the message says why. The 25 ms poll of `until` itself is a poll on a condition and stays.
 
 ## Measured
 
