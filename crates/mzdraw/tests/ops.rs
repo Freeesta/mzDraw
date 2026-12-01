@@ -705,13 +705,19 @@ fn random_step(s: &Session, r: &mut Rng) -> Vec<Op> {
         }
         _ => {
             let (x, y) = xy(r);
+            let moved = atom(r);
             vec![
                 add("C", x, y),
                 Op::Move {
-                    atoms: vec![atom(r)],
+                    atoms: vec![moved],
                     objects: vec![],
                     dx: 0.5,
                     dy: 0.5,
+                },
+                // the absolute twin of `move`: the same atom put at a place of its own (more digits than the document keeps)
+                Op::AtomsXy {
+                    atoms: vec![moved],
+                    xy: vec![(y + 0.123_456, x - 0.000_04)],
                 },
             ]
         }
