@@ -90,7 +90,8 @@ for (const c of fx.results) {
   const request = JSON.stringify(c.request), n = c.n ?? 0;
   const a = site(request), b = spawnSync(path.join(root, "target/debug/examples/replay"), { input: request, encoding: "utf8", env: { ...process.env, MZDRAW_REQUEST_N: String(n) } });
   const want = JSON.parse(c.out);
-  check(a.status === 0 && b.status === (want.ok ? 0 : 1), `${c.name}: exit codes (wasm ${a.status}, native ${b.status})`);
+  // exit 0 when `ok`, 1 when an operation or a command failed, 5 when only an `expect` is false (docs/built/exit-codes.md)
+  check(a.status === 0 && b.status === (want.ok ? 0 : want.failed ? 1 : 5), `${c.name}: exit codes (wasm ${a.status}, native ${b.status})`);
   check(want.format === "draw-result/1", `${c.name}: a draw-result/1 document`);
   // the .wasm has no batch: its answer carries the id of the request or 0, so only a request with an id or n = 0 is held to the recorded bytes there
   if (c.request.id !== undefined || n === 0) check(a.stdout === c.out, `${c.name}: wasm == the recorded bytes`);
@@ -115,7 +116,7 @@ for (const c of fx.values) {
   check(onPage.stdout === onCli.stdout, `${c.name}: wasm == native`);
   check(onPage.stdout === c.out, `${c.name}: the recorded bytes`);
   // the engine was there: `values/1` says so, a table has masses with four decimals, a drawing has the mass text
-  if (!c.plain) check(c.refusal ? /note\W+error\.(grafo|draw2)\.\w+/.test(c.out) && !/\d+\.\d{4}/.test(c.out) : c.request.props ? (c.request.props.text ? /\d+\.\d{4}/.test(c.out) : /"engine":true/.test(c.out)) : c.request.values ? /"engine":true/.test(c.out) : String(c.request.out).startsWith("tptable") ? /\d+\.\d{4}/.test(c.out) : c.request.out === "pathway-check" ? /"engine":true/.test(c.out) : c.request.out === "cdxml" ? /Exact mass \d+\.\d{4}/.test(c.out) : /<text/.test(c.out), `${c.name}: the engine was there`);
+  if (!c.plain) check((c.request.commands || []).some(x => x.command === "tp:table") ? /\d+\.\d{4}/.test(c.out) : c.refusal ? /note\W+error\.(grafo|draw2)\.\w+/.test(c.out) && !/\d+\.\d{4}/.test(c.out) : c.request.props ? (c.request.props.text ? /\d+\.\d{4}/.test(c.out) : /"engine":true/.test(c.out)) : c.request.values ? /"engine":true/.test(c.out) : String(c.request.out).startsWith("tptable") ? /\d+\.\d{4}/.test(c.out) : c.request.out === "pathway-check" ? /"engine":true/.test(c.out) : c.request.out === "cdxml" ? /Exact mass \d+\.\d{4}/.test(c.out) : /<text/.test(c.out), `${c.name}: the engine was there`);
 }
 // the report of a bug or an improvement (`feedback/1`): the same bytes from the page and from the replay, and the recorded ones; the URL
 // stays under 6000 bytes and the log is in it only when the request ticked it and it fits
@@ -154,8 +155,11 @@ for (const c of fx.cases.filter(c => c.request.propose && !c.request.commands)) 
 }
 for (const c of fx.refused) {
   const request = JSON.stringify(c.request), a = site(request), b = native(request);
-  check(a.status === 1 && b.status === 1, `${c.error_key}: refused on both sides`);
-  check(a.stderr === b.stderr && JSON.parse(a.stderr || "{}").error_key === c.error_key, `${c.error_key}: the same keyed error`);
+  // the page throws the line, the CLI writes it with a newline and the exit code it says (1 refused, 4 invalid request: docs/built/exit-codes.md)
+  const code = JSON.parse(b.stderr || "{}").exit;
+  check(a.status === 1 && b.status === code && [1, 4].includes(code), `${c.error_key}: refused on both sides (native exit ${b.status})`);
+  check(b.stderr.endsWith("\n") && a.stderr === b.stderr.slice(0, -1) && JSON.parse(a.stderr || "{}").error_key === c.error_key, `${c.error_key}: the same keyed error, one line ending in a newline`);
+  if (c.stderr !== undefined) check(a.stderr === c.stderr && c.exit === b.status, `${c.name}: the recorded line and exit code`);
 }
 // each engine on a drawing whose ids are not 0..n (a ring with three atoms deleted, a chain O-S-Cl added): wasm == native, bytes
 const drawn = [{ op: "ring", n: 6, arom: false, x: 0, y: 0 }, { op: "remove", atoms: [2, 3, 5] }, { op: "atom.add", el: "O", x: 3, y: 0 },

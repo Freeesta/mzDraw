@@ -1,0 +1,184 @@
+{
+  "refused": [
+    {
+      "error_key": "error.draw2.requestField",
+      "exit": 4,
+      "name": "an unknown field of the request",
+      "request": {
+        "bogus": 1
+      },
+      "stderr": "{\"error_key\":\"error.draw2.requestField\",\"params\":{\"id\":0,\"field\":\"bogus\"},\"class\":\"invalid_request\",\"exit\":4}"
+    },
+    {
+      "error_key": "error.draw2.request",
+      "exit": 4,
+      "name": "an unknown operation",
+      "request": {
+        "log": [
+          {
+            "op": "nope"
+          }
+        ]
+      },
+      "stderr": "{\"error_key\":\"error.draw2.request\",\"params\":{\"id\":0,\"stage\":\"log\",\"index\":0,\"op\":\"nope\"},\"class\":\"invalid_request\",\"exit\":4}"
+    },
+    {
+      "error_key": "error.draw2.opField",
+      "exit": 4,
+      "name": "an unknown field of an operation",
+      "request": {
+        "log": [
+          {
+            "el": "C",
+            "op": "atom.add",
+            "x": 0,
+            "y": 0,
+            "zz": 1
+          }
+        ]
+      },
+      "stderr": "{\"error_key\":\"error.draw2.opField\",\"params\":{\"id\":0,\"stage\":\"log\",\"index\":0,\"op\":\"atom.add\",\"field\":\"zz\"},\"class\":\"invalid_request\",\"exit\":4}"
+    },
+    {
+      "error_key": "error.draw2.request",
+      "exit": 4,
+      "name": "a required field of an operation is missing",
+      "request": {
+        "log": [
+          {
+            "op": "atom.add",
+            "x": 0,
+            "y": 0
+          }
+        ]
+      },
+      "stderr": "{\"error_key\":\"error.draw2.request\",\"params\":{\"id\":0,\"stage\":\"log\",\"index\":0,\"op\":\"atom.add\",\"field\":\"el\"},\"class\":\"invalid_request\",\"exit\":4}"
+    },
+    {
+      "error_key": "error.draw2.request",
+      "exit": 4,
+      "name": "a field of an operation has the wrong type",
+      "request": {
+        "log": [
+          {
+            "el": "C",
+            "op": "atom.add",
+            "x": "a",
+            "y": 0
+          }
+        ]
+      },
+      "stderr": "{\"error_key\":\"error.draw2.request\",\"params\":{\"id\":0,\"stage\":\"log\",\"index\":0,\"op\":\"atom.add\",\"field\":\"x\"},\"class\":\"invalid_request\",\"exit\":4}"
+    },
+    {
+      "error_key": "error.draw2.request",
+      "exit": 4,
+      "name": "the second bad operation is the one named",
+      "request": {
+        "log": [
+          {
+            "el": "C",
+            "op": "atom.add",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "a": 1,
+            "op": "bond.add"
+          }
+        ]
+      },
+      "stderr": "{\"error_key\":\"error.draw2.request\",\"params\":{\"id\":0,\"stage\":\"log\",\"index\":1,\"op\":\"bond.add\",\"field\":\"b\"},\"class\":\"invalid_request\",\"exit\":4}"
+    },
+    {
+      "error_key": "error.draw2.command",
+      "exit": 4,
+      "name": "an unknown command",
+      "request": {
+        "commands": [
+          "nope"
+        ]
+      },
+      "stderr": "{\"error_key\":\"error.draw2.command\",\"params\":{\"id\":0,\"stage\":\"commands\",\"index\":0,\"command\":\"nope\"},\"class\":\"invalid_request\",\"exit\":4}"
+    },
+    {
+      "error_key": "error.draw2.requestField",
+      "exit": 4,
+      "name": "a command item with a field it does not take",
+      "request": {
+        "commands": [
+          "lonepairs",
+          {
+            "command": "flip",
+            "extra": 1
+          }
+        ]
+      },
+      "stderr": "{\"error_key\":\"error.draw2.requestField\",\"params\":{\"id\":0,\"stage\":\"commands\",\"index\":1,\"command\":\"flip\",\"field\":\"extra\"},\"class\":\"invalid_request\",\"exit\":4}"
+    },
+    {
+      "error_key": "error.draw2.request",
+      "exit": 4,
+      "name": "an unknown out",
+      "request": {
+        "import": "CC",
+        "out": "nope"
+      },
+      "stderr": "{\"error_key\":\"error.draw2.request\",\"params\":{\"id\":0,\"field\":\"out\"},\"class\":\"invalid_request\",\"exit\":4}"
+    },
+    {
+      "error_key": "error.draw2.request",
+      "exit": 4,
+      "name": "a flag that is not a boolean",
+      "request": {
+        "report": "yes"
+      },
+      "stderr": "{\"error_key\":\"error.draw2.request\",\"params\":{\"id\":0,\"field\":\"report\"},\"class\":\"invalid_request\",\"exit\":4}"
+    },
+    {
+      "error_key": "error.draw2.noAtom",
+      "exit": 1,
+      "name": "a refused operation",
+      "request": {
+        "import": "CC",
+        "log": [
+          {
+            "atoms": [
+              99
+            ],
+            "op": "remove"
+          }
+        ]
+      },
+      "stderr": "{\"error_key\":\"error.draw2.noAtom\",\"params\":{\"id\":99,\"stage\":\"log\",\"index\":0,\"op\":\"remove\"},\"class\":\"refused\",\"exit\":1}"
+    },
+    {
+      "error_key": "error.draw2.noAtom",
+      "exit": 1,
+      "name": "a refused command",
+      "request": {
+        "commands": [
+          {
+            "args": {
+              "atoms": [
+                99
+              ]
+            },
+            "command": "lonepairs"
+          }
+        ],
+        "import": "CC"
+      },
+      "stderr": "{\"error_key\":\"error.draw2.noAtom\",\"params\":{\"id\":99,\"stage\":\"commands\",\"index\":0,\"command\":\"lonepairs\"},\"class\":\"refused\",\"exit\":1}"
+    },
+    {
+      "error_key": "error.draw2.smiles",
+      "exit": 1,
+      "name": "a text that cannot be imported",
+      "request": {
+        "import": "((("
+      },
+      "stderr": "{\"error_key\":\"error.draw2.smiles\",\"params\":{\"id\":0},\"class\":\"refused\",\"exit\":1}"
+    }
+  ]
+}

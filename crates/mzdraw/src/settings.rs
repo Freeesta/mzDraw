@@ -67,6 +67,9 @@ pub struct Style {
     /// Which ids of the document are drawn (`display.ids`, `off` by default): the atom ids, the bond ids or both, the numbers the
     /// operations of `draw_edit/1` name.
     pub ids: Ids,
+    /// How the enhanced-stereo groups are said (`display.stereo_labels`, `words` by default): in words under the structure, as
+    /// group labels at the centres, or not at all.
+    pub stereo: StereoLabels,
     /// What is drawn under each structure (`display.values`): nothing (default), the formula, the formula and the monoisotopic mass,
     /// or the m/z of the adducts.
     pub values: crate::values::Mode,
@@ -238,6 +241,7 @@ fn known(key: &str) -> bool {
             | "either_double"
             | "maps"
             | "ids"
+            | "stereo_labels"
             | "titles"
             | "cip"
             | "display.values"
@@ -276,7 +280,7 @@ pub fn schema_json() -> String {
         })
         .collect();
     format!(
-        r#"{{"format":"{FORMAT}","presets":["{}"],"colours":["element","mono"],"display":{{"maps":["on","off"],"titles":["off","on"],"cip":["off","on"],"ids":["off","atoms","bonds","both"],"values":["off","formula","mass","mz"],"adducts":[{}],"lens":["off","tint","tint+ghost"]}},"choices":[{CHOICES}],{},"fields":[{}]}}"#,
+        r#"{{"format":"{FORMAT}","presets":["{}"],"colours":["element","mono"],"display":{{"maps":["on","off"],"titles":["off","on"],"cip":["off","on"],"ids":["off","atoms","bonds","both"],"stereo_labels":["words","groups","off"],"values":["off","formula","mass","mz"],"adducts":[{}],"lens":["off","tint","tint+ghost"]}},"choices":[{CHOICES}],{},"fields":[{}]}}"#,
         PRESETS.join("\",\""),
         crate::values::ADDUCTS
             .iter()
@@ -330,6 +334,7 @@ impl Default for Style {
             either_crossed: false,
             maps: true,
             ids: Ids::Off,
+            stereo: StereoLabels::Words,
             titles: false,
             cip: false,
             values: crate::values::Mode::Off,
@@ -366,6 +371,9 @@ pub struct Metrics {
     pub maps: bool,
     /// Which ids are drawn (`display.ids`).
     pub ids: Ids,
+    /// How the enhanced-stereo groups are said (`display.stereo_labels`, `words` by default): in words under the structure, as
+    /// group labels at the centres, or not at all.
+    pub stereo: StereoLabels,
     /// The diff lens mode (`display.lens`).
     pub lens: LensMode,
 }
@@ -423,6 +431,36 @@ impl LensMode {
 
     pub fn parse(v: &str) -> Option<LensMode> {
         [LensMode::Off, LensMode::Tint, LensMode::TintGhost]
+            .into_iter()
+            .find(|m| m.name() == v)
+    }
+}
+
+/// How the enhanced-stereo groups of a drawing (`stereo.group`) are said (`display.stereo_labels`). `Words` (the default, IUPAC
+/// 2006 ST-6): the words "and enantiomer" or "or enantiomer" under a structure whose drawn centres are all in one `and` or one `or`
+/// group; a structure the words cannot say (several groups, or a centre outside the group) keeps the group labels at its centres,
+/// so nothing is left unsaid. `Groups`: the label of its group next to each centre (`and1`, `or2`; the CTfile and CXSMILES
+/// convention). `Off`: nothing is drawn (the groups stay in the document and in the files).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum StereoLabels {
+    #[default]
+    Words,
+    Groups,
+    Off,
+}
+
+impl StereoLabels {
+    /// The word of the setting.
+    pub fn name(self) -> &'static str {
+        match self {
+            StereoLabels::Words => "words",
+            StereoLabels::Groups => "groups",
+            StereoLabels::Off => "off",
+        }
+    }
+
+    pub fn parse(v: &str) -> Option<StereoLabels> {
+        [StereoLabels::Words, StereoLabels::Groups, StereoLabels::Off]
             .into_iter()
             .find(|m| m.name() == v)
     }
@@ -497,6 +535,7 @@ impl Style {
             either_crossed: false,
             maps: true,
             ids: Ids::Off,
+            stereo: StereoLabels::Words,
             titles: false,
             cip: false,
             values: crate::values::Mode::Off,
@@ -577,6 +616,9 @@ impl Style {
             ("maps", "off") => self.maps = false,
             ("maps", _) => return Err("error.draw2.styleValue"),
             ("ids", v) => self.ids = Ids::parse(v).ok_or("error.draw2.styleValue")?,
+            ("stereo_labels", v) => {
+                self.stereo = StereoLabels::parse(v).ok_or("error.draw2.styleValue")?;
+            }
             ("titles", "on") => self.titles = true,
             ("titles", "off") => self.titles = false,
             ("titles", _) => return Err("error.draw2.styleValue"),
@@ -669,6 +711,7 @@ impl Style {
             ),
             "display.maps" => Some(on(self.maps)),
             "display.ids" => Some(self.ids.name().into()),
+            "display.stereo_labels" => Some(self.stereo.name().into()),
             "display.titles" => Some(on(self.titles)),
             "display.cip" => Some(on(self.cip)),
             "display.values" => Some(self.values.name().into()),
@@ -787,6 +830,10 @@ impl Style {
             None => base.ids,
             Some(v) => Ids::parse(v)?,
         };
+        let stereo = match g.s("stereo_labels").ok()?.as_deref() {
+            None => base.stereo,
+            Some(v) => StereoLabels::parse(v)?,
+        };
         let titles = match g.s("titles").ok()?.as_deref() {
             None => base.titles,
             Some("on") => true,
@@ -849,6 +896,7 @@ impl Style {
             either_crossed,
             maps,
             ids,
+            stereo,
             titles,
             cip,
             values,
@@ -899,6 +947,9 @@ impl Style {
         }
         if self.ids != Ids::Off {
             style.push(("ids".to_string(), text(self.ids.name())));
+        }
+        if self.stereo != StereoLabels::Words {
+            style.push(("stereo_labels".to_string(), text(self.stereo.name())));
         }
         if self.titles {
             style.push(("titles".to_string(), text("on")));
@@ -972,6 +1023,7 @@ impl Style {
             either_crossed: self.either_crossed,
             maps: self.maps,
             ids: self.ids,
+            stereo: self.stereo,
             lens: self.lens,
         }
     }

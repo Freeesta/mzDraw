@@ -124,6 +124,9 @@ pub struct Note {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Table {
     pub rows: Vec<Vec<String>>,
+    /// The first atom (pool order) of the structure of each row, one per row: what a row is about, for the table drawn on the
+    /// canvas (`tpcanvas`). Not written by `json` or `csv`.
+    pub anchors: Vec<u32>,
     pub notes: Vec<Note>,
     /// Whether the engine of the masses was there.
     pub engine: bool,
@@ -409,6 +412,7 @@ pub fn build_with(
         base[14] = i.identifier.clone();
         if parents[k].is_empty() {
             table.rows.push(base);
+            table.anchors.push(s.anchor);
             continue;
         }
         let mut ps: Vec<usize> = parents[k].iter().copied().collect();
@@ -441,6 +445,7 @@ pub fn build_with(
                 row[15] = r.1.clone();
             }
             table.rows.push(row);
+            table.anchors.push(s.anchor);
         }
     }
     Ok(table)

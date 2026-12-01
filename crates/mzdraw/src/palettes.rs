@@ -89,7 +89,7 @@ impl Preset {
 }
 
 /// `v` kept between `lo` and `hi` (`lo <= hi`); NaN gives `lo`. Not `f64::clamp`, whose check of its bounds links the
-/// formatting of floats into the module: 22,762 B of `.wasm`, measured on 2026-11-21 (620,312 B with it, 597,550 B without).
+/// formatting of floats into the module, which is a lot of `.wasm` for a bound check (`tools/build_site.sh` prints the real size).
 fn within(v: f64, lo: f64, hi: f64) -> f64 {
     // a NaN compares false both ways: it is taken as the low bound, never passed on
     if v.is_nan() || v < lo {

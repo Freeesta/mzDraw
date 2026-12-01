@@ -159,24 +159,23 @@ fn a_patch_that_does_not_apply_or_is_too_big_is_refused_and_nothing_is_held() {
         .collect();
     // a refusal is cheaper than the work it saves: the same number of operations, one fewer, is held and marked for real
     let valid: Vec<Op> = big[..mzdraw::proposal::MAX_OPS].to_vec();
-    let refused = best_with(
+    // (what each run does is checked here, outside the clock: the one over the cap is refused, the one at the cap is held)
+    assert_eq!(
+        drawing().propose(big.clone()).unwrap_err().key,
+        "error.draw2.proposalSize"
+    );
+    assert!(drawing().propose(valid.clone()).is_ok());
+    // taken in turns, on the CPU clock, and with a margin: the refusal costs at most a quarter of holding
+    let (refused, held) = best_pair_with(
         1,
         5,
         || (drawing(), big.clone()),
-        |(mut e, big)| {
-            assert_eq!(e.propose(big).unwrap_err().key, "error.draw2.proposalSize");
-        },
-    );
-    let held = best_with(
-        1,
-        5,
         || (drawing(), valid.clone()),
-        |(mut e, v)| {
-            e.propose(v).unwrap();
-        },
+        |(mut e, ops)| e.propose(ops).is_ok(),
     );
+    println!("proposal: refusing {refused:.3} ms, holding {held:.3} ms");
     assert!(
-        refused <= held,
+        refused * 4.0 <= held,
         "refusing {} operations cost {refused:.3} ms, holding {} cost {held:.3} ms",
         big.len(),
         valid.len()
@@ -504,27 +503,26 @@ fn one_move_of_all_atoms_is_one_hunk_and_the_ids_are_capped() {
         dy: 0.0,
     };
     let over = mzdraw::proposal::MAX_IDS as u32 + 1;
-    let refused = best_with(
+    // (what each run does is checked here, outside the clock: the one over the cap is refused, the one at the drawing is held)
+    assert_eq!(
+        editor(grid(n, true))
+            .propose(vec![big_move(over)])
+            .unwrap_err()
+            .key,
+        "error.draw2.proposalIds"
+    );
+    assert!(editor(grid(n, true)).propose(vec![big_move(n)]).is_ok());
+    // taken in turns, on the CPU clock, and with a margin: the refusal costs at most a quarter of holding
+    let (refused, held) = best_pair_with(
         1,
         5,
         || (editor(grid(n, true)), big_move(over)),
-        |(mut e, mv)| {
-            assert_eq!(
-                e.propose(vec![mv]).unwrap_err().key,
-                "error.draw2.proposalIds"
-            );
-        },
-    );
-    let held = best_with(
-        1,
-        5,
         || (editor(grid(n, true)), big_move(n)),
-        |(mut e, mv)| {
-            e.propose(vec![mv]).unwrap();
-        },
+        |(mut e, mv)| e.propose(vec![mv]).is_ok(),
     );
+    println!("proposal ids: refusing {refused:.3} ms, holding {held:.3} ms");
     assert!(
-        refused <= held,
+        refused * 4.0 <= held,
         "refusing {over} ids cost {refused:.3} ms, holding {n} cost {held:.3} ms"
     );
 }

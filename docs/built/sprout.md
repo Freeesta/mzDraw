@@ -20,3 +20,10 @@ First slice of the drawing-speed plan (the plan was sent to the coordinator; the
 - The existing `grow` of the Enter key still writes its own `atom.add` + `bond.add` (same placement); it was left as it is.
 - The engine of mzLab does not read `sprout` yet (`mzlab` false in the table): the shape is agreed, the engine follows with a later pin; no parity with the engine is claimed. Until the placement rule lives in `mzlab-mol`, a sprout without `x`,`y` is placed by this editor's rule only.
 - A unit test `the_hover_read_after_a_mouse_release_moves_nothing` holds the extra hover read to changing nothing after a select-tool drag.
+
+## Follow-up: the e2e step "sprout keys by touch and pen" failed on CI (fixed, tests only)
+- Seen on `main` at `7a38624` (the first `ci` run that held this slice and finished) and on a PR branch: the first finger tap of the step drew nothing and the step timed out waiting for two atoms and a bond.
+- Cause, a harness effect of the palm rule (`editor_touch.rs`; the same family as `touch-first-tap.md`), not a page bug: the step "hover keys by pen" ends with a pen hover, and the two steps between it and this one (sprout keys by mouse, by keyboard alone) take about half a second together (measured here: 355 ms and 156 ms). A finger within 500 ms of the last pen event is a palm and is ignored, so on a quick run the tap fell inside the window and on a slower one just outside it.
+- Reproduced on purpose: with the two steps in between left out, the tap came 145 ms after the pen event and the step failed with the same message, every time.
+- Fix: the pen step records the page time of its pen event (`penAt`) and the touch step waits with `palmOver(pg, penAt)` (the page's own clock, no fixed sleep) before its tap; the step also records the time of its own pen hover for a step that may follow. No assertion, timeout or production code changed. With the fix the reproduction passes (three runs).
+- This may or may not be the unidentified failure of one early `cargo test` run of this slice: that was a Rust test binary, not this e2e step, and it was never reproduced.
