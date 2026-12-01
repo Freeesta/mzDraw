@@ -43,6 +43,9 @@ pub enum Cmd {
     /// A new atom of this element sprouts from the atom on a bond of this order (`sprout`, at the sprout angle): a substituent in
     /// one key.
     Sprout(&'static str, u8),
+    /// The charge of the atom goes up or down by one (`atom.set chg`). Not a row of the table: the keys `+` and `-` do it on
+    /// the focused atom, else on the atom under the pointer (`Editor::focus_key`); a command so that the repeat key can do it again.
+    Charge(i8),
     /// The atom takes this element (`atom.set el`). Not a row of the table: the letters of the elements set it
     /// (`Editor::element_key`); it is a command so that the repeat key can do it again.
     Element(&'static str),
@@ -175,6 +178,7 @@ pub fn help_json() -> String {
                 Cmd::Six(true) => ("sixBenzene", "\"n\":6".to_string()),
                 Cmd::Sprout(el, o) => ("sprout", format!("\"el\":\"{el}\",\"n\":{o}")),
                 Cmd::Element(el) => ("element", format!("\"el\":\"{el}\"")),
+                Cmd::Charge(d) => ("charge", format!("\"n\":{d}")),
             };
             format!(
                 "{{\"target\":\"{t}\",\"key\":\"{}\",\"shift\":{},\"alt\":{},\"focus\":{},\"cmd\":\"{cmd}\",{param}}}",
@@ -319,6 +323,11 @@ impl Editor {
                     _ => Check::Go,
                 }
             }
+            // one more or one less, as far as a charge is written (-128..=127): the operation judges the rest
+            Cmd::Charge(d) => match self.doc().atom(id) {
+                Some(a) if a.chg.checked_add(d).is_some() => Check::Go,
+                _ => Check::Nothing,
+            },
             // what the letter of an element does to an atom: nothing when it is that element already, with no label over it
             Cmd::Element(el) => match d.atom(id) {
                 Some(a) if a.el == el && a.lab.is_empty() => Check::Nothing,
@@ -455,6 +464,21 @@ impl Editor {
                 };
                 (op, say, el.to_string())
             }
+            Cmd::Charge(d) => {
+                let chg = self.doc().atom(id)?.chg.saturating_add(d);
+                let set = Op::AtomSet {
+                    map: None,
+                    id,
+                    el: None,
+                    chg: Some(chg),
+                    iso: None,
+                    rad: None,
+                    h: None,
+                    lab: None,
+                    lp: None,
+                };
+                (set, "draw2.say.charge", chg.to_string())
+            }
             Cmd::Element(el) => {
                 let set = Op::AtomSet {
                     map: None,
@@ -472,7 +496,7 @@ impl Editor {
         })
     }
 
-    fn hot_run(&mut self, cmd: Cmd, id: u32) -> u32 {
+    pub(crate) fn hot_run(&mut self, cmd: Cmd, id: u32) -> u32 {
         let Some((op, say, what)) = self.hot_op(cmd, id) else {
             return 0;
         };

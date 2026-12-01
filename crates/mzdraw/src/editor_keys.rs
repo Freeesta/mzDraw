@@ -75,21 +75,18 @@ impl Editor {
                 };
                 self.run(&[set], "draw2.say.order", key)
             }
-            ("+" | "-", Some(a)) => {
-                let now = self.doc().atom(a).map_or(0, |x| x.chg);
-                let chg = now + if key == "+" { 1 } else { -1 };
-                let set = Op::AtomSet {
-                    map: None,
-                    id: a,
-                    el: None,
-                    chg: Some(chg),
-                    iso: None,
-                    rad: None,
-                    h: None,
-                    lab: None,
-                    lp: None,
-                };
-                self.run(&[set], "draw2.say.charge", &chg.to_string()) | FOCUS
+            // the charge of the focused atom, else of the atom under the pointer (as the letters of the elements go): over an atom
+            // the keys act only with the select tool or the plain single-bond tool, since with any other tool they pick the
+            // charge tools, as they do over nothing
+            ("+" | "-", _) => {
+                let plain = matches!(
+                    self.tool,
+                    crate::editor::Tool::Select | crate::editor::Tool::Bond(1, 0)
+                );
+                let a = focus.or(self.over.hover_atom.filter(|_| plain))?;
+                let cmd = crate::hotkeys::Cmd::Charge(if key == "+" { 1 } else { -1 });
+                let f = self.hot_run(cmd, a);
+                f | if focus.is_some() { FOCUS } else { 0 }
             }
             ("u", Some(a)) if !shift => {
                 // the lone pairs of the focused atom: one more, none after four

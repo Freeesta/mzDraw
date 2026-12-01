@@ -189,6 +189,13 @@
    "pointer": "keyboard",
    "actions": 4,
    "ok": true
+  },
+  {
+   "task": "glycine-zwitterion",
+   "variant": "keys-charges",
+   "pointer": "mouse",
+   "actions": 7,
+   "ok": true
   }
  ]
 }
