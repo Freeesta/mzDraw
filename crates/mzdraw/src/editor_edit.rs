@@ -412,6 +412,12 @@ impl Editor {
 
     /// The clipboard as `mzdraw` (the document) or `molfile` (for other programs); empty when nothing was copied.
     pub fn clipboard(&self, kind: &str) -> String {
+        // `text`: the format the system clipboard takes as plain text (`saveplan::CLIPBOARD_TEXT`), chosen here and not in the page
+        let kind = if kind == "text" {
+            crate::saveplan::CLIPBOARD_TEXT
+        } else {
+            kind
+        };
         match (kind, Document::from_json(&self.clip)) {
             ("molfile", Ok(d)) => d.to_molfile(),
             (k, Ok(_)) if crate::brand::is_doc_kind(k) => self.clip.clone(),

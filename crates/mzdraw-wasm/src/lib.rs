@@ -438,6 +438,33 @@ pub fn save(kind: &str) -> Result<String, JsValue> {
     })
 }
 
+/// How `what` is saved, as JSON `{"button","format","how","name","type"}` (`saveplan::Plan`): `how` is `text` (the page
+/// downloads `save(format)`), `pdf` (`save_pdf()`) or `png` (`png_plan()`, drawn by the page, `png_finish`). The empty text is
+/// what one click on Save writes (`export.default`). The page holds no table of formats: it asks here.
+#[wasm_bindgen]
+pub fn save_plan(what: &str) -> Result<String, JsValue> {
+    with(|p| {
+        p.editor
+            .save_plan(what)
+            .map(|x| x.to_json())
+            .map_err(js_err)
+    })
+}
+
+/// Every format the page saves, a JSON list of the plans of `save_plan` in the order of the export list: the page wires
+/// the button `d2-ex-<button>` of each.
+#[wasm_bindgen]
+pub fn save_plans() -> String {
+    mzdraw::saveplan::plans_json()
+}
+
+/// What the file of `format`, as just saved, leaves out or left empty: JSON `[[key, n], ...]` in the order the page says them
+/// (`Editor::export_notes`: atom maps, lines under molecules, colours, the notes of the TP table, of the CIP labels).
+#[wasm_bindgen]
+pub fn export_notes(format: &str) -> String {
+    with(|p| serde_json::to_string(&p.editor.export_notes(format)).unwrap_or_else(|_| "[]".into()))
+}
+
 /// What the last `save("tptable")` or `save("tptable-csv")` left empty or changed, as JSON `[[key, n], ...]` (the page says each with its text:
 /// nothing is dropped in silence).
 #[wasm_bindgen]

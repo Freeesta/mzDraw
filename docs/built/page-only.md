@@ -40,6 +40,7 @@ Routes: **field** (a request field, a `commands` item, an `out`), **ops** (the p
 | `palettes`, `palette`, `pressed_groups` | field | what stays of the layout is a setting: `set` `layout.preset`, `layout.snap`, `layout.heads.<group>`, `layout=<json>`, read with `out: settings` (test). The measuring of the palettes in a viewport and their dragging need the sizes the DOM measured, so page-only |
 | `scene`, `strings`, `state` | page-only | the display list and the panel state the page paints; the picture is `out: svg`, the outline `out: digest`, the checks `out: std` |
 | `unsaved_guard`, `unsaved_choice`, `mark_saved`, `unsaved_format` | field | `dirty` of `draw-result/1`, the command `save`; the question "Save changes?" is page-only |
+| `save_plan`, `save_plans`, `export_notes` | field | `out` `save-plans` answers the same plans (`save-plans/1`: format, how, file name, media type, the default of one click, the clipboard text); what an export leaves out is `lost` of `draw-result/1`; handing the file to the browser is page-only |
 | `saved_summary` | page-only | what an autosaved document holds, asked once at start by the page |
 
 ## Not done
