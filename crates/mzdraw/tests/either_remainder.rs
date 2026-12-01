@@ -142,7 +142,14 @@ fn the_check_says_the_crossed_form_and_no_other() {
 fn a_marked_double_bond_is_not_called_undefined() {
     // an imine =NH has an end with nothing drawn on it and is reported; marked "either" it is a statement and is not
     let find = |r: &Value| keys(r, "std.stereo.undefined");
-    assert_eq!(find(&std_report("CC=N", json!([{"op": "bond.set", "id": 5, "s": 0}]), &[])), 1);
+    assert_eq!(
+        find(&std_report(
+            "CC=N",
+            json!([{"op": "bond.set", "id": 5, "s": 0}]),
+            &[]
+        )),
+        1
+    );
     let marked = json!([{"op": "bond.set", "id": 5, "s": 3}]);
     assert_eq!(find(&std_report("CC=N", marked, &[])), 0);
 }
