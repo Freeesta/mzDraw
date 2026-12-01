@@ -288,6 +288,29 @@ fn it_is_one_undo_step_and_its_log_replays_to_the_same_bytes() {
     );
     e.redo();
     assert_eq!(e.save("mzdraw").unwrap(), after);
+    // the same for the other argument sets: undo returns the identical document, redo the identical table, the log replays
+    for args in [
+        json!({"gap": 0.4, "row_gap": 0.2}),
+        json!({"columns": ["structure", "name", "reaction", "formula", "level", "rt", "mz_obs", "adduct", "ppm", "parent", "mass", "mz", "delta", "shift"]}),
+        json!({"header": false, "columns": ["structure", "name"]}),
+        json!({"columns": ["name", "structure", "mass"], "titles": {"name": "Nome", "mass": "Massa monoisotopica"}}),
+    ] {
+        let mut x = built();
+        let start = x.save("mzdraw").unwrap();
+        x.run_command("tp:table", &args).unwrap();
+        let made = x.save("mzdraw").unwrap();
+        assert_ne!(made, start, "{args}");
+        let log: Value = serde_json::from_str(&x.save("log").unwrap()).unwrap();
+        assert_eq!(
+            replay(&json!({"log": log, "out": "mzdraw"}).to_string()).unwrap(),
+            made,
+            "{args}: the log"
+        );
+        x.undo();
+        assert_eq!(x.save("mzdraw").unwrap(), start, "{args}: undo");
+        x.redo();
+        assert_eq!(x.save("mzdraw").unwrap(), made, "{args}: redo");
+    }
     // and the same request gives the same bytes every time
     let twice: Vec<String> = (0..2)
         .map(|_| {
@@ -488,4 +511,61 @@ fn a_dry_run_validates_and_writes_nothing() {
     let err =
         replay(&json!({"commands": bad, "dry_run": true, "report": true}).to_string()).unwrap_err();
     assert_eq!(err.key, "error.draw2.request");
+}
+
+#[test]
+fn the_button_of_the_page_runs_the_command_with_the_words_of_the_page() {
+    let mut e = built();
+    let before = e.save("mzdraw").unwrap();
+    let flags = e.tp_table_page(r#"{"name":"Nome","reaction":"Reazione"}"#);
+    assert_ne!(flags & mzdraw::editor::CHANGED, 0);
+    assert_eq!(e.said.0, "draw2.say.tpTable");
+    let heads: Vec<String> = texts(&e).into_iter().filter(|x| x.3).map(|x| x.2).collect();
+    assert_eq!(heads.first().unwrap(), "Nome");
+    assert_eq!(heads.last().unwrap(), "Reazione");
+    // the same drawing as the command with those titles
+    let mut c = built();
+    c.run_command(
+        "tp:table",
+        &json!({"titles": {"name": "Nome", "reaction": "Reazione"}}),
+    )
+    .unwrap();
+    assert_eq!(e.save("mzdraw").unwrap(), c.save("mzdraw").unwrap());
+    // one undo step; a second press is refused in words and changes nothing
+    e.undo();
+    assert_eq!(e.save("mzdraw").unwrap(), before);
+    e.redo();
+    let table = e.save("mzdraw").unwrap();
+    assert_eq!(e.tp_table_page("") & mzdraw::editor::CHANGED, 0);
+    assert_eq!(e.error, "error.draw2.schemeEmpty");
+    assert_eq!(e.save("mzdraw").unwrap(), table);
+    // titles that are not JSON, and no engine
+    assert_eq!(built().tp_table_page("{") & mzdraw::editor::CHANGED, 0);
+    let mut none = built();
+    none.measurer = None;
+    none.tp_table_page("");
+    assert_eq!(none.error, "error.draw2.tpCanvasEngine");
+}
+
+#[test]
+fn the_page_has_a_header_word_for_every_column_and_the_same_list() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
+    let lang = std::fs::read_to_string(root.join("lang/mzdraw.js")).unwrap();
+    let page = std::fs::read_to_string(root.join("mzdraw.js")).unwrap();
+    let names: Vec<&str> = mzdraw::tpcanvas::COLUMNS.iter().map(|c| c.0).collect();
+    for (name, _, title) in mzdraw::tpcanvas::COLUMNS {
+        assert!(
+            lang.contains(&format!("\"draw2.table.col.{name}\": \"{title}\"")),
+            "{name}: the English word of the page is the default header"
+        );
+    }
+    let list = format!(
+        "const TABLE_COLUMNS = [{}];",
+        names
+            .iter()
+            .map(|n| format!("\"{n}\""))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    assert!(page.contains(&list), "{list}");
 }
