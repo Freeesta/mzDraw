@@ -279,6 +279,11 @@ impl Editor {
             "edit.duplicate" => self.duplicate(),
             "edit.delete" => self.delete_selection(),
             "edit.all" => self.select_all(),
+            id if id.starts_with("hot.") => match open.target {
+                Target::Atom(a) => self.hot_menu_run(id, crate::hotkeys::Target::Atom, a),
+                Target::Bond(b) => self.hot_menu_run(id, crate::hotkeys::Target::Bond, b),
+                _ => 0,
+            },
             "bond.delete" => match open.target {
                 Target::Bond(b) => self.run(
                     &[Op::Remove {
@@ -602,6 +607,14 @@ impl Editor {
             items.insert(6, item("tp.derive", "Derive TP", "Shift+D", true));
             items.insert(7, item("tp.step", "Apply step...", "", true));
         }
+        // the commands of the hover keys, for a finger and a pen (and anyone who prefers the menu): after the charges
+        for v in self
+            .hot_menu(crate::hotkeys::Target::Atom, a)
+            .into_iter()
+            .rev()
+        {
+            put_before(&mut items, "atom.label", v);
+        }
         let now = self.doc().atom(a).map(|x| x.col());
         put_before(&mut items, "edit.copy", self.colour_group(now));
         if let Some(g) = self.stereo_group_items(&[a]) {
@@ -772,6 +785,8 @@ impl Editor {
         }
         items.push(group("bond.k", "Line style", kinds.to_vec()));
         items.push(self.colour_group(self.doc().bond(b).map(|x| x.col())));
+        // the commands of the hover keys on a bond (fused rings), and the repeat of the last one
+        items.extend(self.hot_menu(crate::hotkeys::Target::Bond, b));
         items.push(item("bond.delete", "Delete", "Del", true));
         items
     }

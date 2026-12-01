@@ -189,7 +189,120 @@ pub fn help_json() -> String {
     format!("[{}]", rows.join(","))
 }
 
+/// The key of a command as the help writes it (`Alt+O`, `Shift+R`, `=`), from its row of the table; empty when it has none.
+fn key_text(target: Target, cmd: Cmd) -> String {
+    (TABLE.iter())
+        .find(|h| h.target == target && h.cmd == cmd)
+        .map_or(String::new(), |h| {
+            let (alt, shift) = (
+                if h.alt { "Alt+" } else { "" },
+                if h.shift { "Shift+" } else { "" },
+            );
+            format!("{alt}{shift}{}", h.key.to_uppercase())
+        })
+}
+
+/// The commands of the hover keys that the menu of an atom, or of a bond, offers: a finger and a pen have no key, and a held
+/// finger opens the menu. `(id of the item, its text, the command)`; the ids are stable (`hot.sprout.O`, `hot.fuse.6` ...).
+pub(crate) fn menu_cmds(target: Target) -> Vec<(String, String, Cmd)> {
+    let mut out = Vec::new();
+    match target {
+        Atom => {
+            for el in ["C", "N", "O", "S", "F", "Cl", "Br"] {
+                out.push((
+                    format!("hot.sprout.{el}"),
+                    format!("Add {el}"),
+                    Cmd::Sprout(el, 1),
+                ));
+            }
+            out.push(("hot.sprout.O2".into(), "Add =O".into(), Cmd::Sprout("O", 2)));
+            out.push(("hot.six".into(), "Ring of six here".into(), Cmd::Six(false)));
+            out.push((
+                "hot.sixBenzene".into(),
+                "Benzene ring here".into(),
+                Cmd::Six(true),
+            ));
+            for n in [2, 3, 4] {
+                out.push((
+                    format!("hot.chain.{n}"),
+                    format!("Chain of {n} bonds"),
+                    Cmd::Chain(n),
+                ));
+            }
+        }
+        Bond => {
+            out.push((
+                "hot.fuseBenzene".into(),
+                "Fuse a benzene ring".into(),
+                Cmd::Fuse(6, true),
+            ));
+            for n in [6, 5, 3, 4, 7, 8] {
+                out.push((
+                    format!("hot.fuse.{n}"),
+                    format!("Fuse a ring of {n}"),
+                    Cmd::Fuse(n, false),
+                ));
+            }
+        }
+    }
+    out
+}
+
 impl Editor {
+    /// The items the menu of an atom or of a bond adds for the hover-key commands: a group "Add" (substituents, rings and
+    /// chains on an atom; fused rings on a bond), each item enabled when the key would act (`hot_check`), with its key; and
+    /// "Repeat", the last key command again on this object (the key G), enabled when there is one for this kind of object.
+    pub(crate) fn hot_menu(&self, target: Target, id: u32) -> Vec<serde_json::Value> {
+        use serde_json::json;
+        let item = |id_: &str, label: &str, key: String, enabled: bool| {
+            let mut v = json!({"id": id_, "label": label, "enabled": enabled});
+            if !key.is_empty() {
+                v["key"] = json!(key);
+            }
+            v
+        };
+        let kids: Vec<serde_json::Value> = (menu_cmds(target).into_iter())
+            .map(|(i, label, cmd)| {
+                let go = matches!(self.hot_check(cmd, id), Check::Go);
+                item(&i, &label, key_text(target, cmd), go)
+            })
+            .collect();
+        let again = self.last_hot.is_some_and(|cmd| {
+            let on_bonds = matches!(cmd, Cmd::Order(_) | Cmd::Wedge(_) | Cmd::Fuse(..));
+            on_bonds == (target == Bond) && matches!(self.hot_check(cmd, id), Check::Go)
+        });
+        vec![
+            json!({"id": "hot.add", "label": "Add", "enabled": true, "children": kids}),
+            item(
+                "hot.repeat",
+                "Repeat the last key command",
+                "G".into(),
+                again,
+            ),
+        ]
+    }
+
+    /// Runs an item of `hot_menu` on the object the menu is about: the command of the key, one undo step, said as the key says it.
+    pub(crate) fn hot_menu_run(&mut self, item: &str, target: Target, id: u32) -> u32 {
+        let cmd = match item {
+            "hot.repeat" => self.last_hot,
+            _ => (menu_cmds(target).into_iter())
+                .find(|c| c.0 == item)
+                .map(|c| c.2),
+        };
+        match cmd {
+            Some(cmd) => match self.hot_check(cmd, id) {
+                Check::Go => self.hot_run(cmd, id),
+                Check::Nothing => 0,
+                Check::Refuse(key) => {
+                    self.error = key;
+                    REPAINT
+                }
+            },
+            None => 0,
+        }
+    }
+
     /// The atom a hover key acts on: under the pointer first; else, when the pointer is over nothing and the row takes it, the one with
     /// the focus (a pointer over a bond is over something: the focus is not used).
     fn hot_atom(&self, focus: bool) -> Option<u32> {
