@@ -800,7 +800,7 @@ I18N.add("en", {
   "error.draw2.smilesSize": "This drawing is too large to be written as SMILES.",
   "error.draw2.smilesOut": "This drawing cannot be written as SMILES.",
   "error.draw2.import": "Paste SMILES, a molfile, an SDF or a drawing document.",
-  "error.draw2.importSize": "This text holds more than 8,000 atoms, the most one import reads: nothing was drawn.",
+  "error.draw2.importSize": "This text holds {atoms} atoms, more than the {max} that one import reads: nothing was drawn.",
   "draw2.tool.atom.C.title": "Carbon (C)",
   "draw2.tool.atom.N.title": "Nitrogen (N)",
   "draw2.tool.atom.O.title": "Oxygen (O)",

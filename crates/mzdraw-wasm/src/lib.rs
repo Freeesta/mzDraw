@@ -48,7 +48,17 @@ fn with<T>(f: impl FnOnce(&mut Page) -> T) -> T {
 }
 
 fn js_err(key: &str) -> JsValue {
-    JsValue::from_str(&format!("{{\"error_key\":\"{key}\",\"params\":{{}}}}"))
+    let params = error_params(key);
+    JsValue::from_str(&format!("{{\"error_key\":\"{key}\",\"params\":{params}}}"))
+}
+
+/// The params of a refusal, as the JSON object the page's texts take: `{"max", "atoms"}` for `error.draw2.importSize`, else `{}`.
+fn error_params(key: &str) -> String {
+    if key == mzdraw::io::IMPORT_SIZE {
+        mzdraw::io::size_params()
+    } else {
+        "{}".to_string()
+    }
 }
 
 /// Runs an editor action; after a change the warnings are recomputed.
@@ -841,6 +851,7 @@ pub fn state() -> String {
         // the diff lens, one pass and only when it is on: the words of each product by its anchor, and the note when it skips arrows
         let lens = (e.style.lens != mzdraw::settings::LensMode::Off)
             .then(|| mzdraw::tp::LensState::of(e.doc()));
+        let error_params = error_params(e.error);
         let lens_note = lens
             .as_ref()
             .and_then(|l| l.note)
@@ -905,7 +916,7 @@ pub fn state() -> String {
             format!("[{}]", l.iter().map(|k| q(k)).collect::<Vec<_>>().join(","))
         });
         format!(
-            r#"{{"tool":{},"outline":[{}],"focus":{focus},"style":{},"lens":{},"lensNote":{lens_note},"atoms":{},"bonds":{},"objects":{},"undo":{},"redo":{},"selected":{selected},"colour":{colour},"lines":{lines},"text":{},"moveHere":{},"clip":{},"say":{{"key":{},"what":{},"params":{{{}}}}},"notice":{{"key":{},"what":{}}},"error":{},"check":{},"std":{{"none":{},"lines":{}}},"proposal":{},"values":{},"labels":{},"dirty":{},"unsaved":{}}}"#,
+            r#"{{"tool":{},"outline":[{}],"focus":{focus},"style":{},"lens":{},"lensNote":{lens_note},"atoms":{},"bonds":{},"objects":{},"undo":{},"redo":{},"selected":{selected},"colour":{colour},"lines":{lines},"text":{},"moveHere":{},"clip":{},"say":{{"key":{},"what":{},"params":{{{}}}}},"notice":{{"key":{},"what":{}}},"error":{},"errorParams":{error_params},"check":{},"std":{{"none":{},"lines":{}}},"proposal":{},"values":{},"labels":{},"dirty":{},"unsaved":{}}}"#,
             q(&e.tool.name()),
             outline.join(","),
             q(&e.style.name),

@@ -152,10 +152,29 @@ pub const MAX_ATOMS: usize = 8000;
 /// The error of an import above `MAX_ATOMS`.
 pub const IMPORT_SIZE: &str = "error.draw2.importSize";
 
+thread_local! {
+    /// The atoms counted when the last import was refused with `IMPORT_SIZE`.
+    static REFUSED_AT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// What the last refusal with `IMPORT_SIZE` on this thread counted, as (atoms, max): the atoms of the records read up to and
+/// including the one that crossed the limit (so above `max`), and the limit. The key is a text; this is its two numbers, for the
+/// params of the refusal (`{"max", "atoms"}`) that the page and the CLI give.
+pub fn size_refusal() -> (usize, usize) {
+    (REFUSED_AT.with(std::cell::Cell::get), MAX_ATOMS)
+}
+
+/// `size_refusal` as the JSON object of the params: `{"max":8000,"atoms":8001}` (keys in that order).
+pub fn size_params() -> String {
+    let (atoms, max) = size_refusal();
+    format!("{{\"max\":{max},\"atoms\":{atoms}}}")
+}
+
 /// Adds `n` atoms to the count of the import: the key `IMPORT_SIZE` when the file is above `MAX_ATOMS` in all.
 pub(crate) fn admit(info: &mut Imported, n: usize) -> Result<(), &'static str> {
     info.atoms_read.read = info.atoms_read.read.saturating_add(n);
     if info.atoms_read.read > info.atoms_read.limit {
+        REFUSED_AT.with(|c| c.set(info.atoms_read.read));
         Err(IMPORT_SIZE)
     } else {
         Ok(())
@@ -1320,6 +1339,72 @@ mod size_tests {
             checked += 1;
         }
         assert!(checked > 300, "{checked}");
+    }
+
+    /// Ring systems with a slot after each atom for a substituent (`{}`): cyclohexane, naphthalene, adamantane, cubane, a spiro
+    /// system and a bicycle with a bridge. They are symmetric, fused or caged: many atoms have the same class, and the classes
+    /// split only through the substituents.
+    const RING_TEMPLATES: [&str; 7] = [
+        "C1{}C{}C{}C{}C{}C{}1",
+        "c1{}c{}c{}c2{}c{}c{}c{}c{}c2{}c{}1",
+        "C1{}C2{}C{}C3{}C{}C1{}C{}C{}2C{}3",
+        "C12{}C3{}C4{}C1{}C5{}C2{}C3{}C45{}",
+        "C1{}C{}C{}C2{}(C{}C{}C{}2)C{}1",
+        "C1{}C{}C2{}C{}C{}C1{}C{}2",
+        "C1{}C{}C{}C{}1.C1{}C{}C{}C{}1",
+    ];
+
+    #[test]
+    fn the_classes_of_ring_systems_are_those_of_the_full_refinement_on_every_pair() {
+        let mut rng = Lcg(11);
+        let mut checked = 0;
+        let mut read = [0; RING_TEMPLATES.len()];
+        for round in 0..210 {
+            let template = RING_TEMPLATES[round % RING_TEMPLATES.len()];
+            // one mode puts the same substituent on every slot (the most symmetric case), the other chooses at random
+            let uniform = (round / RING_TEMPLATES.len()) % 3 == 0;
+            let mut budget = 6;
+            let same = {
+                let t = tree(&mut rng, 2, &mut budget);
+                if rng.next(2) == 0 {
+                    String::new()
+                } else {
+                    format!("({t})")
+                }
+            };
+            let mut smiles = String::new();
+            for (k, part) in template.split("{}").enumerate() {
+                smiles += part;
+                if k + 1 == template.split("{}").count() {
+                    break;
+                }
+                smiles += &if uniform {
+                    same.clone()
+                } else if rng.next(3) == 0 {
+                    let mut budget = 6;
+                    format!("({})", tree(&mut rng, 2, &mut budget))
+                } else {
+                    String::new()
+                };
+            }
+            let Ok(m) = Mol::from_smiles(&smiles) else {
+                continue;
+            };
+            read[round % RING_TEMPLATES.len()] += 1;
+            let adj = adjacency(&m);
+            let n = m.atoms.len();
+            let all: Vec<(usize, usize)> = (0..n)
+                .flat_map(|i| (i + 1..n).map(move |j| (i, j)))
+                .collect();
+            let (new, old) = (classes(&m, &adj, &all), classes_reference(&m, &adj));
+            for &(i, j) in &all {
+                assert_eq!(new[i] == new[j], old[i] == old[j], "{smiles}: {i} {j}");
+            }
+            checked += 1;
+        }
+        // every template is read at least a few times (a template the reader refuses would test nothing)
+        assert!(read.iter().all(|&n| n >= 10), "{read:?}");
+        assert!(checked > 150, "{checked}");
     }
 
     #[test]

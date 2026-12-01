@@ -247,3 +247,111 @@ fn the_import_of_a_drawing_with_coordinates_grows_with_its_size_up_to_the_cap() 
         |n: usize| placed(&format!("C{}", "[C@H](F)(Cl)".repeat(n / 4))).to_molfile("synthetic");
     grows_like_the_size("a stereo centre every fourth atom", &stereo(a), &stereo(b));
 }
+
+/// A reaction data file: one molecule record after another (`$MFMT`), each a V2000 molfile of at most 999 atoms.
+fn rdf(n: usize) -> String {
+    let mut left = n;
+    let mut out = String::from("$RDFILE 1\n");
+    while left > 0 {
+        let k = left.min(999);
+        out += &format!("$MFMT\n{}", v2000(k));
+        left -= k;
+    }
+    out
+}
+
+/// A Marvin document with the atoms in array form (`atomID`, `elementType`, `x2`, `y2` as lists), in one molecule.
+fn mrv(n: usize) -> String {
+    let ids: Vec<String> = (1..=n).map(|i| format!("a{i}")).collect();
+    let xs: Vec<String> = (0..n).map(|i| format!("{}", i as f64 * 1.5)).collect();
+    format!(
+        "<cml><MDocument><MChemicalStruct><molecule molID=\"m1\"><atomArray atomID=\"{}\" elementType=\"{}\" x2=\"{}\" y2=\"{}\"/></molecule></MChemicalStruct></MDocument></cml>",
+        ids.join(" "),
+        vec!["C"; n].join(" "),
+        xs.join(" "),
+        vec!["0"; n].join(" ")
+    )
+}
+
+#[test]
+fn a_record_of_v2000_holds_at_most_999_atoms_so_it_reaches_the_cap_only_in_a_file_of_records() {
+    // one V2000 record is read as it was (it can never be above the cap)
+    let (d, info) = import(&v2000(999)).unwrap();
+    assert_eq!((d.atoms.len(), info.records), (999, 1));
+    // the records of an SDF, a reaction file and a data file add up: just at the cap, and one atom above it
+    let sdf = |n: usize| {
+        let mut left = n;
+        let mut records = Vec::new();
+        while left > 0 {
+            let k = left.min(999);
+            records.push(v2000(k));
+            left -= k;
+        }
+        records.join("$$$$\n") + "$$$$\n"
+    };
+    assert_eq!(import(&sdf(MAX_ATOMS)).unwrap().0.atoms.len(), MAX_ATOMS);
+    assert_eq!(import(&sdf(MAX_ATOMS + 1)).err(), Some(IMPORT_SIZE));
+}
+
+#[test]
+fn a_data_file_and_a_marvin_document_are_refused_above_the_cap_and_read_at_it() {
+    assert_eq!(import(&rdf(MAX_ATOMS)).unwrap().0.atoms.len(), MAX_ATOMS);
+    assert_eq!(import(&rdf(MAX_ATOMS + 1)).err(), Some(IMPORT_SIZE));
+    let (d, info) = import(&mrv(MAX_ATOMS)).unwrap();
+    assert_eq!((d.atoms.len(), info.format), (MAX_ATOMS, "cml"));
+    assert_eq!(import(&mrv(MAX_ATOMS + 1)).err(), Some(IMPORT_SIZE));
+}
+
+#[test]
+fn the_refusal_names_its_two_numbers_for_the_page_and_the_cli() {
+    // the CLI route: the line on stderr carries `max` (the limit) and `atoms` (what was counted when it was crossed)
+    let request = serde_json::json!({ "import": "C".repeat(MAX_ATOMS + 1) }).to_string();
+    let line = mzdraw::replay::replay_at(&request, 0)
+        .unwrap_err()
+        .to_json();
+    let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(v["error_key"], IMPORT_SIZE);
+    assert_eq!(v["class"], "refused");
+    assert_eq!(v["params"]["max"], MAX_ATOMS);
+    assert_eq!(v["params"]["atoms"], MAX_ATOMS + 1);
+    // a file of records counts the atoms of the records read up to the one that crossed the limit
+    let lines = format!("{}\n", "C".repeat(MAX_ATOMS / 64 + 1)).repeat(64);
+    let request = serde_json::json!({ "import": lines }).to_string();
+    let v: serde_json::Value = serde_json::from_str(
+        &mzdraw::replay::replay_at(&request, 0)
+            .unwrap_err()
+            .to_json(),
+    )
+    .unwrap();
+    let atoms = v["params"]["atoms"].as_u64().unwrap() as usize;
+    assert!(
+        atoms > MAX_ATOMS && atoms <= 64 * (MAX_ATOMS / 64 + 1),
+        "{atoms}"
+    );
+    // the same two numbers are what the bridge gives the page
+    assert_eq!(
+        mzdraw::io::size_params(),
+        format!("{{\"max\":{MAX_ATOMS},\"atoms\":{atoms}}}")
+    );
+    // a refusal of another kind has no such params
+    let other = mzdraw::replay::replay_at(r#"{"import":"C(C"}"#, 0)
+        .unwrap_err()
+        .to_json();
+    assert!(!other.contains("\"max\""), "{other}");
+}
+
+#[test]
+fn the_text_of_the_page_takes_both_numbers_from_the_params_and_writes_none() {
+    let lang = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../web/lang/mzdraw.js"
+    ))
+    .unwrap();
+    let line = lang
+        .lines()
+        .find(|l| l.contains("\"error.draw2.importSize\""))
+        .expect("the page has a text for the key");
+    assert!(line.contains("{max}") && line.contains("{atoms}"), "{line}");
+    let text = line.split(": ").nth(1).unwrap();
+    assert!(!text.chars().any(|c| c.is_ascii_digit()), "{text}");
+}
