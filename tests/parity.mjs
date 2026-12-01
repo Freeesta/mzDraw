@@ -170,6 +170,12 @@ for (const c of fx.batches) {
     });
   }
 }
+// stdin that is not text ends a batch with exit 2 after the lines before it, even when one of them failed (docs/built/batch-ndjson.md)
+{
+  const input = Buffer.concat([Buffer.from('{"log":[{"op":"nope"}]}\n'), Buffer.from([0xff, 0xfe, 0x0a])]);
+  const r = spawnSync(path.join(root, "target/debug/examples/replay"), ["--batch"], { input });
+  check(r.status === 2 && r.stdout.toString().split("\n").filter(Boolean).length === 1, "an unreadable stdin ends a batch with exit 2, the lines before it answered");
+}
 // a flag that is none: exit 4 and one diagnostic line naming it, nothing read
 {
   const bad = spawnSync(path.join(root, "target/debug/examples/replay"), ["--bogus"], { input: '{"out":"smiles"}\n', encoding: "utf8" });

@@ -307,6 +307,8 @@ fn field_fits(key: &str, v: &Value) -> bool {
         "style" => v.is_string() || v.is_object(),
         "log" | "commands" | "set" | "events" | "keys" | "accept" | "propose" | "expect"
         | "canvas" => v.is_array(),
+        // the steps are read too, so a bad step names the field
+        "view" => crate::replay::view_valid(v),
         "values" | "props" => v.is_boolean() || v.is_object(),
         "diff" | "feedback" | "args" => true,
         _ => true,

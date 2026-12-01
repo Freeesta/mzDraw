@@ -27,7 +27,7 @@ pub struct Options {
 }
 
 /// What a batch ended with: the number of requests answered and the exit code (0 when every request ended with 0, else the code of the
-/// first one that did not, or 2 when the input could not be read).
+/// first one that did not; 2 when the input could not be read, whatever failed before).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Summary {
     pub requests: usize,
@@ -76,11 +76,8 @@ pub fn run(
     let mut doc: Option<String> = None;
     for (n, line) in input.lines().enumerate() {
         let Ok(line) = line else {
-            summary.exit = if summary.exit == 0 {
-                EXIT_UNREADABLE
-            } else {
-                summary.exit
-            };
+            // the input is incomplete whatever failed before: 2 wins over the code of an earlier request
+            summary.exit = EXIT_UNREADABLE;
             break;
         };
         let line = line.trim_end_matches('\r');
@@ -143,4 +140,17 @@ fn error_tail(e: &ReplayError) -> (i32, String) {
         code,
         format!(",\"ok\":false,\"exit\":{code},\"error\":{}", e.to_json()),
     )
+}
+
+/// The exit code of a CLI for the end of a batch: the summary's, 0 for a closed pipe (the caller is gone and has what it read), and 1 for
+/// any other error of the writer, which says so on stderr (a batch must not end 0 when its answers were lost).
+pub fn exit_of(done: std::io::Result<Summary>) -> i32 {
+    match done {
+        Ok(s) => s.exit,
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => 0,
+        Err(_) => {
+            eprintln!("{{\"error_key\":\"error.draw2.write\",\"params\":{{\"id\":0}},\"class\":\"refused\",\"exit\":1}}");
+            crate::refusal::EXIT_REFUSED
+        }
+    }
 }

@@ -249,3 +249,60 @@ fn a_failed_verdict_does_not_hand_on_its_half_applied_document() {
     assert_eq!(rows[1]["exit"], 5);
     assert_eq!(rows[2]["out"], "CC");
 }
+
+#[test]
+fn unreadable_input_is_exit_2_even_after_a_request_that_failed() {
+    let mut input = format!("{BAD_OP}\n").into_bytes();
+    input.extend_from_slice(&[0xff, 0xfe, b'\n']);
+    let mut out = Vec::new();
+    let s = run(&input[..], &mut out, Engines::default(), Options::default()).unwrap();
+    assert_eq!(
+        s,
+        Summary {
+            requests: 1,
+            exit: 2
+        }
+    );
+}
+
+#[test]
+fn the_exit_of_a_batch_follows_its_summary_and_its_writer() {
+    use mzdraw::batch::exit_of;
+    use std::io::{Error, ErrorKind};
+    assert_eq!(
+        exit_of(Ok(Summary {
+            requests: 3,
+            exit: 4
+        })),
+        4
+    );
+    // a closed pipe: the reader has gone, it is no failure of the batch
+    assert_eq!(exit_of(Err(Error::from(ErrorKind::BrokenPipe))), 0);
+    // any other error of the writer loses answers: not 0
+    assert_eq!(exit_of(Err(Error::from(ErrorKind::PermissionDenied))), 1);
+    assert_eq!(exit_of(Err(Error::other("disk full"))), 1);
+    // and `run` gives the writer's error back
+    struct Broken(ErrorKind);
+    impl std::io::Write for Broken {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(Error::from(self.0))
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let r = run(
+        ETHANOL.as_bytes(),
+        Broken(ErrorKind::BrokenPipe),
+        Engines::default(),
+        Options::default(),
+    );
+    assert_eq!(exit_of(r), 0);
+    let r = run(
+        ETHANOL.as_bytes(),
+        Broken(ErrorKind::Other),
+        Engines::default(),
+        Options::default(),
+    );
+    assert_eq!(exit_of(r), 1);
+}
