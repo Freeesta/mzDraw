@@ -24,7 +24,7 @@ const SPEC = /** @type {Record<string, any>} */ ({
 /** the buttons that open a flyout of their own, and the icon of each */
 const OPENERS = { saveas: "formats", palettes: "palettes", prefs: "gear", colour: "colour", arrange: "align:left" };
 /** what the flyout of Arrange holds: the buttons, then the typed angle */
-const ARRANGE = ["clean", "align:left", "align:centre", "align:right", "align:top", "align:middle", "align:bottom", "distribute:h", "distribute:v"];
+const ARRANGE = ["clean", "core:align", "align:left", "align:centre", "align:right", "align:top", "align:middle", "align:bottom", "distribute:h", "distribute:v"];
 
 /** @type {any} */ let ctx = null;
 /** the palettes by id: element, its parts, and what it holds @type {Record<string, any>} */

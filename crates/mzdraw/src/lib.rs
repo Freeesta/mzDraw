@@ -15,6 +15,7 @@ pub mod cml;
 mod commands;
 pub mod conform;
 pub mod context;
+pub mod core_align;
 pub mod curve;
 pub mod diff;
 pub mod digest;
