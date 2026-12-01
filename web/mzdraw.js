@@ -17,6 +17,9 @@ const TABLE_COLUMNS = ["name", "structure", "formula", "mass", "adduct", "mz", "
 const COLOURS = ["--d2-ink", "--d2-select", "--d2-hover", "--d2-warn", "--d2-preview", "--d2-n", "--d2-o", "--d2-s", "--d2-x", "--d2-p", "--d2-focus", "--d2-accent", "--d2-muted"];
 
 /** @type {any} */ let ed = null;
+/** the longest text of each typed entry and the keys forwarded from anywhere on the page, as the module says (`page/1`), read once
+ * the module is loaded @type {Record<string, number>} */ let LIMITS = {};
+/** @type {string[]} */ let GLOBAL_KEYS = [];
 /** copies the canvas before a new theme is put on the page (fade.js) @type {() => void} */ let beforeTheme = () => {};
 /** the context menu of the canvas (context.js) @type {ReturnType<typeof contextMenu>} */ let menu;
 const cv = /** @type {HTMLCanvasElement} */ ($("d2-canvas")), g = /** @type {CanvasRenderingContext2D} */ (cv.getContext("2d"));
@@ -83,7 +86,7 @@ function dataFields(outline) {
   if (active && box.contains(active) && active.tagName !== "BUTTON") return;
   const row = (/** @type {string} */ k, /** @type {string} */ v) => {
     const r = document.createElement("div"), name = document.createElement("input"), value = document.createElement("textarea");
-    r.className = "row d2-datum"; name.type = "text"; name.value = k; name.maxLength = 80; name.setAttribute("aria-label", t("draw2.data.name")); name.placeholder = t("draw2.data.name");
+    r.className = "row d2-datum"; name.type = "text"; name.value = k; name.maxLength = LIMITS["data.name"]; name.setAttribute("aria-label", t("draw2.data.name")); name.placeholder = t("draw2.data.name");
     value.rows = 1 + v.split("\n").length - 1; value.value = v; value.setAttribute("aria-label", t("draw2.data.value")); value.placeholder = t("draw2.data.value");
     r.append(name, value);
     return r;
@@ -97,9 +100,11 @@ function dataFields(outline) {
     add.type = apply.type = "button"; add.textContent = t("draw2.data.add"); apply.textContent = t("draw2.data.apply"); buttons.className = "row";
     add.addEventListener("click", () => { const r = row("", ""); rows.append(r); /** @type {HTMLInputElement} */ (r.firstChild).focus(); });
     apply.addEventListener("click", () => {
-      const data = [...rows.children].map(r => [/** @type {HTMLInputElement} */ (r.children[0]).value.trim(), /** @type {HTMLTextAreaElement} */ (r.children[1]).value.replace(/\r/g, "").replace(/\n+$/, "")]).filter(d => d[0]);
+      // the rows as typed: the module makes them ready (trims the names, drops a row with no name) and judges them
+      const data = [...rows.children].map(r => [/** @type {HTMLInputElement} */ (r.children[0]).value, /** @type {HTMLTextAreaElement} */ (r.children[1]).value]);
       const f = after(ed.set_data(s.anchor, JSON.stringify(data))), st = JSON.parse(ed.state());
-      $("d2-data-note").textContent = f & CHANGED ? t("draw2.data.done", { n: data.length }) : t(st.error || "error.draw2.data");
+      const kept = st.outline.find((/** @type {any} */ o) => o.anchor === s.anchor)?.data.length ?? 0;
+      $("d2-data-note").textContent = f & CHANGED ? t("draw2.data.done", { n: kept }) : t(st.error || "error.draw2.data");
     });
     buttons.append(add, apply); set.append(legend, rows, buttons);
     return set;
@@ -122,7 +127,7 @@ function mapField() {
  * one undo step; the page decides nothing about colours. */
 function colourField() {
   const list = $("d2-colour-list"), input = /** @type {HTMLInputElement} */ ($("d2-colour-hex")), note = $("d2-colour-note");
-  const rows = [{ key: "auto", hex: "" }, ...JSON.parse(ed.colour_palette())];
+  const rows = JSON.parse(ed.colour_palette());
   const choose = (/** @type {string} */ hex, /** @type {string} */ name) => {
     const f = after(ed.set_colour(hex)), st = JSON.parse(ed.state());
     note.textContent = f & CHANGED ? t("draw2.colour.done", { name }) : st.error ? t(st.error) : t("draw2.colour.same", { name });
@@ -229,12 +234,12 @@ function annFields(outline) {
     };
     scale.addEventListener("change", () => fill());
     fill(a.level);
-    id.type = "text"; id.value = a.identifier; id.maxLength = 200; evidence.value = a.evidence; note.value = a.note;
+    id.type = "text"; id.value = a.identifier; id.maxLength = LIMITS["ann.identifier"]; evidence.value = a.evidence; note.value = a.note;
     evidence.rows = 2; note.rows = 1;
     const field = (/** @type {string} */ key, /** @type {HTMLElement} */ el) => { const l = document.createElement("label"); l.className = "d2-annf"; l.append(t(key), el); return l; };
     apply.type = "button"; apply.textContent = t("draw2.data.apply");
     apply.addEventListener("click", () => {
-      const f = after(ed.annotate(s.anchor, scale.value, level.value, id.value, evidence.value.replace(/\r/g, ""), note.value.replace(/\r/g, ""))), st = JSON.parse(ed.state());
+      const f = after(ed.annotate(s.anchor, scale.value, level.value, id.value, evidence.value, note.value)), st = JSON.parse(ed.state());
       $("d2-ann-note").textContent = f & CHANGED ? t(level.value ? "draw2.ann.done" : "draw2.ann.gone", { level: level.value }) : t(st.error || "error.draw2.ann");
     });
     const history = document.createElement("p"); history.className = "hint"; history.textContent = a.entries > 1 ? t("draw2.ann.history", { n: a.entries }) : "";
@@ -488,7 +493,7 @@ const textPanel = (() => {
     $("d2-text-font").addEventListener("change", e => style("font", /** @type {HTMLSelectElement} */ (e.target).value));
     $("d2-text-size").addEventListener("change", e => style("size", /** @type {HTMLSelectElement} */ (e.target).value));
     const pop = colours(), open = $("d2-text-colour");
-    for (const r of [{ key: "auto", hex: "" }, ...JSON.parse(ed.colour_palette())]) {
+    for (const r of JSON.parse(ed.colour_palette())) {
       const b = document.createElement("button"), sw = document.createElement("span"), name = document.createElement("span");
       b.type = "button"; b.dataset.hex = r.hex; b.dataset.testid = "d2-text-colour-" + r.key;
       sw.className = "sw"; sw.setAttribute("aria-hidden", "true"); if (r.hex) sw.style.background = r.hex;
@@ -630,7 +635,7 @@ function clipboardEvents() {
 function field(kind) {
   const box = document.createElement("label"), input = document.createElement("input"), out = [box];
   box.className = "field"; box.append(t(`draw2.tool.${kind}`) + " ", input);
-  input.id = { atom: "d2-element", label: "d2-label", text: "d2-text-tool", rotate: "d2-rotate", scale: "d2-scale" }[kind] || ""; input.type = "text"; input.size = kind === "text" ? 12 : 7; input.autocomplete = "off"; input.spellcheck = false; input.maxLength = kind === "atom" ? 3 : 200;
+  input.id = { atom: "d2-element", label: "d2-label", text: "d2-text-tool", rotate: "d2-rotate", scale: "d2-scale" }[kind] || ""; input.type = "text"; input.size = kind === "text" ? 12 : 7; input.autocomplete = "off"; input.spellcheck = false; input.maxLength = LIMITS[kind];
   input.title = t(`draw2.tool.${kind}.title`); input.placeholder = t(`draw2.tool.${kind}.hint`);
   if (kind === "label") {
     const list = document.createElement("datalist");
@@ -638,13 +643,15 @@ function field(kind) {
     for (const name of ed.labels()) { const o = document.createElement("option"); o.value = name; list.append(o); }
     out.push(list);
   }
-  const arrange = kind === "rotate" || kind === "scale";       // a command on the selection: the module says what it did, or why not
+  const arrange = JSON.parse(ed.page()).arrange_fields.includes(kind);       // a command on the selection, not a tool: the module says which entries are
+  // what is typed goes to the module as typed: it reads the value, runs it and says how it went (`typed` of the bridge)
   const pick = () => {
-    const v = kind === "text" ? input.value : input.value.trim();
-    if (!v.trim()) return;
-    if (after(ed.command(kind + ":" + v)) && !(arrange && JSON.parse(ed.state()).error)) { input.removeAttribute("aria-invalid"); if (!arrange) $("d2-live").textContent = t(`draw2.say.${kind}Tool`, { what: v }); open(input.closest(".fly")?.getAttribute("data-fly") || "", false); cv.focus({ preventScroll: true }); }
+    const r = JSON.parse(ed.typed(kind, input.value));
+    if (r.empty) return;
+    after(r.flags);
+    if (r.done) { input.removeAttribute("aria-invalid"); if (r.say) $("d2-live").textContent = t(r.say, { what: r.what }); open(input.closest(".fly")?.getAttribute("data-fly") || "", false); cv.focus({ preventScroll: true }); }
     // a refused entry stays to be corrected, marked as not valid and selected: it is never shown as if it were the tool
-    else { input.setAttribute("aria-invalid", "true"); input.select(); $("d2-live").textContent = t(arrange ? JSON.parse(ed.state()).error || `error.draw2.${kind}` : `error.draw2.${kind}`); }
+    else { input.setAttribute("aria-invalid", "true"); input.select(); $("d2-live").textContent = t(r.error); }
   };
   input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
   if (!arrange) input.addEventListener("change", pick);      // (a typed angle is applied by Enter only: a turn is not idempotent)
@@ -719,7 +726,7 @@ function events() {
   // module decides what the key does, a text field keeps its own keys
   document.addEventListener("keydown", e => {
     const n = e.target;
-    if (e.key !== "\\" || e.defaultPrevented || n === cv || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!GLOBAL_KEYS.includes(e.key) || e.defaultPrevented || n === cv || e.ctrlKey || e.metaKey || e.altKey) return;
     if (n instanceof HTMLElement && (n.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(n.tagName))) return;
     if (after(ed.key(e.key, mods(e), e.timeStamp)) & HANDLED) e.preventDefault();
   });
@@ -959,6 +966,7 @@ I.apply(document);
 document.title = t("draw2.name");
 try {
   ed = await load();
+  { const pg = JSON.parse(ed.page()); LIMITS = pg.limits; GLOBAL_KEYS = pg.global_keys; }
   /** @type {any} */ (window)[NAMES.global] = ed;
   build({ ed, t, run, field, focusCanvas: () => cv.focus({ preventScroll: true }), saveDefault, keep, area: place, say: (/** @type {string} */ s) => { $("d2-live").textContent = s; } });
   mapField(); colourField(); propsField(); $("d2-props").addEventListener("toggle", () => propsState(JSON.parse(ed.state()))); proposalEvents(); stepEvents(); historyEvents(); feedbackBoxes({ ed, t, focusCanvas: () => cv.focus({ preventScroll: true }), menu: (show) => open("prefs", show) });
