@@ -7,7 +7,40 @@
 
 use std::io::Read;
 
+/// `--batch`: NDJSON, one request per line on stdin, one `draw-batch/1` line per request on stdout, flushed as it is made
+/// (`mzdraw::batch`); `--carry` starts each request that has no `import` from the document the one before it left; `--stop-on-error`
+/// ends the batch at the first request whose code is not 0. The exit code is 0, or the code of the first request that did not end
+/// with 0, or 2 when stdin could not be read, or 4 for a flag that is none.
+fn batch(flags: &[String]) -> ! {
+    let mut opts = mzdraw::batch::Options::default();
+    for f in flags {
+        match f.as_str() {
+            "--batch" => {}
+            "--carry" => opts.carry = true,
+            "--stop-on-error" => opts.stop_on_error = true,
+            other => {
+                eprintln!(
+                    "{{\"error_key\":\"error.draw2.request\",\"params\":{{\"id\":0,\"field\":{}}},\"class\":\"invalid_request\",\"exit\":4}}",
+                    serde_json::Value::from(other)
+                );
+                std::process::exit(mzdraw::refusal::EXIT_INVALID);
+            }
+        }
+    }
+    let done = mzdraw::batch::run(
+        std::io::stdin().lock(),
+        std::io::stdout().lock(),
+        mzdraw::replay::Engines::default(),
+        opts,
+    );
+    std::process::exit(mzdraw::batch::exit_of(done));
+}
+
 fn main() {
+    let flags: Vec<String> = std::env::args().skip(1).collect();
+    if !flags.is_empty() {
+        batch(&flags);
+    }
     let mut request = String::new();
     if std::io::stdin().read_to_string(&mut request).is_err() {
         std::process::exit(mzdraw::refusal::EXIT_UNREADABLE);

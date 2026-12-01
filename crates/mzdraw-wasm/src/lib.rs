@@ -78,7 +78,11 @@ fn act(f: impl FnOnce(&mut Editor) -> u32) -> u32 {
 /// After a change: the drawing checks `std/1` (not the pathway findings: a full layout of 1000 nodes takes 73 ms in release, more than a
 /// live check should; they are in `out: std`, `report` and `expect`) and, with the `mzlab` feature, the structure check.
 fn recheck(p: &mut Page) {
-    let report = mzdraw::conform::report_with(p.editor.doc(), p.editor.style.hash_lines);
+    let report = mzdraw::conform::report_styled(
+        p.editor.doc(),
+        p.editor.style.hash_lines,
+        p.editor.style.either_crossed,
+    );
     p.std = report.counts_json();
     p.std_none = !p.editor.doc().atoms.is_empty() && report.checks.is_empty();
     live_check(p);
@@ -174,7 +178,7 @@ pub fn key(key: &str, mods: u32, t: f64) -> u32 {
 }
 
 /// `what`: `undo`, `redo`, `clear`, `all` (select all), `delete` (the selection), `copy`, `cut`, `paste` (the editor's own
-/// clipboard), `duplicate`, `rotate-l` / `rotate-r` (15 degrees), `flip-h`, `flip-v`, `scheme-row` (the one-line scheme layout), `structure-grid` (the structures in a grid with room for their legends), `pathway-tree` (arranges the pathway of anchored arrows as a tree), `align:left|centre|right|top|middle|bottom`, `distribute:h|v`, `rotate:<deg>`, `nudge:<dx>,<dy>` (arrange the selection, or everything), `scheme-orient` (each structure after an arrow turned onto the one before it), `clean` (the clean-up of the selected atoms, or of every structure), `move-here` (toggles the mode in which a click brings the selection there), or a tool name (`select`, `atom:N`, `bond:2`,
+/// clipboard), `duplicate`, `rotate-l` / `rotate-r` (15 degrees), `flip-h`, `flip-v`, `scheme-row` (the one-line scheme layout), `structure-grid` (the structures in a grid with room for their legends), `pathway-tree` (arranges the pathway of anchored arrows as a tree), `align:left|centre|right|top|middle|bottom`, `distribute:h|v`, `rotate:<deg>`, `nudge:<dx>,<dy>`, `scale:<f>` (arrange the selection, or everything), `scheme-orient` (each structure after an arrow turned onto the one before it), `clean` (the clean-up of the selected atoms, or of every structure), `move-here` (toggles the mode in which a click brings the selection there), or a tool name (`select`, `atom:N`, `bond:2`,
 /// `bond:up`, `label:Ph`, `arrow`, `plus`, `text:<one line>`, ...).
 #[wasm_bindgen]
 pub fn command(what: &str) -> u32 {
@@ -200,6 +204,8 @@ pub fn command(what: &str) -> u32 {
         "lonepairs-place" => e.place_lone_pairs(),
         w if w.starts_with("group:") => e.group_click(&w["group:".len()..]),
         "pathway-label" => e.pathway_label_page(""),
+        "tp-table" => e.tp_table_page(""),
+        w if w.starts_with("tp-table:") => e.tp_table_page(&w["tp-table:".len()..]),
         w if Editor::is_history_command(w) => e.history_command(w).unwrap_or(0),
         w if mzdraw::arrange::is_arrange(w) => e.arrange(w),
         w if w.starts_with("pathway-label:") => e.pathway_label_page(&w["pathway-label:".len()..]),

@@ -4,6 +4,7 @@
 
 pub mod ann;
 pub mod arrange;
+pub mod batch;
 pub mod bonddisp;
 pub mod brand;
 pub mod build;
@@ -32,6 +33,7 @@ mod editor_tools;
 pub mod editor_touch;
 pub mod feedback;
 pub mod formats;
+pub mod geom;
 pub mod grid;
 pub mod hotkeys;
 pub mod ink;
