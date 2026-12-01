@@ -2058,3 +2058,71 @@ fn a_list_of_targets_is_one_step_all_or_nothing_and_logs_one_set_per_target() {
         assert_eq!(op.to_json(), text);
     }
 }
+
+#[test]
+fn a_list_over_wedged_bonds_duplicates_a_null_list_and_the_cap() {
+    // two wedged bonds from one centre, then one `bond.set` with a list that makes both double: the marks go with the order
+    // (a double bond carries no wedge), in one step, and one undo gives the wedges back exactly
+    let mut s = Session::default();
+    s.replay(
+        r#"[{"op":"chain","n":2,"x":0,"y":0,"deg":30},{"op":"sprout","atom":2,"el":"O","x":0.866,"y":1.5},
+            {"op":"bond.set","ids":[4,7],"s":1}]"#,
+    )
+    .unwrap();
+    let wedged = s.doc.to_json();
+    let marks = |s: &Session| -> Vec<(u32, u8, u8)> {
+        s.doc.bonds.iter().map(|b| (b.id, b.o, b.s)).collect()
+    };
+    assert_eq!(marks(&s), [(4, 1, 1), (5, 1, 0), (7, 1, 1)]);
+    s.replay(r#"[{"op":"bond.set","ids":[4,7],"o":2}]"#)
+        .unwrap();
+    assert_eq!(marks(&s), [(4, 2, 0), (5, 1, 0), (7, 2, 0)]);
+    assert!(s.undo());
+    assert_eq!(s.doc.to_json(), wedged);
+    assert!(s.redo());
+    assert_eq!(marks(&s), [(4, 2, 0), (5, 1, 0), (7, 2, 0)]);
+    assert!(s.undo());
+    // an id named twice is set twice: the second set changes nothing more, the result and the undo are those of naming it once
+    let once = {
+        let mut t = Session::default();
+        t.replay(&s.log_json()).unwrap();
+        t.replay(r#"[{"op":"atom.set","ids":[1,3],"el":"N"}]"#)
+            .unwrap();
+        t.doc.to_json()
+    };
+    s.replay(r#"[{"op":"atom.set","ids":[1,3,1,1],"el":"N"}]"#)
+        .unwrap();
+    assert_eq!(s.doc.to_json(), once);
+    assert!(s.undo());
+    assert_eq!(s.doc.to_json(), wedged);
+    // the same bond by its id and by its two atoms, in one list: as above
+    s.replay(r#"[{"op":"bond.set","ids":[5],"bonds":[[2,3],[3,2]],"o":3}]"#)
+        .unwrap();
+    assert_eq!(s.doc.bond(5).unwrap().o, 3);
+    assert!(s.undo());
+    assert_eq!(s.doc.to_json(), wedged);
+    // `ids: null` is an absent field: with an `id` the single form, without one an unreadable operation
+    s.replay(r#"[{"op":"atom.set","id":1,"ids":null,"el":"S"}]"#)
+        .unwrap();
+    assert_eq!(s.doc.atom(1).unwrap().el, "S");
+    assert!(s.undo());
+    assert!(s
+        .replay(r#"[{"op":"atom.set","ids":null,"el":"S"}]"#)
+        .is_err());
+    assert!(s
+        .replay(r#"[{"op":"bond.set","bonds":null,"o":2}]"#)
+        .is_err());
+    assert_eq!(s.doc.to_json(), wedged);
+    // the cap: a list of more than MAX_TARGETS targets is refused whole, one of exactly that many is taken
+    let list = |n: usize| -> String {
+        let ids: Vec<&str> = std::iter::repeat_n("1", n).collect();
+        format!(r#"[{{"op":"atom.set","ids":[{}],"chg":1}}]"#, ids.join(","))
+    };
+    let e = s.replay(&list(mzdraw::ops::MAX_TARGETS + 1)).unwrap_err();
+    assert_eq!(e.key, "error.draw2.targets");
+    assert_eq!(s.doc.to_json(), wedged);
+    s.replay(&list(mzdraw::ops::MAX_TARGETS)).unwrap();
+    assert_eq!(s.doc.atom(1).unwrap().chg, 1);
+    assert!(s.undo());
+    assert_eq!(s.doc.to_json(), wedged);
+}

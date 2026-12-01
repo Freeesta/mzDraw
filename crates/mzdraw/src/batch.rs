@@ -62,7 +62,8 @@ fn id_of(line: &str, index: usize) -> String {
 }
 
 /// Answers every request of `input`, one per line, on `out`. A line that is not a request is answered with its error and the batch goes
-/// on (unless `stop_on_error`). The error of the writer (a closed pipe) ends the batch.
+/// on (unless `stop_on_error`). The error of the writer (a closed pipe, a full disk) ends the batch and is returned: a CLI turns it
+/// into its exit code with `exit_of` (0 for a closed pipe, 1 for any other error).
 pub fn run(
     input: impl BufRead,
     mut out: impl Write,

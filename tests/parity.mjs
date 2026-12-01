@@ -3,7 +3,7 @@
 // request is the same keyed JSON error on both sides.
 // Run after tools/build_site.sh and `cargo build -p mzdraw --example replay`:  node tests/parity.mjs
 import { createRequire } from "node:module";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, openSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -183,6 +183,12 @@ for (const c of fx.batches) {
   check(r.status === 0 && r.stdout === "CC" && r.stderr.endsWith("\n") && r.stderr.trim().split("\n").length === 1 && note.format === "draw-notes/1" && JSON.stringify(note.imported) === JSON.stringify([{ key: "draw2.import.cxRadicals", n: 1 }, { key: "draw2.import.cxFields", n: 1 }]), "plain route: the import notes are one stderr line, the data stays on stdout");
   const clean = spawnSync(path.join(root, "target/debug/examples/replay"), [], { input: JSON.stringify({ import: "CCO", out: "smiles" }), encoding: "utf8" });
   check(clean.status === 0 && clean.stderr === "", "plain route: a clean import says nothing on stderr");
+}
+// stdout that cannot be written to (a full disk): the batch ends with exit 1 and one exact diagnostic line; the answers were lost, so it is not 0
+if (existsSync("/dev/full")) {
+  const full = openSync("/dev/full", "w");
+  const r = spawnSync(path.join(root, "target/debug/examples/replay"), ["--batch"], { input: '{"import":"CCO","out":"smiles"}\n', stdio: ["pipe", full, "pipe"], encoding: "utf8" });
+  check(r.status === 1 && r.stderr === '{"error_key":"error.draw2.write","params":{"id":0},"class":"refused","exit":1}\n', `a batch whose stdout is full ends 1 with the write line (status ${r.status}, stderr ${JSON.stringify(r.stderr)})`);
 }
 // a flag that is none: exit 4 and one diagnostic line naming it, nothing read
 {
