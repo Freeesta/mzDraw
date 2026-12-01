@@ -7,7 +7,7 @@ Study and harness only, no product code. Owner goal: mzDraw must have more and b
 **Reproduce.**
 ```
 cargo build --locked -p mzdraw --example replay
-cargo build --locked -p mzdraw-wasm --example replay_glue   # optional: the CIP probe needs the engines of mzLab
+cargo build --locked -p mzdraw-wasm --example replay_glue   # optional, but needed for the same bytes as `reference.json`: the CIP probe needs the engines of mzLab
 pip install rdkit                                   # optional; without it the script says so and exits 0
 python3 tools/rdkit_compare.py --no-time > out.json # the same bytes as tools/rdkit_compare/reference.json
 python3 tools/rdkit_compare.py --markdown           # the tables below, with timings; pictures in target/rdkit-compare/
