@@ -113,7 +113,7 @@ Sizes: an item is 44 × 44 px and every palette has 4 px of padding on each side
   - Unknown ids are kept, and missing ids take the preset's place.
 - `export`: `{"default": "svg", "background": "white"}`.
   - One click on Save writes the default: an image of the canvas on a white background, with the document embedded (the format awaits the architect's confirmation).
-  - The other 11 formats stay in the flyout.
+  - The other formats stay in the flyout.
 
 The page sends the measured size of each palette and the pointer or key events on a handle. Rust answers with the rectangle, dock, orientation and order of every palette; it handles snapping, clamping, ordering, the presets and the reset. The page paints that answer and decides nothing. The CLI twin is `--set layout=<object>` or `--set layout.snap=12`, and `--set export.default=svg --set export.background=white` (the default, written out), with no `draw_edit/1` op. Property tests cover the layout: every palette stays inside the viewport, a reset restores the preset, and the layout survives a round trip through the settings text.
 
