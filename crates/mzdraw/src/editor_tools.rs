@@ -976,6 +976,8 @@ impl Editor {
                     None => return 0,
                 }
             }
+            // the repeat key: the last hover-key command again (`Editor::repeat_key`)
+            (false, "g") => self.repeat_key(),
             (false, "m") => self.set_move_here(!self.move_here),
             (false, "e") => self.set_tool("erase"),
             (false, "l") if shift => self.cycle_lens(),
@@ -1025,7 +1027,11 @@ impl Editor {
                     lab: None,
                     lp: None,
                 };
-                self.run(&[set], "draw2.say.element", el) | said
+                let f = self.run(&[set], "draw2.say.element", el);
+                if f & CHANGED != 0 {
+                    self.last_hot = Some(crate::hotkeys::Cmd::Element(el));
+                }
+                f | said
             }
             None => self.set_tool(&format!("atom:{el}")),
         };

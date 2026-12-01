@@ -244,6 +244,8 @@ pub struct Editor {
     pub(crate) pasted: u32,
     /// The last nudge or turn by keys, to join the next press to it as one undo step.
     pub(crate) nudge: Option<crate::editor_nudge::Nudge>,
+    /// The last command a hover key ran (or the last element a letter set on an atom): what the repeat key does again.
+    pub(crate) last_hot: Option<crate::hotkeys::Cmd>,
     /// The "move here" mode: with a selection, a click on an empty spot brings the selection there.
     pub move_here: bool,
     /// The open context menu and what the page was asked to do after its last item (`context`).
@@ -472,6 +474,7 @@ impl Default for Editor {
             clip: String::new(),
             pasted: 0,
             nudge: None,
+            last_hot: None,
             move_here: false,
             orient_steps: Vec::new(),
             grid_left: Vec::new(),

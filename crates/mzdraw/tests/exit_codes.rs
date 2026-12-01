@@ -49,6 +49,40 @@ fn bad_json_an_unknown_field_and_an_unknown_op_are_an_invalid_request_that_names
         field(json!({"op": "atom.add", "el": "C", "x": "a", "y": 0})),
         "x"
     );
+    // the list forms of `atom.set` and `bond.set`: a malformed list is the field named, not a missing `id` (a list stands in
+    // for it); with no target at all the `id` is what is missing
+    assert_eq!(
+        field(json!({"op": "atom.set", "ids": [1, "2"], "el": "N"})),
+        "ids"
+    );
+    assert_eq!(field(json!({"op": "atom.set", "ids": 3, "el": "N"})), "ids");
+    assert_eq!(
+        field(json!({"op": "bond.set", "bonds": [1, 2], "o": 2})),
+        "bonds"
+    );
+    assert_eq!(
+        field(json!({"op": "bond.set", "bonds": [[1, 2, 3]], "o": 2})),
+        "bonds"
+    );
+    assert_eq!(
+        field(json!({"op": "bond.set", "ids": [4], "bonds": [[1, "x"]], "o": 2})),
+        "bonds"
+    );
+    assert_eq!(field(json!({"op": "atom.set", "el": "N"})), "id");
+    assert_eq!(field(json!({"op": "bond.set", "o": 2})), "id");
+    // rows that have a field `bonds` of their own and no `id` (`remove`, `colour`) name their own field, never an `id`
+    assert_eq!(field(json!({"op": "remove", "atoms": "x"})), "atoms");
+    assert_eq!(field(json!({"op": "remove", "bonds": [1, "x"]})), "bonds");
+    assert_eq!(field(json!({"op": "colour", "col": 5})), "col");
+    assert_eq!(
+        field(json!({"op": "colour", "atoms": [1], "bonds": 3, "col": "#f00"})),
+        "bonds"
+    );
+    // a null list is an absent field, as every null field is: the operation then has no target
+    assert_eq!(
+        field(json!({"op": "atom.set", "ids": null, "el": "N"})),
+        "id"
+    );
     // the class and the code are in the line
     assert_eq!(
         (v["class"].as_str(), v["exit"].as_i64()),

@@ -12,7 +12,7 @@
 /// One field of an operation.
 pub struct FieldSpec {
     pub key: &'static str,
-    /// `uint`, `int`, `number`, `string`, `bool`, `uint[]` (ids), `string[][2]` (name and value pairs), `json[]` (a JSON list) or
+    /// `uint`, `int`, `number`, `string`, `bool`, `uint[]` (ids), `uint[][2]` (pairs of ids), `string[][2]` (name and value pairs), `json[]` (a JSON list) or
     /// `enum`.
     pub ty: &'static str,
     /// The reader refuses the operation when the field is absent.
@@ -118,7 +118,8 @@ pub const OPS: &[OpSpec] = &[
     OpSpec {
         name: "atom.set",
         fields: &[
-            f("id", "uint", true, "", ""),
+            f("id", "uint", false, "", "the atom; left out when the list `ids` is given: one or the other, and both together, an empty list or more than 10000 targets is error.draw2.targets"),
+            f("ids", "uint[]", false, "", "atom ids: the same fields set on every atom of the list, all or nothing; the log and the inverse hold one `atom.set` per atom"),
             f("el", "string", false, "", "an element symbol"),
             f("chg", "int", false, "", "-128..=127"),
             f("iso", "uint", false, "", "0..=65535"),
@@ -281,7 +282,9 @@ pub const OPS: &[OpSpec] = &[
     OpSpec {
         name: "bond.set",
         fields: &[
-            f("id", "uint", true, "", ""),
+            f("id", "uint", false, "", "the bond; left out when a list is given, `ids` or `bonds`: one or the other, and `id` with a list, an empty list or more than 10000 targets is error.draw2.targets"),
+            nf("ids", "uint[]", false, "", "bond ids: the same fields set on every bond of the list, all or nothing; the log and the inverse hold one `bond.set` per bond"),
+            f("bonds", "uint[][2]", false, "", "bonds named by their two atoms, `[[a,b],...]`, as mzLab names a bond; a pair with no bond is error.draw2.noBond; may stand with `ids`"),
             f("o", "uint", false, "", U8),
             f(
                 "s",

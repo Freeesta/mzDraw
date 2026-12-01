@@ -171,6 +171,36 @@ fn full_ops() -> Vec<Op> {
             x: Some(2.5),
             y: Some(-1.5),
         },
+        // the list forms of the two `set` operations (the single forms above hold `id`)
+        Op::Each {
+            ids: vec![1, 2],
+            pairs: vec![],
+            single: None,
+            set: Box::new(Op::AtomSet {
+                id: 0,
+                el: Some("N".into()),
+                chg: None,
+                iso: None,
+                rad: None,
+                h: None,
+                lab: None,
+                map: None,
+                lp: None,
+            }),
+        },
+        Op::Each {
+            ids: vec![3],
+            pairs: vec![(1, 2)],
+            single: None,
+            set: Box::new(Op::BondSet {
+                id: 0,
+                o: Some(2),
+                s: None,
+                pos: None,
+                k: None,
+                rev: false,
+            }),
+        },
         Op::AtomsXy {
             atoms: vec![2, 4],
             xy: vec![(1.0, 2.5), (-3.0, 0.5)],
@@ -233,6 +263,7 @@ fn sample(f: &schema::FieldSpec) -> Value {
         (_, "uint[]") => json!([1]),
         (_, "string[][2]") => json!([["k", "v"]]),
         (_, "number[][2]") => json!([[1.5, -2.0]]),
+        (_, "uint[][2]") => json!([[1, 2]]),
         (_, "json[]") => json!([]),
         (_, "array") => json!([{"t": "a", "sub": true}]),
         _ => panic!("{} {}", f.key, f.ty),
@@ -248,6 +279,22 @@ fn every_field_of_the_table_is_read_and_a_required_one_is_needed() {
             base.insert(f.key.into(), sample(f));
         }
         let ok = |m: &serde_json::Map<String, Value>| Op::parse(&Value::Object(m.clone())).is_ok();
+        // `atom.set` and `bond.set` name their target by `id` or by a list (`ids`, `bonds`), so the table marks none of them
+        // required: one of them is needed all the same. The row is read with `id` as its target below; here, each list alone is
+        // a target too, and no target at all is refused
+        let lists: Vec<&schema::FieldSpec> = (spec.fields.iter())
+            .filter(|f| matches!(f.key, "ids" | "bonds"))
+            .collect();
+        let one_of = !lists.is_empty() && spec.fields.iter().any(|f| f.key == "id" && !f.required);
+        if one_of {
+            assert!(!ok(&base), "{} with no target", spec.name);
+            for l in &lists {
+                let mut by_list = base.clone();
+                by_list.insert(l.key.into(), sample(l));
+                assert!(ok(&by_list), "{} with {} alone", spec.name, l.key);
+            }
+            base.insert("id".into(), json!(1));
+        }
         assert!(ok(&base), "{} with its required fields", spec.name);
         for f in spec.fields {
             let mut one = base.clone();
