@@ -856,13 +856,11 @@ async function styles() {
   /** @type {Record<string, HTMLInputElement | HTMLSelectElement>} */ const inputs = {};
   /** the settings that take a word (the schema's `choices`): their value is asked of the module, which knows the default @type {Record<string, true>} */ const words = {};
   for (const name of schema.presets) { const o = document.createElement("option"); o.value = name; o.textContent = t(`draw2.style.${name}`); sel.append(o); }
-  /** the schema's default of each number: what a field shows when the file leaves a key at its default unwritten (`crossing_gap`) @type {Record<string, number>} */
-  const defaults = Object.fromEntries(schema.fields.map((/** @type {{ key: string, default: number }} */ f) => [f.key, f.default]));
   /** shows the style the module holds: the preset it was made from and every value */
   const show = () => {
     const style = JSON.parse(ed.style()).style;
     sel.value = style.preset; if (sel.selectedIndex < 0) sel.selectedIndex = 0;
-    for (const [key, input] of Object.entries(inputs)) { input.value = key in words ? ed.choice(key) : String(style[key] ?? defaults[key]); input.removeAttribute("aria-invalid"); }
+    for (const [key, input] of Object.entries(inputs)) { input.value = key in words ? ed.choice(key) : String(style[key]); input.removeAttribute("aria-invalid"); }
     box_sync(); prefsSync(); applyTheme(ed, beforeTheme);
   };
   /** one change asked of the module; a refusal is said in words, the field is marked and nothing changes */

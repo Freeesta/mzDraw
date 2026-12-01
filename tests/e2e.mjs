@@ -199,7 +199,7 @@ async function crossingGap(pg, cx, cy, how, put, tag) {
   await tool(pg, "select");
   const bare = await pg.evaluate("window.MZDRAW.save('svg')"), inkBare = await ink();
   eq(lines(bare), 2);
-  assert(!(await pg.evaluate("window.MZDRAW.style()")).includes("crossing_gap"), "the gap is off by default and is not written");
+  eq(JSON.parse(await pg.evaluate("window.MZDRAW.style()")).style.crossing_gap, 0);          // off by default
   await pg.locator("#d2-style-more summary").click();
   eq(await pg.inputValue("#d2-style-crossing_gap"), "0");
   await put("3");
@@ -212,7 +212,7 @@ async function crossingGap(pg, cx, cy, how, put, tag) {
   eq(await pg.innerText("#d2-style-note"), await pg.evaluate("I18N.t('error.draw2.styleValue')"));
   eq(JSON.parse(await pg.evaluate("window.MZDRAW.style()")).style.crossing_gap, 3);
   await put("0");
-  await until(pg, "!JSON.parse(window.MZDRAW.style()).style.crossing_gap");
+  await until(pg, "JSON.parse(window.MZDRAW.style()).style.crossing_gap === 0");
   eq(await pg.evaluate("window.MZDRAW.save('svg')"), bare);
   await pg.locator("#d2-style-more summary").click();
 }

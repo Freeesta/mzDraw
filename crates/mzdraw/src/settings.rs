@@ -922,10 +922,6 @@ impl Style {
             style.push(("pathway.adduct".to_string(), text(&self.pathway_adduct)));
         }
         for f in &FIELDS {
-            // a gap that is off is not written, so a file that never names it keeps its bytes
-            if f.key == "crossing_gap" && self.crossing_gap == 0.0 {
-                continue;
-            }
             style.push((f.key.to_string(), num(f.of(self))));
         }
         let mut file = self.unknown.file.clone();

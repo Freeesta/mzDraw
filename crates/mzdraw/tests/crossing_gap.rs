@@ -70,11 +70,12 @@ fn the_key_is_off_by_default_and_bounded() {
     assert_eq!(s.crossing_gap, 0.0);
     s.set("crossing_gap", "2.7").unwrap();
     s.set("crossing_gap", "0").unwrap();
-    // a file that names it is read back, and one that does not keeps its bytes
+    // a file that names it is read back, 
     s.set("crossing_gap", "3").unwrap();
     let back = Style::from_text(&s.to_json()).unwrap();
     assert_eq!(back.crossing_gap, 3.0);
-    assert!(!Style::default().to_json().contains("crossing_gap"));
+    // like every number of the schema it is written, at 0 when off
+    assert!(Style::default().to_json().contains("\"crossing_gap\":0.0"));
     // a thicker line makes the same gap too small
     assert_eq!(s.set("line_width", "2"), Err("error.draw2.styleValue"));
 }
