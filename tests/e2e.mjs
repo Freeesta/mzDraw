@@ -1630,7 +1630,10 @@ try {
     let files = 0; const count = () => files++; pg.on("download", count);
     eq(await pg.evaluate("[...document.body.children].filter(el => el.id !== 'd2-unsaved' && el.tagName !== 'SCRIPT').every(el => el.inert)"), true);
     await pg.evaluate(s => document.querySelector(s).click(), NEW); eq(await dlg(), true);
-    await pg.click("#d2-unsaved-save"); await want(pg, { atoms: 0 }); await pg.waitForTimeout(500);
+    await pg.click("#d2-unsaved-save"); await want(pg, { atoms: 0 });
+    // the file is what is waited for (not a fixed time); a second one, if the guard let it through, would come after it
+    for (const t0 = Date.now(); files < 1; await new Promise(r => setTimeout(r, 25))) if (Date.now() - t0 > 10000) throw new Error("timeout: the file of Save");
+    await hold(pg, 500);        // the same 500 ms as before, on the page's clock: a second file would have come inside it
     eq(files, 1); pg.off("download", count); eq(await dlg(), false);
     eq(await pg.evaluate("[...document.body.children].some(el => el.inert)"), false);                // the page is live again
     await pg.keyboard.press("Control+z"); await want(pg, { atoms: 3, dirty: true });
@@ -1950,7 +1953,7 @@ try {
     eq(await pg.innerText("#d2-restore-text"), await pg.evaluate("I18N.t('draw2.restore.found.objects', { atoms: 6, bonds: 5, objects: 1 })"));
     // while the offer waits nothing is written: a stray drawing does not replace the saved one
     await pg.mouse.click(cx, cy); await want(pg, { atoms: 2, bonds: 1 });
-    await pg.waitForTimeout(1500);
+    await hold(pg, 1500);       // an absence has no event to wait for: the page's own clock goes 1.5 s past the change, the autosave of the page waits 1 s
     eq(await saves(), 0);
     await shot(pg, "restore");
     // the saved drawing replaces the stray one, which was not saved: the question comes first, and "Don't save" lets the restore go on
@@ -3004,7 +3007,7 @@ try {
     await tool(pg, "ring:6a"); await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 6, bonds: 6 }); await tool(pg, "select");
     const atom = await rightmost(pg), before = await doc();
     // a short tap opens nothing; a finger held still opens the menu of what is under it and selects it
-    await touch("touchStart", [atom]); await pg.waitForTimeout(100); await touch("touchEnd", []);
+    await touch("touchStart", [atom]); await touch("touchEnd", []);
     await shown(pg, false);
     await touch("touchStart", [atom]); await hold(pg); await touch("touchEnd", []);
     await shown(pg); let m = await menuNow(pg); eq([m.target, m.kind], ["atom", "touch"]); await want(pg, { selected: 1 });
@@ -3033,7 +3036,7 @@ try {
     const barrel = (type, x, y) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "right", buttons: type === "mousePressed" ? 2 : 0, clickCount: 1 });
     await barrel("mouseMoved", ...atom); await barrel("mousePressed", ...atom);
     await shown(pg); eq([(await menuNow(pg)).kind, (await menuNow(pg)).target], ["pen", "atom"]);
-    await barrel("mouseReleased", ...atom); await pg.waitForTimeout(100);
+    await barrel("mouseReleased", ...atom); await hold(pg, 100);       // the same 100 ms as before, on the page's clock: the menu must still be there
     eq(await doc(), d0); assert((await menuNow(pg)) !== null, "the menu stays after the release");
     await pg.keyboard.press("Escape"); await shown(pg, false);
     // a menu from the keyboard on a device that also has a finger has the large targets
@@ -3528,7 +3531,7 @@ try {
     const cdp = await ctx.newCDPSession(pg);
     const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ id: 1, x, y })) });
     const before = await mlOpen(), area = await pg.locator("#d2-canvas").boundingBox(), at = [area.x + 12, area.y + area.height - 12];
-    const menu = async () => { await touch("touchStart", [at]); await pg.waitForTimeout(700); await touch("touchEnd", []); await tpShown(); eq((await tpMenu()).kind, "touch"); };
+    const menu = async () => { await touch("touchStart", [at]); await hold(pg); await touch("touchEnd", []); await tpShown(); eq((await tpMenu()).kind, "touch"); };
     const tap = (x, y) => pg.touchscreen.tap(x, y);
     await menu(); await tap(...await center(pg, mlItem("pathway.labelmode")));
     const b = await pg.locator(mlItem("labelmode.mass")).boundingBox(); assert(b.height >= 40, "a finger-size item: " + b.height);
@@ -3560,7 +3563,7 @@ try {
     const ways = {
       mouse: { menu: async at => { await pg.mouse.click(...at, { button: "right" }); }, tap: (x, y) => pg.mouse.click(x, y) },
       keyboard: { menu: async at => { await pg.mouse.click(...at); await pg.focus("#d2-canvas"); await pg.keyboard.press("ContextMenu"); }, tap: (x, y) => pg.mouse.click(x, y) },
-      touch: { menu: async at => { await touch("touchStart", [at]); await pg.waitForTimeout(700); await touch("touchEnd", []); }, tap: (x, y) => pg.touchscreen.tap(x, y) },
+      touch: { menu: async at => { await touch("touchStart", [at]); await hold(pg); await touch("touchEnd", []); }, tap: (x, y) => pg.touchscreen.tap(x, y) },
       pen: { menu: async at => { await pen("mouseMoved", ...at, true); await pen("mousePressed", ...at, true); await tpShown(); await pen("mouseReleased", ...at, true); }, tap: penTap },
     };
     for (const [way, w] of Object.entries(ways)) {
