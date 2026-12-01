@@ -1127,8 +1127,9 @@ fn smiles_molecule(smiles: &str, info: &mut Imported) -> Option<Document> {
     let (mut d, placeholder) = labelled(&m, labels, info);
     d.set_maps(crate::maps::of_smiles(&plain), info);
     info.placeholder |= placeholder;
-    // the `?` and the `return None` below are defensive: no text is known that reaches them (`rsmiles::datives` and the reader refuse a
-    // dative bond that does not fit first), and they stay so that an unforeseen one is a broken line and never a panic of the `.wasm`
+    // the `?` and the `return None` below are defensive: no text is known that reaches them (about forty were tried; `rsmiles::datives` and
+    // the reader refused every dative bond that does not fit first), but that is not proved, and they stay so that an unforeseen one is a
+    // broken line and never a panic of the `.wasm`
     for (donor, acceptor) in pairs {
         let (x, y) = (d.atoms.get(donor)?.id, d.atoms.get(acceptor)?.id);
         let b = (d.bonds.iter_mut()).find(|b| (b.a, b.b) == (x, y) || (b.a, b.b) == (y, x))?;

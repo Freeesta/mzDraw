@@ -270,31 +270,40 @@ fn known(key: &str) -> bool {
     KEYS.contains(&key) || FIELDS.iter().any(|f| f.key == key)
 }
 
-/// Whether `Style::set`, `set_display` and `set_pathway` take `key` in their section: a key of `KEYS` (spelled as the setting name
-/// `set_name` makes of it) or a number of `FIELDS`. The setters ask this BEFORE their `match`, so `KEYS` is the one table: an arm for a key
-/// that is not in it can never run, and a test of the new setting fails until the key is listed (and so is a row of the schema).
-fn listed(section: &str, key: &str) -> bool {
-    match section {
-        "style" => {
-            FIELDS.iter().any(|f| f.key == key)
-                || KEYS.iter().any(|k| set_name(k) == format!("style.{key}"))
-        }
-        "display" => KEYS.iter().any(|k| set_name(k) == format!("display.{key}")),
-        _ => {
-            KEYS.iter().any(|k| set_name(k) == format!("pathway.{key}"))
-                || FIELDS.iter().any(|f| f.key == format!("pathway.{key}"))
-        }
+/// The section and the key `Editor::set` takes for a key of the `style` object of the settings file (`maps` is `display.maps`,
+/// `hash_style` is `style.hash_style`, `pathway.dir` is `pathway.dir`), as slices of the key: no allocation.
+pub(crate) fn split_key(key: &str) -> (&'static str, &str) {
+    match key {
+        "maps" | "ids" | "stereo_labels" | "titles" | "cip" | "lens" => ("display", key),
+        k => match k.split_once('.') {
+            Some(("display", rest)) => ("display", rest),
+            Some(("pathway", rest)) => ("pathway", rest),
+            _ => ("style", k),
+        },
     }
+}
+
+/// Whether `Style::set`, `set_display` and `set_pathway` take `key` in their section: a key of `KEYS` or a number of `FIELDS`. The
+/// setters ask this BEFORE their `match`: an arm for a key that is not in the table never runs, so the key has to be listed, and the test
+/// of the schema then asks for its row. (This is how the table is enforced; that a listed key has an arm is held by the tests
+/// `one_table_tests` and `schema::tests`, and that a new arm has an entry by its own test, which fails until it is listed.)
+fn listed(section: &str, key: &str) -> bool {
+    let in_keys = KEYS.iter().any(|k| split_key(k) == (section, key));
+    in_keys
+        || FIELDS.iter().any(|f| match section {
+            "pathway" => f.key.strip_prefix("pathway.") == Some(key),
+            // a number of the style, and the `pathway.<key>` that `set_pathway` hands on to `set`
+            "style" => f.key == key,
+            _ => false,
+        })
 }
 
 /// The name `Editor::set` takes for a key of the `style` object of the settings file (`maps` is `display.maps`, `hash_style` is
 /// `style.hash_style`, `pathway.dir` stays as it is).
+#[cfg(test)]
 pub(crate) fn set_name(key: &str) -> String {
-    match key {
-        "maps" | "ids" | "stereo_labels" | "titles" | "cip" | "lens" => format!("display.{key}"),
-        k if k.starts_with("display.") || k.starts_with("pathway.") => k.to_string(),
-        k => format!("style.{k}"),
-    }
+    let (section, rest) = split_key(key);
+    format!("{section}.{rest}")
 }
 
 /// The keys of the settings that take a word: the key, the words (the first is the default) as `--set` and the settings file read
