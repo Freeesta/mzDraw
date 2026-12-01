@@ -8,7 +8,7 @@
 //! its anchor points (atoms; the ends of an arrow, the anchor of a plus or a text), in document axes (y up): `top` is the largest y.
 //! Everything is deterministic: items are ordered by position, then by their lowest id, and every shift is rounded to the document grid.
 
-use crate::doc::{round4, Document, MAX_COORD};
+use crate::doc::{round4, Document, ObjKind, MAX_COORD};
 use crate::ops::Op;
 use std::collections::HashMap;
 
@@ -258,11 +258,56 @@ pub fn plan(doc: &Document, cmd: Cmd, atoms: &[u32], objects: &[u32]) -> Result<
                     xy.push(to);
                 }
             }
-            Ok(if ids.is_empty() {
-                Vec::new()
-            } else {
-                vec![Op::AtomsXy { atoms: ids, xy }]
-            })
+            let mut ops = Vec::new();
+            if !ids.is_empty() {
+                ops.push(Op::AtomsXy { atoms: ids, xy });
+            }
+            // the objects named with them (every object, for the whole drawing) keep their place among the atoms: their free
+            // points are scaled about the same centre (a text and a plus sign keep their size). An end anchored to a structure
+            // is left to the routing that follows the structures (`route::follow`), an end of a curve on an atom to its atom.
+            let to = |px: f64, py: f64| (round4(x + (px - x) * f), round4(y + (py - y) * f));
+            let set = |id, pt: [Option<f64>; 2], end: Option<(f64, f64)>| Op::ObjSet {
+                id,
+                text: None,
+                runs: None,
+                x2: end.map(|e| e.0),
+                y2: end.map(|e| e.1),
+                from: None,
+                to: None,
+                cv: Default::default(),
+                pt,
+            };
+            for &id in objects {
+                let o = doc.object(id).ok_or("error.draw2.noObject")?;
+                let (first, second) = (to(o.x, o.y), to(o.x2, o.y2));
+                match o.t {
+                    ObjKind::Arrow if o.from != 0 || o.to != 0 => {}
+                    ObjKind::Curve => {
+                        let pt = (o.from == 0 && first != (o.x, o.y)).then_some(first);
+                        let end = (o.to == 0 && second != (o.x2, o.y2)).then_some(second);
+                        if pt.is_some() || end.is_some() {
+                            ops.push(set(id, [pt.map(|p| p.0), pt.map(|p| p.1)], end));
+                        }
+                    }
+                    _ => {
+                        // the whole object goes with its first point; the head of an arrow then goes to its own place
+                        let (dx, dy) = (round4(first.0 - o.x), round4(first.1 - o.y));
+                        if dx != 0.0 || dy != 0.0 {
+                            ops.push(Op::Move {
+                                atoms: Vec::new(),
+                                objects: vec![id],
+                                dx,
+                                dy,
+                            });
+                        }
+                        if o.t == ObjKind::Arrow && second != (round4(o.x2 + dx), round4(o.y2 + dy))
+                        {
+                            ops.push(set(id, [None, None], Some(second)));
+                        }
+                    }
+                }
+            }
+            Ok(ops)
         }
         Cmd::Align(edge) => {
             let its = items(doc, atoms, objects)?;

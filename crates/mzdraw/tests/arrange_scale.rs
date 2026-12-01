@@ -168,15 +168,130 @@ fn a_scale_that_changes_nothing_adds_no_step_and_a_bad_factor_is_refused() {
     let err = far.run_command("scale:100", &json!({})).unwrap_err();
     assert_eq!(err.key, "error.draw2.coordinate");
     assert_eq!(far.doc().to_json(), was);
-    // an unknown atom is refused, nothing changes; objects never move with a scale
+    // an unknown atom or object is refused, nothing changes
     let err = e
         .run_command("scale:2", &json!({"atoms": [99]}))
         .unwrap_err();
     assert_eq!(err.key, "error.draw2.noAtom");
+    let err = e
+        .run_command("scale:2", &json!({"atoms": [1, 2], "objects": [99]}))
+        .unwrap_err();
+    assert_eq!(err.key, "error.draw2.noObject");
     assert_eq!(e.doc().to_json(), after_text);
+}
+
+/// A scheme: two structures, an arrow anchored to both, a free arrow, a text, a plus sign and a curve with one end on a point.
+fn scheme() -> Editor {
+    let mut e = drawn("CCO.CC=O");
+    let (a, b) = (e.doc().atoms[0].id, e.doc().atoms[3].id);
+    e.session
+        .replay(&format!(
+            r#"[{{"op":"obj.add","t":"arrow","x":0,"y":0,"x2":1,"y2":0,"from":{a},"to":{b}}},
+                {{"op":"obj.add","t":"arrow","x":1,"y":4,"x2":3,"y2":5}},
+                {{"op":"obj.add","t":"text","x":2,"y":-3,"text":"heat"}},
+                {{"op":"obj.add","t":"plus","x":-2,"y":1}},
+                {{"op":"obj.add","t":"curve","x":0,"y":0,"x2":4,"y2":3,"from":{a}}}]"#
+        ))
+        .unwrap();
+    e
+}
+
+#[test]
+fn the_whole_drawing_scales_its_free_objects_about_the_same_centre_and_undoes_exactly() {
+    let mut e = scheme();
+    let (before, steps) = (e.doc().to_json(), e.session.steps());
+    let c = centre(&places(&e));
+    let was = e.doc().objects.clone();
     e.run_command("scale:2", &json!({})).unwrap();
-    let o = &e.doc().objects[0];
-    assert_eq!((o.x, o.y), (5.0, 5.0), "a text is no part of a scale");
+    assert_eq!(
+        e.session.steps(),
+        steps + 1,
+        "one undo step for atoms and objects"
+    );
+    let at = |p: (f64, f64)| (c.0 + (p.0 - c.0) * 2.0, c.1 + (p.1 - c.1) * 2.0);
+    let near = |p: (f64, f64), q: (f64, f64)| (p.0 - q.0).abs() < 2e-4 && (p.1 - q.1).abs() < 2e-4;
+    let now = e.doc().objects.clone();
+    // the free arrow: both ends; the text and the plus sign: their place; the curve: its free end
+    assert!(
+        near((now[1].x, now[1].y), at((was[1].x, was[1].y))),
+        "{:?}",
+        now[1]
+    );
+    assert!(
+        near((now[1].x2, now[1].y2), at((was[1].x2, was[1].y2))),
+        "{:?}",
+        now[1]
+    );
+    assert!(
+        near((now[2].x, now[2].y), at((was[2].x, was[2].y))),
+        "{:?}",
+        now[2]
+    );
+    assert!(
+        near((now[3].x, now[3].y), at((was[3].x, was[3].y))),
+        "{:?}",
+        now[3]
+    );
+    assert!(
+        near((now[4].x2, now[4].y2), at((was[4].x2, was[4].y2))),
+        "{:?}",
+        now[4]
+    );
+    assert_eq!(
+        (now[4].from, now[4].x, now[4].y),
+        (was[4].from, was[4].x, was[4].y)
+    );
+    // the anchored arrow follows its structures: it is routed between their new boxes, as after a move of a structure by hand
+    assert_eq!((now[0].from, now[0].to), (was[0].from, was[0].to));
+    assert_ne!(
+        (now[0].x, now[0].y, now[0].x2, now[0].y2),
+        (was[0].x, was[0].y, was[0].x2, was[0].y2)
+    );
+    let mut by_hand = scheme();
+    let moved = mzdraw::Op::AtomsXy {
+        atoms: by_hand.doc().atoms.iter().map(|a| a.id).collect(),
+        xy: e.doc().atoms.iter().map(|a| (a.x, a.y)).collect(),
+    };
+    let route = mzdraw::route::follow(by_hand.doc(), std::slice::from_ref(&moved), &by_hand.style);
+    assert!(!route.is_empty(), "the anchored arrow is routed again");
+    let all: Vec<String> = (std::iter::once(&moved).chain(&route))
+        .map(mzdraw::Op::to_json)
+        .collect();
+    by_hand
+        .session
+        .replay(&format!("[{}]", all.join(",")))
+        .unwrap();
+    assert_eq!(by_hand.doc().objects[0], e.doc().objects[0]);
+    // exact undo and redo; the log replays to the same bytes
+    let scaled = e.doc().to_json();
+    e.undo();
+    assert_eq!(e.doc().to_json(), before);
+    e.redo();
+    assert_eq!(e.doc().to_json(), scaled);
+    let mut again = mzdraw::Session::default();
+    again.replay(&e.session.log_json()).unwrap();
+    assert_eq!(again.doc.to_json(), scaled);
+}
+
+#[test]
+fn objects_that_are_not_named_stay_and_named_ones_go_with_the_atoms() {
+    // atoms alone named: no object moves but the anchored arrow, which follows its structure
+    let mut e = scheme();
+    let was = e.doc().objects.clone();
+    let first: Vec<u32> = e.doc().atoms[..3].iter().map(|a| a.id).collect();
+    e.run_command("scale:1.5", &json!({"atoms": first}))
+        .unwrap();
+    assert_eq!(e.doc().objects[1..], was[1..]);
+    // the text named with them: it is scaled about the centre of the box of the atoms named, the others stay
+    let mut e = scheme();
+    let c = centre(&places(&e)[..3]);
+    let text = was[2].id;
+    e.run_command("scale:1.5", &json!({"atoms": first, "objects": [text]}))
+        .unwrap();
+    let now = e.doc().objects.clone();
+    assert!((now[2].x - (c.0 + (was[2].x - c.0) * 1.5)).abs() < 2e-4);
+    assert!((now[2].y - (c.1 + (was[2].y - c.1) * 1.5)).abs() < 2e-4);
+    assert_eq!((&now[1], &now[3], &now[4]), (&was[1], &was[3], &was[4]));
 }
 
 #[test]
