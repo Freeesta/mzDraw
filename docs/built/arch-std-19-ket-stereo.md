@@ -10,7 +10,7 @@
 
 **Loss manifest.** KET moves from "no" to "drawing" in the row `atom.stereoGroup` (`out loss:ket` no longer lists the groups; the table of `docs/mzdraw-formats.md` re-blessed): like V3000 and SMILES, a group on an atom that is no stereocentre there would be dropped by the reader, so the row is checked on the drawing.
 
-**Changed goldens, wanted.** The KET outputs of the five recorded cases that hold a group now carry `stereoLabel`: four in `tests/data/log/stereo-groups.json`, one in `smiles-files.json`. `tests/stereo_groups.rs`: KET moved from the list of formats that lose the groups to the list of those that hold them.
+**Changed goldens, wanted.** The KET outputs of the recorded cases that hold a group now carry `stereoLabel`: four in `tests/data/log/stereo-groups.json`, one in `smiles-files.json`, and, once main with `display.stereo_labels` was merged in, the six KET lines of `stereo-words.json`. `tests/stereo_groups.rs`: KET moved from the list of formats that lose the groups to the list of those that hold them.
 
 **After `display.stereo_labels` (PR #155) landed.** Main was merged into this branch once: the default of that style is `words`, so the pictures recorded for the hand-written KET files whose one centre is in an `and` or an `or` group (`tests/data/log/ket-stereo.json`, the cases `&1` and `or7`) say `and enantiomer` / `or enantiomer` under the structure where they had the label at the centre (their SVG and CDXML outputs, re-blessed; nothing else moved).
 

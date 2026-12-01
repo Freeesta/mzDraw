@@ -37,6 +37,11 @@ pub struct Imported {
     pub other: usize,
     /// Enhanced-stereo groups "and" / "or": the centres are drawn with their wedges, the grouping is not kept.
     pub stereo_groups: usize,
+    /// Wedged stereocentres left without a group in molfile records whose chiral flag is on (the counts line of V2000, the last
+    /// field of `COUNTS` of V3000): the flag says "absolute at every wedged centre", and no group is assumed from it (E20).
+    pub chiral_on: usize,
+    /// The same in records whose chiral flag is off ("the drawn isomer and its enantiomer"): no group is assumed either.
+    pub chiral_off: usize,
     /// Fields that should hold an atom-to-atom map and hold no whole number 1..=999 (negative, above 999, not a number): read as no map.
     pub maps_left: usize,
     /// Structures with one map number on more than one atom: kept as read.
@@ -86,6 +91,8 @@ impl Imported {
             ("draw2.import.queryBonds", self.query_bonds),
             ("draw2.import.sgroups", self.sgroups),
             ("draw2.import.stereoGroups", self.stereo_groups),
+            ("draw2.import.chiralFlagOn", self.chiral_on),
+            ("draw2.import.chiralFlagOff", self.chiral_off),
             ("draw2.import.runsAdjusted", self.runs_adjusted),
             ("draw2.import.textCut", self.text_cut),
             ("draw2.import.other", self.other),
@@ -559,7 +566,36 @@ impl Document {
             return self.v3000(m, r_as_query);
         }
         let text = self.mark_wedges(m.to_molfile(&self.file_title()), m.atoms.len());
-        self.mark_maps(self.mark_r_groups(text, r_as_query))
+        self.mark_chiral(self.mark_maps(self.mark_r_groups(text, r_as_query)))
+    }
+
+    /// Sets the chiral flag of a V2000 molfile of this document (the fifth field of the counts line) when the drawing says its
+    /// configuration is absolute: it has a stereocentre and every stereocentre is in the group `abs`. That is all a V2000 file can
+    /// say of the groups (an `and` or an `or` group, or a centre outside the groups, leaves the flag off, and the groups are
+    /// listed as lost by the loss manifest). A reader of this repository assumes no group from the flag.
+    fn mark_chiral(&self, molfile: String) -> String {
+        // (the version is read on the counts line alone, as `chiral_flag` reads it: a title or a data field that holds the
+        // word must not be taken for it)
+        let v2000 = molfile.lines().nth(3).is_some_and(|l| l.contains("V2000"));
+        if !self.atoms.iter().any(|a| a.has_stg()) || !v2000 {
+            return molfile;
+        }
+        let centres = self.stereocentres();
+        let absolute = !centres.is_empty()
+            && (self.atoms.iter())
+                .filter(|a| centres.contains(&a.id))
+                .all(|a| a.stg() == "abs");
+        if !absolute {
+            return molfile;
+        }
+        let mut lines: Vec<String> = molfile.split('\n').map(str::to_string).collect();
+        if let Some(counts) = lines
+            .get_mut(3)
+            .filter(|l| l.len() >= 15 && l.is_char_boundary(15))
+        {
+            counts.replace_range(12..15, "  1");
+        }
+        lines.join("\n")
     }
 
     /// Writes the R groups on the atom lines of a V2000 molfile of this document (the stand-in element becomes `R#`, or `A` for
@@ -869,7 +905,36 @@ pub(crate) fn record_of(
     let m = Mol::from_molfile(&clean).map_err(|_| "error.draw2.molfile")?;
     let (mut d, placeholder) = labelled(&m, labels, info);
     d.set_maps(crate::maps::of_molfile(&clean), info);
+    // the chiral flag of the record says something about every wedged centre; no group is assumed from it (E20): the centres left
+    // without a group are counted with the value of the flag, and the import says what the flag means
+    if d.bonds.iter().any(|b| matches!(b.s, 1 | 2)) {
+        let centres = d.stereocentres();
+        let open = (d.atoms.iter())
+            .filter(|a| centres.contains(&a.id) && a.stg().is_empty())
+            .count();
+        match chiral_flag(&clean) {
+            Some(true) => info.chiral_on += open,
+            Some(false) => info.chiral_off += open,
+            None => {}
+        }
+    }
     Ok((d, placeholder))
+}
+
+/// The chiral flag of a molfile record: the fifth field of the counts line of V2000 (columns 13 to 15), the fifth number of
+/// `M  V30 COUNTS` of V3000 (absent there: off). `None` for a text with no counts line.
+pub(crate) fn chiral_flag(molfile: &str) -> Option<bool> {
+    let counts = molfile.lines().nth(3)?;
+    if counts.contains("V2000") {
+        return Some(counts.get(12..15).is_some_and(|f| f.trim() == "1"));
+    }
+    if counts.contains("V3000") {
+        let line = molfile
+            .lines()
+            .find_map(|l| l.strip_prefix("M  V30 COUNTS "))?;
+        return Some(line.split_whitespace().nth(4) == Some("1"));
+    }
+    None
 }
 
 /// A molfile pasted with one blank line too many before its title: the counts line stands one line late (line 5 and not line 4),
