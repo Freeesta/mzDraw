@@ -602,6 +602,38 @@ impl Op {
         Self::read(&Fields(v), name).map_err(|()| BAD)
     }
 
+    /// The field of an operation object that `parse` refuses it for, to name it in a diagnostic: a key outside the table of the
+    /// operation, else the first required field that is absent, else the first field whose JSON type is not the one the table says.
+    /// `None` when no field is to blame (a value out of its bounds, a missing or unknown `op`).
+    pub(crate) fn culprit_field(v: &serde_json::Value) -> Option<String> {
+        use serde_json::Value;
+        let name = v.get("op")?.as_str()?;
+        let spec = crate::schema::spec(name).filter(|s| s.mzdraw)?;
+        let obj = v.as_object()?;
+        if let Some(k) = obj
+            .keys()
+            .find(|k| *k != "op" && !spec.fields.iter().any(|f| f.key == k.as_str()))
+        {
+            return Some(k.clone());
+        }
+        let fits = |ty: &str, x: &Value| match ty {
+            "uint" => x.as_u64().is_some(),
+            "int" => x.as_i64().is_some(),
+            "number" => x.as_f64().is_some(),
+            "string" | "enum" => x.is_string(),
+            "bool" => x.is_boolean(),
+            "uint[]" | "string[][2]" | "json[]" => x.is_array(),
+            _ => true,
+        };
+        let absent = |k: &str| matches!(obj.get(k), None | Some(Value::Null));
+        if let Some(f) = spec.fields.iter().find(|f| f.required && absent(f.key)) {
+            return Some(f.key.to_string());
+        }
+        (spec.fields.iter())
+            .find(|f| !absent(f.key) && !fits(f.ty, &obj[f.key]))
+            .map(|f| f.key.to_string())
+    }
+
     fn read(g: &Fields, name: &str) -> Result<Op, ()> {
         let need = |v: Option<f64>| v.ok_or(());
         Ok(match name {
