@@ -4047,6 +4047,27 @@ try {
     await pg.keyboard.press("Escape"); await pfShown(false);
   });
 
+  await step("cip refused (pin-bump-4): a structure past the work limit of the engine cip gets no label, and the live line says so once display.cip is on (keyboard); off again, the note is gone", async () => {
+    // eight joined copies of an amide with two drawn centres and two drawn double bonds: refused by the engine at its stage `sites`
+    const chain = "CC(C)/C=C/C(=O)N[C@H]1CC[C@H](CC1)/C=C/C".repeat(8);
+    await pg.evaluate("window.MZDRAW.set_style('mzlab')");
+    await pg.evaluate(text => { const m = /** @type {any} */ (window).MZDRAW; m.open(m.replay(JSON.stringify({ import: text, out: "mzdraw" }))); }, chain);
+    await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 136 });
+    eq(await pg.evaluate("window.MZDRAW.cip_notes()"), "[]");                 // off: nothing is asked, nothing is said
+    await pg.focus('[data-testid="d2-prefs"]'); await pg.keyboard.press("Enter"); await pfShown(true);
+    await pg.focus(pfSel("display.cip")); await pg.keyboard.press("ArrowDown"); await frames(pg);
+    eq(await pg.evaluate("window.MZDRAW.get('display.cip')"), "on");
+    const note = await pg.evaluate("I18N.t('draw2.export.cipTooComplex', { n: 1 })");
+    await until(pg, `document.getElementById("d2-live").textContent === ${JSON.stringify(note)}`);
+    eq(JSON.parse(await pg.evaluate("window.MZDRAW.cip_notes()")), [["draw2.export.cipTooComplex", 1]]);
+    assert(!/>\((R|S|E|Z)\)</.test(await pfSvg()), "a refused structure has no label");
+    // off again by the keyboard: no note is left
+    await pg.focus(pfSel("display.cip")); await pg.keyboard.press("ArrowUp"); await frames(pg);
+    eq(await pg.evaluate("window.MZDRAW.get('display.cip')"), "off");
+    eq(await pg.evaluate("window.MZDRAW.cip_notes()"), "[]");
+    await pg.keyboard.press("Escape"); await pfShown(false);
+  });
+
   await step("structure grid (rdkit-compare 8): five named structures are put in a grid with their legends by the button, with the keyboard, by touch and by pen; one undo step, the drawing equals the golden of grid.json, a second press says it is done", async () => {
     const gGold = JSON.parse(readFileSync(path.join(root, "tests/data/log/grid.json"), "utf8")).cases.find(c => c.name.startsWith("the page's button"));
     const cdp = await ctx.newCDPSession(pg);
@@ -4367,6 +4388,90 @@ try {
       }
     }
   });
+  // short pages (a phone in landscape): the general tools palette takes fewer places along its column and more columns, so it stays under the top bar
+  await step("panels on a short page: at 844x390, 700x320 and 568x320 (finger and mouse), in the band 900x400, 900x430, 900x440 and at 650x320 the tools palette has the rows the module answers, no two panels or palettes overlap and each stays inside the page; Tab reaches the palette and the arrows its last place; a tool is picked by a tap, a click, the keyboard and a pen, and a bond is drawn on the canvas left; 1280x800 keeps eight rows", async () => {
+    // a tall page keeps the two columns of eight
+    {
+      const c = await context(browser, { viewport: { width: 1280, height: 800 } });
+      try {
+        eq(JSON.parse(await c.pg.evaluate("window.MZDRAW.palettes(innerWidth, innerHeight, '')")).rows, 8);
+        eq(await c.pg.evaluate("getComputedStyle(document.querySelector('.items.general')).getPropertyValue('--rows').trim()"), "8");
+        const tall = await c.pg.evaluate("[...document.querySelectorAll('.items.general > button')].map(b => { const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; })");
+        eq([tall.length, tall.every(Boolean)], [16, true], "1280x800: the sixteen places are in view");
+      } finally { await c.ctx.close(); }
+    }
+    // each page with the rows the module must answer: the three short pages with a finger and with a mouse; the band where the column
+    // of eight stops fitting (on a finger the top row is 62 px, so eight places need a page of 434 px: 400 and 430 get 6, 440 gets 8);
+    // a page just wider than the 600 px under which the palette lies along the top (650 wide: it stands, 4 rows)
+    for (const [w, h, touch, expect] of [[844, 390, true, 6], [844, 390, false, 6], [700, 320, true, 4], [700, 320, false, 4], [568, 320, true, 8], [568, 320, false, 8],
+      [900, 400, true, 6], [900, 430, true, 6], [900, 440, true, 8], [650, 320, true, 4]]) {
+      for (const collapsed of [false, true]) {
+        const c = await context(browser, { viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: touch });
+        try {
+          const { pg } = c;
+          await pg.click('[data-testid="d2-palettes"]');
+          for (const id of ["structure", "style", "data", "annotation", "check", "keys"]) {
+            const shown = `[data-testid="d2-menu-hidden-${id}"]`, fold = `[data-testid="d2-menu-collapsed-${id}"]`;
+            if (!(await pg.isChecked(shown))) await pg.check(shown);
+            if ((await pg.isChecked(fold)) !== collapsed) await pg.setChecked(fold, collapsed);
+          }
+          await pg.keyboard.press("Escape"); await frames(pg);
+          const boxes = await pg.evaluate("[...document.querySelectorAll('.pal')].filter(e => !e.hidden).map(e => { const r = e.getBoundingClientRect(); return [e.dataset.pal, r.left, r.top, r.right, r.bottom]; })");
+          eq(boxes.length, await pg.evaluate("document.querySelectorAll('.pal').length"), `${w}x${h}: every palette is in view`);
+          const over = [];
+          for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+            const [a, b] = [boxes[i], boxes[j]];
+            if (a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5 && a[2] < b[4] - 0.5 && b[2] < a[4] - 0.5) over.push(`${a[0]} x ${b[0]}`);
+          }
+          eq(over, [], `${w}x${h} touch=${touch} collapsed=${collapsed}: panels overlap`);
+          eq(boxes.filter(b => b[1] < -0.5 || b[2] < -0.5 || b[3] > w + 0.5 || b[4] > h + 0.5).map(b => b[0]), [], `${w}x${h}: a panel leaves the page`);
+          // the rows are the module's: fewer than the eight of a tall page, every place still a 44 px target, all sixteen in view
+          const arranged = JSON.parse(await pg.evaluate("window.MZDRAW.palettes(innerWidth, innerHeight, '')")), rows = arranged.rows;
+          // (on a page too narrow for the side column the module lays the palette along the top: there the places follow the width,
+          // so 568x320 keeps 8 along and two lines; a drawer or one scrolling strip for such pages is a row of docs/plan/queue.md, not built)
+          const lies = arranged.palettes.find(p => p.id === "tools").horizontal;
+          eq(rows, expect, `${w}x${h} touch=${touch}: rows`);
+          eq(lies, w < 600, `${w}x${h}: the palette lies only on the narrow page`);
+          eq(await pg.evaluate("getComputedStyle(document.querySelector('.items.general')).getPropertyValue('--rows').trim()"), String(rows));
+          const places = await pg.evaluate("[...document.querySelectorAll('.items.general > button')].map(b => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth]; })");
+          eq(places.length, 16); eq(places.filter(p => p[0] < 44 || p[1] < 44 || !p[2]), [], `${w}x${h}: a place is small or out of view`);
+          // the keyboard walks the palette to its last place (the arrow the module names for this palette), which takes the focus in view
+          // (a palette is one tab stop: Tab goes from the top of the page to the palette, then the arrows walk its places)
+          {
+            const next = await pg.evaluate("document.querySelector('.pal[data-pal=tools]').dataset.next");
+            await pg.evaluate("document.activeElement && document.activeElement.blur()");
+            let tabs = 0;
+            for (; tabs < 80 && !(await pg.evaluate("!!document.activeElement.closest('.items.general')")); tabs++) await pg.keyboard.press("Tab");
+            assert(tabs > 0 && tabs < 80, `${w}x${h}: Tab reaches the tools palette (${tabs} presses)`);
+            const from = await pg.evaluate("[...document.querySelectorAll('.items.general > button')].indexOf(document.activeElement)");
+            for (let i = from; i < 15; i++) await pg.keyboard.press(next);
+            eq(await pg.evaluate("(() => { const all = [...document.querySelectorAll('.items.general > button')], a = document.activeElement, r = a.getBoundingClientRect(); return [all.indexOf(a), a.getAttribute('tabindex'), r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth]; })()"), [15, "0", true], `${w}x${h}: the last place has the focus, in view`);
+          }
+          if (collapsed) {
+            // the last place of the palette (the text group is before it; plus is a tool on its own) is picked, then a bond tool by the keyboard, and a bond is drawn
+            const last = '.items.general > button[data-testid="d2-plus"]', box = await pg.locator(last).boundingBox();
+            if (touch) await pg.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); else await pg.click(last);
+            await want(pg, { tool: "plus" });
+            await pg.focus('.items.general > button[data-testid="d2-bond:2"]'); await pg.keyboard.press("Enter"); await want(pg, { tool: "bond:2" });
+            // the canvas is the area the module leaves free
+            const cv = await pg.locator("#d2-canvas").boundingBox(), area = JSON.parse(await pg.evaluate("window.MZDRAW.palettes(innerWidth, innerHeight, '')")).area;
+            eq([cv.x, cv.y, cv.width, cv.height].map(Math.round), area.map(Math.round));
+            assert(area[2] >= 100 && area[3] >= 100, `${w}x${h}: the canvas keeps room (${area})`);
+            const [x, y] = [cv.x + cv.width / 2, cv.y + cv.height / 2];
+            if (touch) await pg.touchscreen.tap(x, y); else await pg.mouse.click(x, y);
+            await want(pg, { atoms: 2, bonds: 1 });
+            // a pen picks a tool of the palette as a finger does (after the tap on the canvas: a finger right after a pen is a palm)
+            if (touch) {
+              const cdp = await c.ctx.newCDPSession(pg), eb = await pg.locator('.items.general > button[data-testid="d2-erase"]').boundingBox(), [px, py] = [eb.x + eb.width / 2, eb.y + eb.height / 2];
+              const pen = (type, buttons) => cdp.send("Input.dispatchMouseEvent", { type, x: px, y: py, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+              await pen("mouseMoved", 0); await pen("mousePressed", 1); await pen("mouseReleased", 0);
+              await want(pg, { tool: "erase" });
+            }
+          } else if (touch && h < 400 && w !== 650) await shot(pg, `panels-short-${w}x${h}`);
+        } finally { await c.ctx.close(); }
+      }
+    }
+  });
   await step("panels: a panel is moved by its title row, by the empty margin of a palette and by the keyboard (Alt+arrows), with a mouse, a finger and a pen; a click on the title still opens it", async () => {
     const c = await context(browser, { viewport: { width: 1280, height: 800 }, hasTouch: true });
     try {
@@ -4625,7 +4730,45 @@ try {
       eq(file, tp9Gold[kind], kind + ": the golden");
       eq(await pg.innerText("#d2-ex-note"), "", "nothing was left empty: no note");
     }
-    const rows = tp9Gold["tptable-csv"].trim().split("\n"); eq([rows.length, rows[0].split(",").length], [14, 15]);
+    const rows = tp9Gold["tptable-csv"].trim().split("\n"); eq([rows.length, rows[0].split(",").length], [14, 16]);
+  });
+  // tp-reaction-type: the reaction of an edge of a model stands before the label of its arrow and is the last column of the TP table; the downloads are the
+  // goldens of tests/data/log/tp-reaction.json (masses of the engine of the bridge), by keyboard, by touch and by a pen
+  await step("reaction type: a model whose edges name their reaction is added by keyboard, the arrows say it; the TP table (CSV by keyboard and by a tap, JSON by a pen) has it as its last column and is the golden; the check reads it", async () => {
+    const rx = JSON.parse(readFileSync(path.join(root, "tests/data/log/tp-reaction.json"), "utf8")).values;
+    await tool(pg, "clear"); await want(pg, { atoms: 0 });
+    await pg.fill("#d2-text", JSON.stringify(rx[0].request.commands[0].args.model)); await pg.focus("#d2-add"); await pg.keyboard.press("Enter");
+    await want(pg, { atoms: 31 }); await tool(pg, "fit"); await frames(pg);
+    const svg = await pg.evaluate("window.MZDRAW.save('svg')");
+    assert(svg.includes(">hydroxylation +O</text>") && svg.includes(">alcohol oxidation -2H</text>"), "the reaction stands before the label of each arrow");
+    await shot(pg, "tp-reaction-type");                                                                        // deviceScaleFactor 2
+    const c = JSON.parse(await pg.evaluate("window.MZDRAW.save('pathway-check')"));
+    eq([c.ok, c.engine, c.edges.map(e => e.reaction).sort()], [true, true, ["alcohol oxidation", "hydroxylation", "hydroxylation"]]);
+    // by keyboard: the CSV entry of the Save list focused and pressed with Enter
+    await reveal(pg, "#d2-ex-tptable-csv"); await pg.focus("#d2-ex-tptable-csv");
+    let [dl] = await Promise.all([pg.waitForEvent("download"), pg.keyboard.press("Enter")]);
+    const csv = readFileSync(await dl.path(), "utf8");
+    eq(csv, rx[0].out, "keyboard: the CSV is the golden");
+    const lines = csv.trim().split("\n"); assert(lines[0].endsWith(",identifier,reaction") && lines.filter(l => l.endsWith(",hydroxylation")).length === 2 && lines.some(l => l.endsWith(",alcohol oxidation")), "the last column is the reaction");
+    // by touch: the same entry tapped
+    await reveal(pg, "#d2-ex-tptable-csv");
+    let b = await pg.locator("#d2-ex-tptable-csv").boundingBox();
+    [dl] = await Promise.all([pg.waitForEvent("download"), pg.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2)]);
+    eq(readFileSync(await dl.path(), "utf8"), rx[0].out, "tap: the CSV is the golden");
+    // by a pen: the JSON entry
+    const cdp = await pg.context().newCDPSession(pg);
+    await reveal(pg, "#d2-ex-tptable");
+    b = await pg.locator("#d2-ex-tptable").boundingBox();
+    const px = b.x + b.width / 2, py = b.y + b.height / 2;
+    [dl] = await Promise.all([pg.waitForEvent("download"), (async () => { for (const [type, buttons] of [["mouseMoved", 0], ["mousePressed", 1], ["mouseReleased", 0]]) await cdp.send("Input.dispatchMouseEvent", { type, x: px, y: py, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 }); })()]);
+    eq(readFileSync(await dl.path(), "utf8"), rx[1].out, "pen: the JSON is the golden");
+    // a reaction that cannot stand before a label: nothing is added, the line of the edge is named
+    const bad = JSON.parse(JSON.stringify(rx[0].request.commands[0].args.model)); bad.edges[0].reaction = "O-Dealkylation";
+    const before = await pg.evaluate("window.MZDRAW.save('mzdraw')");
+    await pg.fill("#d2-text", JSON.stringify(bad)); await pg.focus("#d2-add"); await pg.keyboard.press("Enter");
+    await until(pg, "document.querySelector('#d2-note').textContent.length > 0");
+    eq(await pg.evaluate("window.MZDRAW.save('mzdraw')"), before, "nothing was added");
+    eq(JSON.parse(await pg.evaluate("window.MZDRAW.state()")).notice.what, "5", "the line of the failing edge");
   });
   await step("TP table says what it left empty: a salt, a charged structure and an adduct the engine lacks are three notes in words, and the file is still written", async () => {
     await tool(pg, "clear"); await want(pg, { atoms: 0 });
@@ -5314,6 +5457,56 @@ try {
       await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, pointerType: "pen", button: "none", buttons: 0 });
       await pg.focus("#d2-canvas");
       await pg.keyboard.press("m"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms[1].lab === 'Me'");
+    });
+    // speed-01: sprout keys: Alt + an element letter sprouts that element from the atom under the pointer (or in focus), `=` a carbonyl oxygen
+    const els = async () => (await doc()).atoms.map(a => a.el).join("");
+    const bondOf = async (a, b) => (await doc()).bonds.find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+    await step("sprout keys by mouse: what a click draws is under the pointer at once, Alt+O sprouts an oxygen from it; over the other atom = adds a carbonyl oxygen and Alt+O a hydroxyl; a key with no valence left is refused; one undo step each; the help lists the keys", async () => {
+      await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "bond:1");
+      await pg.mouse.click(cx, cy); await want(pg, { atoms: 2, bonds: 1 });
+      const first = await doc();
+      await pg.keyboard.press("Alt+o"); await want(pg, { atoms: 3, bonds: 2 });                    // no pointer move since the click
+      eq(await els(), "CCO");
+      assert(await bondOf(first.atoms[0].id, (await doc()).atoms[2].id), "the oxygen is on the atom under the pointer");
+      eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.sprout', { what: 'O' })"));
+      const [x, y] = await atomPx(first.atoms[1].id); await pg.mouse.move(x, y, { steps: 3 });
+      await pg.keyboard.press("="); await want(pg, { atoms: 4, bonds: 3 });
+      eq((await bondOf(first.atoms[1].id, (await doc()).atoms[3].id)).o, 2);
+      eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.sproutDouble', { what: 'O' })"));
+      await pg.keyboard.press("Alt+o"); await want(pg, { atoms: 5, bonds: 4 });
+      eq(await els(), "CCOOO");
+      await shot(pg, "sprout-keys");
+      await pg.keyboard.press("="); await until(pg, "JSON.parse(window.MZDRAW.state()).error === 'error.draw2.hotValence'"); await want(pg, { atoms: 5 });
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 4, bonds: 3 });                 // one undo step per key
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 3, bonds: 2 });
+      // with a ring tool active the keys still act (they pick no tool), and the tool stays
+      await pg.keyboard.press("Alt+Shift+C"); await want(pg, { atoms: 4, bonds: 3 });
+      eq(await els(), "CCOCl");
+      await tool(pg, "ring:6"); await pg.mouse.move(x, y, { steps: 3 }); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Alt+n"); await want(pg, { atoms: 5, bonds: 4, tool: "ring:6" });
+      const rows = await pg.locator("#d2-hotkeys tr").evaluateAll(r => r.map(x => x.textContent));
+      assert(rows.some(t => t.startsWith("=")) && rows.some(t => t.startsWith("Alt+O")) && rows.some(t => t.startsWith("Alt+Shift+C")), "the sprout keys are in the help");
+    });
+    await step("sprout keys by keyboard alone: Enter twice draws a bond, Alt+O and = decorate the focused atom and the focus stays on it; ethanol in four keys, acetic acid in five", async () => {
+      await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "select");
+      await pg.mouse.move(5, 5); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Enter"); await pg.keyboard.press("Enter"); await want(pg, { atoms: 2, bonds: 1, focus: 2 });
+      await pg.keyboard.press("Alt+o"); await want(pg, { atoms: 3, bonds: 2, focus: 2 });
+      eq((await pg.evaluate("window.MZDRAW.save('smiles')")).trim(), "CCO");
+      await pg.keyboard.press("="); await want(pg, { atoms: 4, bonds: 3, focus: 2 });
+      eq((await pg.evaluate("window.MZDRAW.save('smiles')")).trim(), "CC(O)=O");
+      await pg.keyboard.press("Alt+f"); await until(pg, "JSON.parse(window.MZDRAW.state()).error === 'error.draw2.hotValence'"); await want(pg, { atoms: 4 });
+    });
+    await step("sprout keys by touch and pen: a tap is no hover, so Alt+O after a tap adds nothing; a pen that hovers over an atom is a pointer over it, so = adds the carbonyl oxygen", async () => {
+      await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "bond:1");
+      await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 2, bonds: 1 }); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Alt+o"); await pg.keyboard.press("=");
+      eq(await els(), "CC");
+      const cdp = await ctx.newCDPSession(pg), [x, y] = await atomPx((await doc()).bonds[0].b);
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, pointerType: "pen", button: "none", buttons: 0 });
+      await pg.focus("#d2-canvas");
+      await pg.keyboard.press("="); await want(pg, { atoms: 3, bonds: 2 });
+      eq(await els(), "CCO");
     });
   }
 
