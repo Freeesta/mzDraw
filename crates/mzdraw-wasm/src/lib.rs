@@ -189,6 +189,8 @@ pub fn command(what: &str) -> u32 {
         "lonepairs-place" => e.place_lone_pairs(),
         w if w.starts_with("group:") => e.group_click(&w["group:".len()..]),
         "pathway-label" => e.pathway_label_page(""),
+        "tp-table" => e.tp_table_page(""),
+        w if w.starts_with("tp-table:") => e.tp_table_page(&w["tp-table:".len()..]),
         w if Editor::is_history_command(w) => e.history_command(w).unwrap_or(0),
         w if mzdraw::arrange::is_arrange(w) => e.arrange(w),
         w if w.starts_with("pathway-label:") => e.pathway_label_page(&w["pathway-label:".len()..]),

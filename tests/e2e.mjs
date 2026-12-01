@@ -4491,6 +4491,46 @@ try {
     eq(await pg.evaluate("window.MZDRAW.save('mzdraw')"), before, "nothing was added");
     eq(JSON.parse(await pg.evaluate("window.MZDRAW.state()")).notice.what, "5", "the line of the failing edge");
   });
+  // tp-table-canvas: the button TP table turns the pathway into a table on the canvas (the command `tp:table` with the headers in the words of the page); the
+  // drawing is the replay of the golden request of tests/data/log/tp-table-canvas.json, by mouse, by touch and by a pen; the keyboard undoes it
+  await step("TP table on the canvas: a model is added by keyboard, the button TP table is clicked, tapped and pressed with a pen; each time the drawing and the SVG are the replay of the golden request, Ctrl+Z brings the scheme back; a second press is refused in words", async () => {
+    const tc = JSON.parse(readFileSync(path.join(root, "tests/data/log/tp-table-canvas.json"), "utf8")).values;
+    await ctx.close(); ({ ctx, pg, cx, cy } = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, hasTouch: true }));
+    await want(pg, { atoms: 0 });
+    const TT = '[data-testid="d2-tp-table"]';
+    const saved = what => pg.evaluate(`window.MZDRAW.save(${JSON.stringify(what)})`);
+    const words = await pg.evaluate("({ tentative: I18N.t('draw2.status.tentative'), not_detected: I18N.t('draw2.status.notDetected') })");
+    const replayed = out => { const r = JSON.parse(JSON.stringify(tc[1].request)); r.commands[0].args.words = words; r.out = out; return pg.evaluate(q => window.MZDRAW.replay_glue(JSON.stringify(q)), r); };
+    await pg.fill("#d2-text", JSON.stringify(tc[1].request.commands[0].args.model)); await pg.focus("#d2-add"); await pg.keyboard.press("Enter");
+    await want(pg, { atoms: 32 }); await tool(pg, "fit"); await frames(pg);
+    const scheme = await saved("mzdraw");
+    const table = await replayed("mzdraw"), svg = await replayed("svg");
+    const isTable = async what => {
+      eq(await saved("mzdraw"), table, what + ": the document is the replay of the golden request");
+      eq(await saved("svg"), svg, what + ": the SVG is the replay of the golden request");
+      eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.tpTable')"), what + ": the line says it");
+    };
+    const back = async () => { await pg.locator("#d2-canvas").focus(); await pg.keyboard.press("Control+z"); eq(await saved("mzdraw"), scheme, "Ctrl+Z brings the scheme back"); };
+    // by mouse
+    await tool(pg, "tp-table"); await frames(pg); await isTable("mouse");
+    assert(svg.includes(">Monoisotopic mass</tspan>") || svg.includes(">Monoisotopic mass</text>"), "the header in the words of the page");
+    assert(svg.includes(">92.0626</text>") && svg.includes(">+15.9949</text>") && svg.includes(">hydroxylation</text>"), "the masses of the engine and the reaction are cells");
+    await tool(pg, "fit"); await shot(pg, "tp-table-canvas");                                               // deviceScaleFactor 2
+    await back();
+    // by touch
+    await reveal(pg, TT); await pg.tap(TT); await frames(pg); await isTable("tap");
+    await back();
+    // by a pen
+    const cdp = await pg.context().newCDPSession(pg);
+    await reveal(pg, TT);
+    const b = await pg.locator(TT).boundingBox(), px = b.x + b.width / 2, py = b.y + b.height / 2;
+    for (const [type, buttons] of [["mouseMoved", 0], ["mousePressed", 1], ["mouseReleased", 0]]) await cdp.send("Input.dispatchMouseEvent", { type, x: px, y: py, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+    await frames(pg); await isTable("pen");
+    // a second press: a table has no pathway, the refusal in words, nothing changes
+    await tool(pg, "tp-table"); await frames(pg);
+    eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('error.draw2.schemeEmpty')"));
+    eq(await saved("mzdraw"), table, "nothing changed");
+  });
   await step("TP table says what it left empty: a salt, a charged structure and an adduct the engine lacks are three notes in words, and the file is still written", async () => {
     await tool(pg, "clear"); await want(pg, { atoms: 0 });
     await pg.fill("#d2-text", tp9Bad); await pg.focus("#d2-add"); await pg.keyboard.press("Enter");
