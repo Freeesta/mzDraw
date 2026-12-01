@@ -185,7 +185,6 @@ impl Document {
     }
 }
 
-/// A coordinate of a KET point, by name or by place.
 /// The `stereoLabel` of a KET atom for an enhanced-stereo group of the document: `abs` is `abs`, `andN` is `&N`, `orN` is `orN`
 /// (the pattern of the schema: `abs`, or `&` or `or` and a number). `None` for no group.
 fn stereo_label(stg: &str) -> Option<String> {
@@ -207,6 +206,7 @@ fn stereo_group(label: &str) -> Option<String> {
     crate::doc::stg_valid(&g).then_some(g)
 }
 
+/// A coordinate of a KET point, by name or by place.
 fn coord(p: &Value, name: &str, place: usize) -> f64 {
     let v = p.get(name).or_else(|| p.get(place));
     v.and_then(Value::as_f64)

@@ -142,3 +142,53 @@ fn ket_is_no_longer_a_format_that_loses_the_groups() {
     let loss: Value = serde_json::from_str(&e.save("loss:cml").unwrap()).unwrap();
     assert!(loss.to_string().contains("atom.stereoGroup"), "{loss}");
 }
+
+#[test]
+fn the_label_goes_on_its_own_atom_among_r_groups_and_several_molecules() {
+    // the reader gives the groups by the index of the atom in the file: a first molecule (three atoms), then a molecule whose
+    // first atom is an R group (a stand-in in the record), then the centre with the label, then its other neighbours. The group
+    // must be on the centre, not on a neighbour, whatever stands before it
+    let first = json!({"type": "molecule", "atoms": [
+        {"label": "C", "location": [-6.0, 0.0, 0.0]},
+        {"label": "C", "location": [-5.0, 0.0, 0.0]},
+        {"label": "O", "location": [-4.0, 0.0, 0.0]},
+    ], "bonds": [{"type": 1, "atoms": [0, 1]}, {"type": 1, "atoms": [1, 2]}]});
+    let second = json!({"type": "molecule", "atoms": [
+        {"type": "rg-label", "$refs": ["rg-1"], "location": [-1.0, 0.0, 0.0]},
+        {"label": "C", "location": [0.0, 0.0, 0.0], "stereoLabel": "or1"},
+        {"label": "N", "location": [0.0, 1.0, 0.0]},
+        {"label": "O", "location": [1.0, 0.0, 0.0]},
+        {"label": "F", "location": [0.0, -1.0, 0.0]},
+    ], "bonds": [
+        {"type": 1, "atoms": [1, 0]},
+        {"type": 1, "atoms": [1, 2], "stereo": 1},
+        {"type": 1, "atoms": [1, 3]},
+        {"type": 1, "atoms": [1, 4]},
+    ]});
+    let file = json!({"root": {"nodes": [{"$ref": "mol0"}, {"$ref": "mol1"}]}, "mol0": first, "mol1": second}).to_string();
+    let (e, notes) = note(&file);
+    assert!(
+        notes.iter().all(|n| n.0 != "draw2.import.stereoGroups"),
+        "{notes:?}"
+    );
+    let d = e.doc();
+    assert_eq!(d.atoms.len(), 8);
+    // the fourth atom of the drawing is the R group, the fifth the centre: only the centre has the group
+    assert_eq!(d.atoms[3].lab, "R1");
+    assert_eq!(d.atoms[4].el, "C");
+    assert_eq!(
+        groups(&e),
+        ["", "", "", "", "or1", "", "", ""],
+        "the group is on the centre"
+    );
+    // and the wedge starts at that same atom
+    let wedge = d.bonds.iter().find(|b| b.s != 0).unwrap();
+    assert_eq!(wedge.a, d.atoms[4].id);
+    // written back, the label is on the same atom of the file
+    let ket: Value = serde_json::from_str(&e.save("ket").unwrap()).unwrap();
+    let labelled: Vec<usize> = (ket["mol0"]["atoms"].as_array().unwrap().iter().enumerate())
+        .filter(|(_, a)| a["stereoLabel"] == "or1")
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(labelled, [4]);
+}

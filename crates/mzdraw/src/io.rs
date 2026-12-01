@@ -898,8 +898,6 @@ fn checked(
     }
 }
 
-/// The drawing of a record whose atoms `labels` (index, label) are stand-ins of R groups: they get their label back. What the
-/// drawing does not keep of the record is counted in `info`.
 /// The enhanced-stereo groups a reader put on the atoms, settled as at the end of a patch: a group only stands on a stereocentre
 /// of the drawing (the wedges it has), so one on another atom is taken away and said as not kept (`draw2.import.stereoGroups`,
 /// one per group name that lost an atom), and the numbers left are compacted (`and1` dropped and `and2` kept is read `and1`; a
@@ -919,6 +917,8 @@ pub(crate) fn settle_read_groups(d: &mut Document, info: &mut Imported) {
     }
 }
 
+/// The drawing of a record whose atoms `labels` (index, label) are stand-ins of R groups: they get their label back. What the
+/// drawing does not keep of the record is counted in `info`.
 pub(crate) fn labelled(
     m: &Mol,
     labels: Vec<(usize, String)>,
