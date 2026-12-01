@@ -311,7 +311,7 @@ pub(crate) fn from_ket(v: &Value, info: &mut Imported) -> Result<Document, &'sta
                         far = (c, atoms.len(), is_y);
                     }
                 }
-                // as text through `fixed`: an `f64` given to the formatter of the standard library costs 22 kB of module
+                // as text through `fixed`: an `f64` given to the formatter of the standard library pulls its float formatting into the module
                 let (x, y) = (mzlab_mol::fixed(x, 4), mzlab_mol::fixed(y, 4));
                 let int = |k: &str| {
                     a[k].as_i64()
