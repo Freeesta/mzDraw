@@ -21,6 +21,9 @@ struct Request {
     /// which puts the centre at the origin of the default view). A refused paste is the error of the request.
     paste: Option<String>,
     canvas: Option<(f64, f64)>,
+    /// `view`: the zoom, pan and fit of the page, run after `canvas` and before `paste` and `events`: `[{"zoom": [x, y, factor]},
+    /// {"pan": [dx, dy]}, {"fit": [w, h]}]` (`Editor::zoom`, `pan`, `fit`). The view decides where a pointer event lands in the drawing.
+    view: Vec<ViewStep>,
     log: Vec<Op>,
     /// `propose`: a patch held as a proposal (`Editor::propose`) after `commands`; `accept`: the hunks (1-based, as `diff::hunks` numbers
     /// them) accepted in that order, one undo step each. The log then holds exactly their operations; the hunks left are dropped.
@@ -61,6 +64,14 @@ struct Request {
     feedback: Option<(String, bool, String, String)>,
 }
 
+/// One step of the request field `view`.
+#[derive(Clone, Copy)]
+enum ViewStep {
+    Zoom(f64, f64, f64),
+    Pan(f64, f64),
+    Fit(f64, f64),
+}
+
 /// One entry of the request field `keys`: the key, its modifiers, the pointer (atom: true, else bond) and the focus (atom and origin).
 struct KeyReq {
     key: String,
@@ -76,7 +87,7 @@ enum Event {
 }
 
 /// The fields of a request. A field outside this list is refused (`error.draw2.requestField`); `engines` belongs to the glue door.
-const FIELDS: [&str; 23] = [
+const FIELDS: [&str; 24] = [
     "keys",
     "propose",
     "accept",
@@ -100,6 +111,7 @@ const FIELDS: [&str; 23] = [
     "feedback",
     "paste",
     "canvas",
+    "view",
 ];
 
 /// The request field `props`: the atoms of a selection, the form of a copy as text, the line keys to copy.
@@ -236,6 +248,30 @@ impl Request {
                 },
                 _ => return Err(BAD),
             },
+        };
+        // pixel numbers of the view: finite and no larger than a canvas could be; a zoom factor above 0
+        let px = |x: &serde_json::Value| x.as_f64().filter(|n| n.abs() <= 1e7).ok_or(BAD);
+        let view = match v.get("view") {
+            None | Some(serde_json::Value::Null) => Vec::new(),
+            Some(l) => (l.as_array().ok_or(BAD)?.iter())
+                .map(|step| {
+                    let o = step.as_object().filter(|o| o.len() == 1).ok_or(BAD)?;
+                    let (name, args) = o.iter().next().ok_or(BAD)?;
+                    let a = args.as_array().ok_or(BAD)?;
+                    match (name.as_str(), a.as_slice()) {
+                        ("zoom", [x, y, f]) => match px(f)? {
+                            f if f > 0.0 => Ok(ViewStep::Zoom(px(x)?, px(y)?, f)),
+                            _ => Err(BAD),
+                        },
+                        ("pan", [dx, dy]) => Ok(ViewStep::Pan(px(dx)?, px(dy)?)),
+                        ("fit", [w, h]) => match (px(w)?, px(h)?) {
+                            (w, h) if w > 0.0 && h > 0.0 => Ok(ViewStep::Fit(w, h)),
+                            _ => Err(BAD),
+                        },
+                        _ => Err(BAD),
+                    }
+                })
+                .collect::<Result<Vec<ViewStep>, _>>()?,
         };
         let events = match v.get("events") {
             None => Vec::new(),
@@ -436,6 +472,7 @@ impl Request {
             import_base64,
             paste: text_of("paste")?,
             canvas,
+            view,
             log,
             out: text_of("out")?,
             out_args,
@@ -674,6 +711,13 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
     }
     if let Some((w, h)) = r.canvas {
         e.set_canvas(w, h);
+    }
+    for step in &r.view {
+        match *step {
+            ViewStep::Zoom(x, y, f) => e.zoom(x, y, f),
+            ViewStep::Pan(dx, dy) => e.pan(dx, dy),
+            ViewStep::Fit(w, h) => e.fit(w, h),
+        };
     }
     if let Some(text) = &r.paste {
         e.paste(Some(text));
