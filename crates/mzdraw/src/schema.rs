@@ -531,7 +531,7 @@ pub const OPS: &[OpSpec] = &[
             f("el", "string", false, "", "an element symbol, default C (always written in a log; the reader of mzLab requires it)"),
             f("o", "uint", false, "", "1..=3, default 1"),
             nf("s", "uint", false, "", "wedge mark 0..=3 of a single bond, narrow end at `atom`, default 0 (not written when 0; the reader of mzLab has no such field)"),
-            f("x", "number", false, BL, "the place of the new atom, with `y` (both or neither, else error.draw2.sproutPlace); without them the place is the sprout point of `atom`, which only this editor computes yet (the reader of mzLab lays such an atom out as an `atom.add` without a place): a log for another reader carries `x` and `y`; the log of this editor writes a sprout as the `atom.add` and the `bond.add` it stands for, with the place"),
+            f("x", "number", false, BL, "the place of the new atom, with `y` (both or neither, else error.draw2.sproutPlace); without them the place is the sprout point of `atom`: one bond length away, 120 degrees from its one bond, else the middle of its widest free angle. The reader of mzLab has the same rule and gives the same place, except from an atom with no bond (30 degrees here, east there) and where two free angles are equally wide (each side takes the first in its own order): a log for another reader carries `x` and `y` in those cases; the log of this editor writes a sprout as the `atom.add` and the `bond.add` it stands for, with the place"),
             f("y", "number", false, BL, "see `x`"),
         ],
         inverse: "DropAtom, DropBond, Next",
