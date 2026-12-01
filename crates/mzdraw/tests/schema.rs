@@ -308,13 +308,16 @@ fn the_table_and_the_list_of_mzlab_agree() {
     let text = std::fs::read_to_string(root().join("tests/data/mzlab_ops.txt")).unwrap();
     // the list is read at the commit the root Cargo.toml pins: a pin that moves without the list is caught here
     let pinned = std::fs::read_to_string(root().join("Cargo.toml")).unwrap();
-    let rev = pinned
-        .split("rev = \"")
-        .nth(1)
-        .unwrap()
-        .split('"')
-        .next()
-        .unwrap();
+    let revs: Vec<&str> = (pinned.split("rev = \"").skip(1))
+        .map(|r| r.split('"').next().unwrap())
+        .collect();
+    // rule 9: `mzlab-mol` and `mzlab-feat` are pinned to one commit and move together
+    assert_eq!(revs.len(), 2, "two git dependencies of mzLab");
+    assert_eq!(
+        revs[0], revs[1],
+        "mzlab-mol and mzlab-feat are pinned to the same commit"
+    );
+    let rev = revs[0];
     assert_eq!(rev.len(), 40);
     assert!(
         text.contains(rev),

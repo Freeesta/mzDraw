@@ -2,6 +2,9 @@
 //! and `stereo.group` in the shape this repository writes them. The same patch is given to the engine (`chem::draw::draw_json`,
 //! the route of `mzlab-cli mol draw`) and to the editor: the atoms end at the same places. Synthetic structures only.
 
+// (the engine is there only with the feature `mzlab`, as in `tests/cip.rs` and `tests/glue.rs`)
+#![cfg(feature = "mzlab")]
+
 use mzdraw::Editor;
 use mzlab_feat::chem::draw::draw_json;
 use serde_json::{json, Value};
