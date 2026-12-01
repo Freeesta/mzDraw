@@ -306,3 +306,26 @@ fn the_exit_of_a_batch_follows_its_summary_and_its_writer() {
     );
     assert_eq!(exit_of(r), 1);
 }
+
+#[test]
+fn what_the_import_did_not_keep_is_in_the_line_as_notes_and_a_clean_line_has_none() {
+    let lossy = r#"{"import":"CC |^1:0|","out":"smiles"}"#;
+    let (rows, _) = batch(
+        &[lossy, ETHANOL, r#"{"import":"CC |^1:0|","report":true}"#],
+        Options::default(),
+    );
+    // the same object the request alone writes on stderr
+    let alone = replay_at(lossy, 0).unwrap().notes;
+    assert_eq!(
+        rows[0]["notes"],
+        serde_json::from_str::<Value>(&alone).unwrap()
+    );
+    assert_eq!(
+        rows[0]["notes"]["imported"][0]["key"],
+        "draw2.import.cxRadicals"
+    );
+    assert!(rows[1].get("notes").is_none());
+    // with `report` the notes are in the document
+    assert!(rows[2].get("notes").is_none());
+    assert!(rows[2]["out"].as_str().unwrap().contains("cxRadicals"));
+}

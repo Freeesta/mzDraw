@@ -3,7 +3,8 @@
 //! in a newline. The exit code is the table `mzdraw::refusal::EXIT_CODES` (`docs/built/exit-codes.md`): 0 ok, 1 refused (or a verdict
 //! whose log failed), 2 stdin unreadable, 3 `pathway-check` found an error, 4 invalid request, 5 a verdict whose `expect` is false. A
 //! `draw-result/1` document with `ok` false is a verdict: it is written on stdout and the exit code says why. `MZDRAW_REQUEST_N` is
-//! the index of the request in its batch (default 0).
+//! the index of the request in its batch (default 0). What the import or the output did not keep goes to stderr as one `draw-notes/1`
+//! JSON line (plain route only).
 
 use std::io::Read;
 
@@ -52,6 +53,10 @@ fn main() {
     match mzdraw::replay::replay_at(&request, n) {
         Ok(r) => {
             print!("{}", r.text);
+            // what the import or the output did not keep, as one JSON line on stderr (the data stays on stdout)
+            if !r.notes.is_empty() {
+                eprintln!("{}", r.notes);
+            }
             std::process::exit(r.exit_code());
         }
         Err(e) => {

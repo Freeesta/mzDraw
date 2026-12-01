@@ -176,6 +176,14 @@ for (const c of fx.batches) {
   const r = spawnSync(path.join(root, "target/debug/examples/replay"), ["--batch"], { input });
   check(r.status === 2 && r.stdout.toString().split("\n").filter(Boolean).length === 1, "an unreadable stdin ends a batch with exit 2, the lines before it answered");
 }
+// what the import did not keep, on the plain route: ONE json line on stderr, the data on stdout, exit 0
+{
+  const r = spawnSync(path.join(root, "target/debug/examples/replay"), [], { input: JSON.stringify({ import: "CC |^1:0,(0,0,;1,0,)|", out: "smiles" }), encoding: "utf8" });
+  const note = JSON.parse(r.stderr);
+  check(r.status === 0 && r.stdout === "CC" && r.stderr.endsWith("\n") && r.stderr.trim().split("\n").length === 1 && note.format === "draw-notes/1" && JSON.stringify(note.imported) === JSON.stringify([{ key: "draw2.import.cxRadicals", n: 1 }, { key: "draw2.import.cxFields", n: 1 }]), "plain route: the import notes are one stderr line, the data stays on stdout");
+  const clean = spawnSync(path.join(root, "target/debug/examples/replay"), [], { input: JSON.stringify({ import: "CCO", out: "smiles" }), encoding: "utf8" });
+  check(clean.status === 0 && clean.stderr === "", "plain route: a clean import says nothing on stderr");
+}
 // a flag that is none: exit 4 and one diagnostic line naming it, nothing read
 {
   const bad = spawnSync(path.join(root, "target/debug/examples/replay"), ["--bogus"], { input: '{"out":"smiles"}\n', encoding: "utf8" });

@@ -37,6 +37,12 @@ pub struct Imported {
     pub other: usize,
     /// Enhanced-stereo groups "and" / "or": the centres are drawn with their wedges, the grouping is not kept.
     pub stereo_groups: usize,
+    /// Atoms that a CXSMILES tail marks as radicals (`^1:0,2`): the tail's radicals are not read, the atoms are drawn without
+    /// them (`draw2.import.cxRadicals`).
+    pub cx_radicals: usize,
+    /// Other fields of a CXSMILES tail that are not read (coordinates, atom labels, anything but the stereo groups, the S-groups
+    /// and the radicals, which have their own counts): the structure is drawn without them (`draw2.import.cxFields`).
+    pub cx_fields: usize,
     /// Wedged stereocentres left without a group in molfile records whose chiral flag is on (the counts line of V2000, the last
     /// field of `COUNTS` of V3000): the flag says "absolute at every wedged centre", and no group is assumed from it (E20).
     pub chiral_on: usize,
@@ -137,6 +143,8 @@ impl Imported {
             ("draw2.import.smilesMore", more),
             ("draw2.import.nameCut", self.names_cut),
             ("draw2.import.reactionTail", self.reaction_tails),
+            ("draw2.import.cxRadicals", self.cx_radicals),
+            ("draw2.import.cxFields", self.cx_fields),
         ])
         .filter(|n| n.1 > 0)
         .collect()
@@ -1039,6 +1047,67 @@ fn read(text: &str, limit: usize) -> Result<(Document, Imported), &'static str> 
     checked(all, info, "error.draw2.smiles")
 }
 
+/// What a CXSMILES tail (the text after the SMILES: blanks, then `|...|`) holds that is not read, as (atoms marked as radicals,
+/// other fields, S-groups: `Sg:` and `SgD:`, counted as the S-groups of a molfile). The fields are separated by commas outside the brackets of the coordinates (`(x,y,z;...)`) and the dollars of
+/// the labels (`$...$`); a field starts with `(`, `$` or a head that ends in `:` (`&1:`, `^1:`, `c:`), and a piece without one
+/// goes on with the list of the field before it. The stereo groups (`a:`, `&n:`, `on:`) are read and are not counted.
+fn cx_unread(tail: &str) -> (usize, usize, usize) {
+    let Some(body) = tail.trim_start_matches([' ', '\t']).strip_prefix('|') else {
+        return (0, 0, 0);
+    };
+    let body = body.find('|').map_or(body, |end| &body[..end]);
+    let (mut pieces, mut from, mut round, mut dollar) = (Vec::new(), 0, 0usize, false);
+    for (i, c) in body.char_indices() {
+        match c {
+            '$' => dollar = !dollar,
+            '(' if !dollar => round += 1,
+            ')' if !dollar => round = round.saturating_sub(1),
+            ',' if !dollar && round == 0 => {
+                pieces.push(&body[from..i]);
+                from = i + 1;
+            }
+            _ => {}
+        }
+    }
+    pieces.push(&body[from..]);
+    #[derive(PartialEq)]
+    enum Field {
+        Group,
+        Radical,
+        Sgroup,
+        Other,
+    }
+    let number = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+    let (mut radicals, mut fields, mut groups, mut last) = (0, 0, 0, Field::Other);
+    for piece in pieces.into_iter().filter(|p| !p.trim().is_empty()) {
+        let head = match piece.chars().next() {
+            Some('(' | '$') => None,
+            // an atom of a list that goes on (`Sg:n:1,2,4::ht`: the `4::ht` is no head)
+            Some(c) if c.is_ascii_digit() => None,
+            _ => piece.split_once(':').map(|(head, _)| head),
+        };
+        let opens = piece.starts_with(['(', '$']) || head.is_some();
+        if !opens {
+            // one more atom of the list of the field before it
+            radicals += usize::from(last == Field::Radical);
+            continue;
+        }
+        last = match head {
+            Some("a") => Field::Group,
+            Some(h) if (h.starts_with('&') || h.starts_with('o')) && number(&h[1..]) => {
+                Field::Group
+            }
+            Some(h) if h.starts_with('^') && number(&h[1..]) => Field::Radical,
+            Some("Sg" | "SgD") => Field::Sgroup,
+            _ => Field::Other,
+        };
+        radicals += usize::from(last == Field::Radical);
+        groups += usize::from(last == Field::Sgroup);
+        fields += usize::from(last == Field::Other);
+    }
+    (radicals, fields, groups)
+}
+
 /// One molecule of a SMILES (with its CXSMILES tail): its dative bonds (`->`, `<-`, `rsmiles::datives`) made bonds of the kind
 /// `dative` from the donor to the acceptor, its R groups and its atom maps read. `None` when the reader refuses it.
 fn smiles_molecule(smiles: &str, info: &mut Imported) -> Option<Document> {
@@ -1049,6 +1118,11 @@ fn smiles_molecule(smiles: &str, info: &mut Imported) -> Option<Document> {
     let plain = plain + tail;
     let (clean, labels) = formats::r_atoms(&plain);
     let m = Mol::from_smiles(&clean).ok()?;
+    // what the tail holds beyond the stereo groups is not read: said, never dropped without a word
+    let (radicals, fields, groups) = cx_unread(tail);
+    info.cx_radicals += radicals;
+    info.cx_fields += fields;
+    info.sgroups += groups;
     let (mut d, placeholder) = labelled(&m, labels, info);
     d.set_maps(crate::maps::of_smiles(&plain), info);
     info.placeholder |= placeholder;
@@ -1521,5 +1595,39 @@ mod size_tests {
         let mut free = Imported::default();
         free.atoms_read.limit = usize::MAX;
         assert_eq!(admit(&mut free, 10 * MAX_ATOMS), Ok(()));
+    }
+
+    #[test]
+    fn what_a_cxsmiles_tail_holds_and_is_not_read_is_counted() {
+        // (radicals, other fields, S-groups). Nothing but stereo groups: read, nothing to say
+        assert_eq!(cx_unread(" |a:1,&1:3,5,o2:7|"), (0, 0, 0));
+        assert_eq!(cx_unread(""), (0, 0, 0));
+        assert_eq!(cx_unread(" a name, with: commas"), (0, 0, 0));
+        // radicals: one per atom listed, over more than one field
+        assert_eq!(cx_unread(" |^1:0|"), (1, 0, 0));
+        assert_eq!(cx_unread("\t|^1:0,2,^2:4|"), (3, 0, 0));
+        // coordinates and labels are one field each, whatever commas and colons they hold
+        assert_eq!(cx_unread(" |(0,0,;1.5,0,;3,0,)|"), (0, 1, 0));
+        assert_eq!(cx_unread(" |$;a,b:c;$|"), (0, 1, 0));
+        assert_eq!(cx_unread(" |$_AV:;x;$,c:1,3,t:5|"), (0, 3, 0));
+        // the positional variation `m:` and the hierarchy `SgH:` are fields the drawing has no place for
+        assert_eq!(cx_unread(" |m:1:0.2,SgH:1:0|"), (0, 2, 0));
+        // S-groups are counted as those of a molfile, a list of atoms going on after its head
+        assert_eq!(cx_unread(" |Sg:n:1,2,4::ht,SgD:0:note:::::|"), (0, 0, 2));
+        // all together, the groups not counted
+        assert_eq!(
+            cx_unread(" |&1:1,(0,0,;1,0,),^1:2,3,$;;R$,o1:0|"),
+            (2, 2, 0)
+        );
+        // on a structure: drawn without them, said
+        let (d, info) = import("C[CH2] |^1:1,(0,0,;1.5,0,)|").unwrap();
+        assert_eq!((d.atoms.len(), info.cx_radicals, info.cx_fields), (2, 1, 1));
+        let notes = info.notes();
+        assert!(notes.contains(&("draw2.import.cxRadicals", 1)));
+        assert!(notes.contains(&("draw2.import.cxFields", 1)));
+        let (_, info) = import("C[C@H](O)F |&1:1|").unwrap();
+        assert_eq!((info.cx_radicals, info.cx_fields, info.sgroups), (0, 0, 0));
+        let (_, info) = import("*CC(*)C |$star_e;;;star_e;$,Sg:n:1,2,4::ht|").unwrap();
+        assert_eq!((info.cx_fields, info.sgroups), (1, 1));
     }
 }
