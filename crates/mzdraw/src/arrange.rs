@@ -1,7 +1,7 @@
-//! Arranging the selection: align on an edge, distribute with equal gaps, turn by a typed angle, nudge (a scale waits for `atoms.xy`). Each command is
-//! planned here as existing operations only (`move`, `rotate`), so the log of a page replays natively
+//! Arranging the selection: align on an edge, distribute with equal gaps, turn by a typed angle, nudge, scale by a factor. Each command is
+//! planned here as existing operations only (`move`, `rotate`, `atoms.xy`), so the log of a page replays natively
 //! to the same bytes and every step has the exact inverse of its operations. The commands are `align:left|centre|right|top|middle|
-//! bottom`, `distribute:h|v`, `rotate:<deg>` and `nudge:<dx>,<dy>`; the arguments `atoms` and `objects` of a command
+//! bottom`, `distribute:h|v`, `rotate:<deg>`, `nudge:<dx>,<dy>` and `scale:<f>`; the arguments `atoms` and `objects` of a command
 //! name what it acts on (the page leaves them out: it acts on the selection, or on everything when nothing is selected).
 //!
 //! The unit that moves is an *item*: a connected piece (an atom of the selection stands for its whole structure), or one selected object. An item's box is the box of
@@ -34,7 +34,13 @@ pub enum Cmd {
     Distribute(bool),
     Rotate(f64),
     Nudge(f64, f64),
+    /// The factor the atoms are scaled by about the centre of their box.
+    Scale(f64),
 }
+
+/// The smallest and the largest factor `scale:<f>` takes.
+pub const SCALE_MIN: f64 = 0.01;
+pub const SCALE_MAX: f64 = 100.0;
 
 /// The largest angle (degrees) or shift (bond lengths) a command takes; a larger one is refused. An angle is taken modulo 360, so
 /// `rotate:360` changes nothing and `rotate:1e6` is a turn by 280 degrees.
@@ -42,7 +48,7 @@ const LIMIT: f64 = MAX_COORD;
 
 /// Whether `name` is written as an arrange command (it may still be refused by `parse`).
 pub fn is_arrange(name: &str) -> bool {
-    ["align:", "distribute:", "rotate:", "nudge:"]
+    ["align:", "distribute:", "rotate:", "nudge:", "scale:"]
         .iter()
         .any(|p| name.starts_with(p))
 }
@@ -74,6 +80,11 @@ pub fn parse(name: &str) -> Result<Cmd, Refusal> {
             _ => Err("error.draw2.command"),
         },
         "rotate" => num(rest).map(Cmd::Rotate).ok_or("error.draw2.arrangeAngle"),
+        // a factor: a finite number from `SCALE_MIN` to `SCALE_MAX` (zero, a negative number and a word are none)
+        "scale" => num(rest)
+            .filter(|f| (SCALE_MIN..=SCALE_MAX).contains(f))
+            .map(Cmd::Scale)
+            .ok_or("error.draw2.arrangeScale"),
         "nudge" => {
             let both = rest
                 .split_once(',')
@@ -231,6 +242,28 @@ pub fn plan(doc: &Document, cmd: Cmd, atoms: &[u32], objects: &[u32]) -> Result<
                 }]
             })
         }
+        Cmd::Scale(f) => {
+            if atoms.is_empty() {
+                return Err("error.draw2.arrangeAtoms");
+            }
+            // acts on exactly the atoms named, about the centre of their box: each atom goes to the centre plus `f` times its
+            // distance from it, one `atoms.xy` with the atoms whose place changes (rounded to the document); a factor of 1, or
+            // atoms on one point, changes nothing
+            let (x, y) = centre(doc, atoms)?;
+            let (mut ids, mut xy) = (Vec::new(), Vec::new());
+            for a in atoms.iter().filter_map(|&i| doc.atom(i)) {
+                let to = (round4(x + (a.x - x) * f), round4(y + (a.y - y) * f));
+                if to != (a.x, a.y) {
+                    ids.push(a.id);
+                    xy.push(to);
+                }
+            }
+            Ok(if ids.is_empty() {
+                Vec::new()
+            } else {
+                vec![Op::AtomsXy { atoms: ids, xy }]
+            })
+        }
         Cmd::Align(edge) => {
             let its = items(doc, atoms, objects)?;
             if its.len() < 2 {
@@ -351,6 +384,7 @@ impl Editor {
             Cmd::Distribute(_) => "draw2.say.distributed",
             Cmd::Rotate(_) => "draw2.say.rotated",
             Cmd::Nudge(..) => "draw2.say.nudged",
+            Cmd::Scale(_) => "draw2.say.scaled",
         };
         let what = name.split_once(':').map_or("", |p| p.1).to_string();
         let guard = crate::stereo_guard::before(self.doc(), &ops);

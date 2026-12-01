@@ -1247,6 +1247,32 @@ try {
     await tool(pg, "undo"); eq(await save(), start);
   });
 
+  await step("scale (arrange): the field Scale by scales everything, or the selection, about its centre by keyboard and after a mouse click; one undo step, the bytes of the command scale; a factor that is none is refused in words", async () => {
+    const gold = JSON.parse(readFileSync(path.join(root, "tests/data/log/arrange.json"), "utf8")).cases;
+    const g = name => gold.find(c => c.name === name);
+    await pg.evaluate(text => /** @type {any} */ (window).MZDRAW.open(text), gold[0].request.import); await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 9, objects: 1 });
+    const start = await pg.evaluate("window.MZDRAW.save('mzdraw')"), save = () => pg.evaluate("window.MZDRAW.save('mzdraw')");
+    // keyboard: nothing selected, the factor typed in its field, Enter
+    await pg.focus("#d2-canvas"); await pg.keyboard.press("Escape");
+    await reveal(pg, "#d2-scale"); await pg.focus("#d2-scale"); await pg.keyboard.type("1.5"); await pg.keyboard.press("Enter"); await frames(pg);
+    eq(await save(), g("whole drawing: scale by 1.5").out.mzdraw);
+    eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.scaled', { what: '1.5' })"));
+    await shot(pg, "arrange-scale");
+    await tool(pg, "undo"); eq(await save(), start);                               // one step
+    // a factor that is none is refused in words and nothing changes
+    for (const bad of ["0", "abc", "1000"]) {
+      await reveal(pg, "#d2-scale"); await pg.fill("#d2-scale", bad); await pg.press("#d2-scale", "Enter"); await frames(pg);
+      eq(await pg.getAttribute("#d2-scale", "aria-invalid"), "true"); eq(await save(), start);
+      eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('error.draw2.arrangeScale')"));
+    }
+    await pg.keyboard.press("Escape"); await pg.focus("#d2-canvas");
+    // mouse: a click on the canvas away from everything, then the field: the whole drawing again, the same bytes
+    await tool(pg, "select"); await pg.mouse.click(cx, cy + 300); await want(pg, { selected: 0 });
+    await reveal(pg, "#d2-scale"); await pg.click("#d2-scale"); await pg.fill("#d2-scale", "1.5"); await pg.press("#d2-scale", "Enter"); await frames(pg);
+    eq(await save(), g("whole drawing: scale by 1.5").out.mzdraw);
+    await tool(pg, "undo"); eq(await save(), start);
+  });
+
   await step("clean up (arch-std-15): Ctrl+L, the button Clean up by keyboard and by mouse lay a drawing out of shape out again; one undo step each, the bytes of the command clean, a clean drawing says so", async () => {
     const gold = JSON.parse(readFileSync(path.join(root, "tests/data/log/clean-up.json"), "utf8")).cases.find(c => c.name === "page: a drawing out of shape, cleaned whole");
     const save = () => pg.evaluate("window.MZDRAW.save('mzdraw')"), live = () => pg.innerText("#d2-live");
@@ -2210,6 +2236,29 @@ try {
     await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: px, y: py, pointerType: "pen", button: "left", buttons: 0, clickCount: 1 });
     await frames(pg);
     eq(await save(), g("whole drawing: distribute across"));
+    await tool(pg, "undo"); eq(await save(), start);
+  });
+
+  await step("tablet with a pen and a finger: the field Scale by scales the drawing after a pen tap and after a finger tap on the field; the bytes of the command, each undone", async () => {
+    const gold = JSON.parse(readFileSync(path.join(root, "tests/data/log/arrange.json"), "utf8")).cases;
+    const want15 = gold.find(c => c.name === "whole drawing: scale by 1.5").out.mzdraw;
+    await pg.evaluate(text => /** @type {any} */ (window).MZDRAW.open(text), gold[0].request.import); await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 9, objects: 1 });
+    const save = () => pg.evaluate("window.MZDRAW.save('mzdraw')"), start = await save();
+    const cdp = await pg.context().newCDPSession(pg);
+    // a pen taps the field (the pen first: a finger right after a pen is a resting palm), the factor is typed, Enter
+    await reveal(pg, "#d2-scale");
+    const b = await pg.locator("#d2-scale").boundingBox(), px = b.x + b.width / 2, py = b.y + b.height / 2;
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: px, y: py, pointerType: "pen", button: "none", buttons: 0 });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: px, y: py, pointerType: "pen", button: "left", buttons: 1, clickCount: 1 });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: px, y: py, pointerType: "pen", button: "left", buttons: 0, clickCount: 1 });
+    await pg.fill("#d2-scale", "1.5"); await pg.press("#d2-scale", "Enter"); await frames(pg);
+    eq(await save(), want15);
+    await shot(pg, "arrange-scale-touch");
+    await tool(pg, "undo"); eq(await save(), start);
+    // a finger taps the field
+    await hold(pg, 800);
+    await reveal(pg, "#d2-scale"); await pg.tap("#d2-scale"); await pg.fill("#d2-scale", "1.5"); await pg.press("#d2-scale", "Enter"); await frames(pg);
+    eq(await save(), want15);
     await tool(pg, "undo"); eq(await save(), start);
   });
 
