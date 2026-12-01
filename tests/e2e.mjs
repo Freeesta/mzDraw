@@ -1351,6 +1351,46 @@ try {
     await tool(pg, "undo"); eq(await save(), start);
   });
 
+  await step("core:align (align to a core): the first acid is selected with a marquee, the button Turn others to selection by keyboard and by mouse turns the two other acids to it; one undo step, the bytes of the command, the live line; with nothing selected it is refused in words", async () => {
+    const gold = JSON.parse(readFileSync(path.join(root, "tests/data/log/core-align.json"), "utf8")).cases[0];
+    const save = () => pg.evaluate("window.MZDRAW.save('mzdraw')"), live = () => pg.innerText("#d2-live");
+    const say = (key, what) => pg.evaluate(([k, w]) => /** @type {any} */ (window).I18N.t(k, { what: w }), [key, what]);
+    await pg.evaluate(text => /** @type {any} */ (window).MZDRAW.open(text), gold.request.import); await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 14 });
+    const start = await save(), BT = '[data-testid="d2-core:align"]';
+    // where the first acid is on the screen: the first primitive of the display list is the line of its first bond (two carbons)
+    const box = async () => {
+      const bb = await pg.locator("#d2-canvas").boundingBox(), sc = await pg.evaluate("Array.from(window.MZDRAW.scene()).slice(0, 5)"), a = JSON.parse(await save()).atoms;
+      eq(sc[0], 1);
+      const unit = Math.hypot(sc[3] - sc[1], sc[4] - sc[2]) / Math.hypot(a[1].x - a[0].x, a[1].y - a[0].y);
+      const at = q => [bb.x + sc[1] + unit * (q.x - a[0].x), bb.y + sc[2] - unit * (q.y - a[0].y)];
+      const pts = a.slice(0, 4).map(at), xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), m = 0.45 * unit;
+      return [[Math.min(...xs) - m, Math.min(...ys) - m], [Math.max(...xs) + m, Math.max(...ys) + m]];
+    };
+    // mouse: a marquee round the first acid selects its four atoms and three bonds; keyboard: the button by its focus, Enter
+    const [p, q] = await box();
+    await pg.mouse.move(...p); await pg.mouse.down(); await pg.mouse.move((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, { steps: 4 }); await pg.mouse.move(...q, { steps: 4 }); await pg.mouse.up();
+    await want(pg, { selected: 7 });
+    await reveal(pg, BT); await shot(pg, "core-align-before");
+    await pg.focus(BT); await pg.keyboard.press("Enter"); await frames(pg);
+    eq(await save(), gold.out.mzdraw); eq(await live(), await say("draw2.say.coreAligned", "2"));
+    await pg.keyboard.press("Escape"); await shot(pg, "core-align");
+    // once more: they lie that way already, no step is added (one undo gives the start back)
+    await reveal(pg, BT); await pg.focus(BT); await pg.keyboard.press("Enter"); await frames(pg);
+    eq(await save(), gold.out.mzdraw); eq(await live(), await say("draw2.say.arrangedSame", ""));
+    await pg.keyboard.press("Escape"); await tool(pg, "undo"); eq(await save(), start);
+    // mouse: a click on the button (the selection is still the first acid)
+    await want(pg, { selected: 7 });
+    await tool(pg, "core:align"); await frames(pg);
+    eq(await save(), gold.out.mzdraw);
+    const log = JSON.parse(await pg.evaluate("window.MZDRAW.save('log')"));
+    eq(log[log.length - 1].op, "atoms.xy");
+    await tool(pg, "undo"); eq(await save(), start);
+    // nothing selected: there is no core, said in words, nothing changes
+    await pg.focus("#d2-canvas"); await pg.keyboard.press("Escape"); await want(pg, { selected: 0 });
+    await tool(pg, "core:align"); await frames(pg);
+    eq(await save(), start); eq(await live(), await pg.evaluate("I18N.t('error.draw2.coreAtoms')"));
+  });
+
   await step("clean up (arch-std-15): Ctrl+L, the button Clean up by keyboard and by mouse lay a drawing out of shape out again; one undo step each, the bytes of the command clean, a clean drawing says so", async () => {
     const gold = JSON.parse(readFileSync(path.join(root, "tests/data/log/clean-up.json"), "utf8")).cases.find(c => c.name === "page: a drawing out of shape, cleaned whole");
     const save = () => pg.evaluate("window.MZDRAW.save('mzdraw')"), live = () => pg.innerText("#d2-live");
@@ -2364,6 +2404,36 @@ try {
     await hold(pg, 800);
     await reveal(pg, "#d2-scale"); await pg.tap("#d2-scale"); await pg.fill("#d2-scale", "1.5"); await pg.press("#d2-scale", "Enter"); await frames(pg);
     eq(await save(), want15);
+    await tool(pg, "undo"); eq(await save(), start);
+  });
+
+  await step("tablet with a pen and a finger: a pen marquee selects the first acid, a finger tap on Turn others to selection turns the other acids to it; the bytes of the command, undone", async () => {
+    const gold = JSON.parse(readFileSync(path.join(root, "tests/data/log/core-align.json"), "utf8")).cases[0];
+    const save = () => pg.evaluate("window.MZDRAW.save('mzdraw')"), live = () => pg.innerText("#d2-live");
+    const say = (key, what) => pg.evaluate(([k, w]) => /** @type {any} */ (window).I18N.t(k, { what: w }), [key, what]);
+    await pg.evaluate(text => /** @type {any} */ (window).MZDRAW.open(text), gold.request.import); await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 14 });
+    const start = await save(), BT = '[data-testid="d2-core:align"]';
+    // where the first acid is on the screen: the first primitive of the display list is the line of its first bond (two carbons)
+    const box = async () => {
+      const bb = await pg.locator("#d2-canvas").boundingBox(), sc = await pg.evaluate("Array.from(window.MZDRAW.scene()).slice(0, 5)"), a = JSON.parse(await save()).atoms;
+      eq(sc[0], 1);
+      const unit = Math.hypot(sc[3] - sc[1], sc[4] - sc[2]) / Math.hypot(a[1].x - a[0].x, a[1].y - a[0].y);
+      const at = q => [bb.x + sc[1] + unit * (q.x - a[0].x), bb.y + sc[2] - unit * (q.y - a[0].y)];
+      const pts = a.slice(0, 4).map(at), xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), m = 0.45 * unit;
+      return [[Math.min(...xs) - m, Math.min(...ys) - m], [Math.max(...xs) + m, Math.max(...ys) + m]];
+    };
+    const cdp = await pg.context().newCDPSession(pg);
+    const pen = (type, x, y) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" && !down ? "none" : "left", buttons: down ? 1 : 0, clickCount: 1 });
+    let down = false;
+    const [p, q] = await box();
+    await pen("mouseMoved", ...p); down = true; await pen("mousePressed", ...p);
+    await pen("mouseMoved", (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); await pen("mouseMoved", ...q);
+    down = false; await pen("mouseReleased", ...q);
+    await want(pg, { selected: 7 });
+    await hold(pg, 800);                                                    // a finger right after a pen is a resting palm
+    await reveal(pg, BT); await pg.tap(BT); await frames(pg);
+    eq(await save(), gold.out.mzdraw); eq(await live(), await say("draw2.say.coreAligned", "2"));
+    await shot(pg, "core-align-touch");
     await tool(pg, "undo"); eq(await save(), start);
   });
 
@@ -5860,6 +5930,39 @@ try {
       await pg.focus("#d2-canvas");
       await pg.keyboard.press("="); await want(pg, { atoms: 3, bonds: 2 });
       eq(await els(), "CCO");
+    });
+    await step("sprout on a substituted ring atom: three free angles are equally wide and the new atom goes outside the ring, by the key Alt+O over the atom with the mouse and with a pen, and by a tap of a finger with the bond tool; the place of the command, one undo step each", async () => {
+      const gold = JSON.parse(readFileSync(path.join(root, "tests/data/log/sprout.json"), "utf8")).cases;
+      const want_o = JSON.parse(gold.find(c => c.name === "a tie of free angles on a substituted ring atom: the oxygen goes outside the ring").out.mzdraw).atoms.at(-1);
+      const want_c = JSON.parse(gold.find(c => c.name === "a tie of free angles on a substituted ring atom: a carbon by default, outside the ring").out.mzdraw).atoms.at(-1);
+      const fresh = async () => { await tool(pg, "clear"); await want(pg, { atoms: 0 }); await reveal(pg, "#d2-text"); await pg.fill("#d2-text", "CC1CCCCC1"); await pg.click("#d2-add"); await want(pg, { atoms: 7 }); await frames(pg); };
+      // where an atom is on the screen: the first primitive of the display list is the line of the first bond (two carbons, atoms 1 and 2)
+      const px = async k => { const bb = await pg.locator("#d2-canvas").boundingBox(), sc = await pg.evaluate("Array.from(window.MZDRAW.scene()).slice(0, 5)"), a = (await doc()).atoms; eq(sc[0], 1); const unit = Math.hypot(sc[3] - sc[1], sc[4] - sc[2]) / Math.hypot(a[1].x - a[0].x, a[1].y - a[0].y); return [bb.x + sc[1] + unit * (a[k].x - a[0].x), bb.y + sc[2] - unit * (a[k].y - a[0].y)]; };
+      // the new atom relative to the atom it sprouts from, as in the golden of the command (the page places the structure where it likes)
+      const base = JSON.parse(gold.find(c => c.name.startsWith("a tie of free angles on a substituted ring atom: the oxygen")).out.mzdraw).atoms[1];
+      const rel = async () => { const a = (await doc()).atoms, f = a[1], n = a.at(-1); return [n.el, Math.round((n.x - f.x) * 1000) / 1000, Math.round((n.y - f.y) * 1000) / 1000]; };
+      const delta = w => [w.el, Math.round((w.x - base.x) * 1000) / 1000, Math.round((w.y - base.y) * 1000) / 1000];
+      // mouse: the pointer over the ring atom that carries the methyl, Alt+O
+      await fresh(); await tool(pg, "bond:1");
+      let [x, y] = await px(1); await pg.mouse.move(x, y, { steps: 3 }); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Alt+o"); await want(pg, { atoms: 8, bonds: 8 });
+      eq(await rel(), delta(want_o));
+      await shot(pg, "sprout-tie-outside");
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 7, bonds: 7 });                 // one undo step
+      // a pen that hovers over the atom
+      await pg.mouse.move(5, 5);
+      const cdp = await ctx.newCDPSession(pg);
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, pointerType: "pen", button: "none", buttons: 0 });
+      penAt = await pg.evaluate("performance.now()");
+      await pg.focus("#d2-canvas"); await pg.keyboard.press("Alt+o"); await want(pg, { atoms: 8, bonds: 8 });
+      eq(await rel(), delta(want_o));
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 7, bonds: 7 });
+      // a finger: a tap on the atom with the bond tool sprouts a carbon at the same place
+      await palmOver(pg, penAt);
+      [x, y] = await px(1);
+      await pg.touchscreen.tap(x, y); await want(pg, { atoms: 8, bonds: 8 });
+      eq(await rel(), delta(want_c));
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 7, bonds: 7 });
     });
     // speed-02: ring keys: R a ring of six, Shift+R benzene, Shift+3..8 a ring of that size, fused on the bond under the pointer or sharing the atom
     await step("ring keys by mouse: over the bond of ethane Shift+R fuses a benzene ring, over a bond of that ring R fuses a ring of six and Shift+5 a ring of five; over an atom R shares it; one undo step each; with a ring tool active the keys act and the tool stays; the help lists them", async () => {

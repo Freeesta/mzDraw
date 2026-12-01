@@ -58,6 +58,7 @@ pub(crate) fn known(name: &str) -> bool {
                 | "save"
                 | "lonepairs"
                 | "clean"
+                | "core:align"
         )
 }
 
@@ -88,6 +89,9 @@ pub(crate) fn check(name: &str, args: &Value) -> Result<(), &'static str> {
     }
     if name == "clean" {
         return clean_args(args).map(|_| ());
+    }
+    if name == "core:align" {
+        return core_args(args).map(|_| ());
     }
     if name == "pathway:anchor" || name == "pathway:route" {
         return pathway_args(name, args).map(|_| ());
@@ -210,6 +214,21 @@ fn clean_args(args: &Value) -> Result<Vec<u32>, &'static str> {
     match arrange_args(args)? {
         (atoms, objects) if objects.is_empty() && args.get("objects").is_none() => Ok(atoms),
         _ => Err("error.draw2.request"),
+    }
+}
+
+/// The arguments of `core:align`: `{"atoms":[ID,...]}` (the core, atoms of the drawing) or `{"template":TEXT}` (a structure text
+/// of at most 100 000 characters), never both, nothing else. Neither, or an empty list, is no core: the command then refuses with
+/// `error.draw2.coreAtoms` (the selection is the page's affair, not a request's).
+fn core_args(args: &Value) -> Result<(Vec<u32>, Option<String>), &'static str> {
+    const BAD: &str = "error.draw2.request";
+    let obj = args.as_object().ok_or(BAD)?;
+    match obj.get("template") {
+        None => clean_args(args).map(|atoms| (atoms, None)),
+        Some(Value::String(t)) if obj.len() == 1 && !t.trim().is_empty() && t.len() <= 100_000 => {
+            Ok((Vec::new(), Some(t.clone())))
+        }
+        Some(_) => Err(BAD),
     }
 }
 
@@ -415,6 +434,15 @@ pub(crate) fn run(e: &mut Editor, name: &str, args: &Value) -> Result<(), OpErro
             atoms = e.over.sel_atoms.clone();
         }
         return e.clean_up(&atoms);
+    }
+    if name == "core:align" {
+        let (atoms, template) = core_args(args).map_err(bad)?;
+        if let Some(text) = template {
+            return e.core_align_to(&text);
+        }
+        // no atoms named is no core (`error.draw2.coreAtoms`): a request never falls back on the selection of a session, which
+        // only the page's button uses (`Editor::core_align`)
+        return e.core_align_on(&atoms);
     }
     if name == "pathway:anchor" || name == "pathway:route" {
         let id = pathway_args(name, args).map_err(bad)?;

@@ -147,3 +147,9 @@ fn a_bad_view_names_the_field() {
         assert_eq!(e.exit_code(), 4);
     }
 }
+
+#[test]
+fn a_null_view_is_no_view_as_the_request_reader_takes_it() {
+    let r = json!({"import": "CC", "view": null, "out": "smiles"});
+    assert_eq!(replay(&r.to_string()).unwrap(), "CC");
+}

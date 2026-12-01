@@ -607,6 +607,10 @@ impl Fields<'_> {
     pub(crate) fn runs(&self, k: &str) -> Result<Option<Vec<crate::runs::Run>>, ()> {
         self.opt(k, |v| crate::runs::from_value(v).ok())
     }
+    /// Whether the field is there with a value (`null` is an absent field, as for every other field).
+    pub(crate) fn given(&self, k: &str) -> bool {
+        self.0.get(k).is_some_and(|v| !v.is_null())
+    }
     pub(crate) fn ids(&self, k: &str) -> Result<Vec<u32>, ()> {
         let list = self.opt(k, |v| {
             v.as_array()?
@@ -660,12 +664,30 @@ impl Op {
             "number" => x.as_f64().is_some(),
             "string" | "enum" => x.is_string(),
             "bool" => x.is_boolean(),
-            "uint[]" | "string[][2]" | "json[]" => x.is_array(),
+            // a list of ids, and a list of pairs of ids (the bonds of `bond.set` by their two atoms)
+            "uint[]" => (x.as_array()).is_some_and(|l| l.iter().all(|i| i.as_u64().is_some())),
+            "uint[][2]" => x.as_array().is_some_and(|l| {
+                (l.iter()).all(|p| {
+                    (p.as_array())
+                        .is_some_and(|p| p.len() == 2 && p.iter().all(|i| i.as_u64().is_some()))
+                })
+            }),
+            "string[][2]" | "json[]" => x.is_array(),
             _ => true,
         };
         let absent = |k: &str| matches!(obj.get(k), None | Some(Value::Null));
         if let Some(f) = spec.fields.iter().find(|f| f.required && absent(f.key)) {
             return Some(f.key.to_string());
+        }
+        // `atom.set` and `bond.set` take one `id` or a list (`ids`, `bonds`): with neither, the `id` is what is missing; with a
+        // list, the list is looked at below and a missing `id` is not to blame
+        let lists =
+            |k: &str| matches!(k, "ids" | "bonds") && spec.fields.iter().any(|f| f.key == k);
+        if spec.fields.iter().any(|f| lists(f.key))
+            && absent("id")
+            && spec.fields.iter().all(|f| !lists(f.key) || absent(f.key))
+        {
+            return Some("id".into());
         }
         (spec.fields.iter())
             .find(|f| !absent(f.key) && !fits(f.ty, &obj[f.key]))
@@ -689,15 +711,15 @@ impl Op {
                 o: g.u("o")?.unwrap_or(1),
                 s: g.u("s")?.unwrap_or(0),
             },
-            "atom.set" if g.0.get("ids").is_some() => Op::Each {
+            "atom.set" if g.given("ids") => Op::Each {
                 ids: g.ids("ids")?,
                 pairs: Vec::new(),
                 single: g.u("id")?,
                 set: Box::new(Self::read(&Fields(&listless(g.0)), name)?),
             },
-            "bond.set" if g.0.get("ids").is_some() || g.0.get("bonds").is_some() => Op::Each {
+            "bond.set" if g.given("ids") || g.given("bonds") => Op::Each {
                 ids: g.ids("ids")?,
-                pairs: match g.0.get("bonds") {
+                pairs: match g.0.get("bonds").filter(|l| !l.is_null()) {
                     None => Vec::new(),
                     Some(l) => (l.as_array().ok_or(())?.iter())
                         .map(|p| {
@@ -891,6 +913,10 @@ impl Op {
         })
     }
 }
+
+/// The most targets of one `atom.set` or `bond.set` with a list (`ids`, `bonds`): a longer list is refused whole
+/// (`error.draw2.targets`), so one operation cannot ask for an unbounded step.
+pub const MAX_TARGETS: usize = 10_000;
 
 /// The object of a `set` operation with a list of targets, as the single operation it stands for: without `ids` and `bonds`,
 /// with the id 0 when it carries none (the id of the single operation is not used by `Op::Each`).
@@ -1565,8 +1591,9 @@ impl Document {
                 single,
                 set,
             } => {
-                // one target `id` or a list, never both, and a list names at least one
-                if single.is_some() || (ids.is_empty() && pairs.is_empty()) {
+                // one target `id` or a list, never both; a list names at least one target and at most `MAX_TARGETS`
+                let n = ids.len() + pairs.len();
+                if single.is_some() || n == 0 || n > MAX_TARGETS {
                     return err("error.draw2.targets", single.unwrap_or(0));
                 }
                 let mut targets = ids.clone();
