@@ -200,11 +200,15 @@ fn the_room_does_not_depend_on_the_engine() {
         e.style.values,
         &e.style.adducts,
         &[],
-        e.style.titles,
+        mzdraw::values::Legend::of(&e.style),
     );
     assert!(shown.iter().all(|c| c.lines.len() == 1));
-    let room =
-        mzdraw::values::captions_room(e.doc(), e.style.values, &e.style.adducts, e.style.titles);
+    let room = mzdraw::values::captions_room(
+        e.doc(),
+        e.style.values,
+        &e.style.adducts,
+        mzdraw::values::Legend::of(&e.style),
+    );
     assert!(room.iter().all(|c| c.lines.len() == 3), "{room:?}");
     assert!(room[0].lines[0].starts_with("[M+H]+ 8888.8888"));
 }
