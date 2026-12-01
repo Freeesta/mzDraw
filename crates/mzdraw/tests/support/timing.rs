@@ -90,3 +90,34 @@ pub fn best_of_pair(
     }
     (a, b)
 }
+
+/// The least CPU times of `N` closures, each run in turns with the others (after `warm` runs of each that are not timed), for at
+/// least `min_runs` rounds and, while `ok` still says no, for up to `max_runs` rounds. Noise only ever adds time, so the least of
+/// more rounds can only come closer to the cost of the code: a bound that the code keeps holds as soon as one round of each
+/// has run clean, and a bound that the code breaks is broken by every round, so it is still broken after `max_runs`. The bound is
+/// the caller's `ok` and is never changed by this; only the number of rounds that a loaded machine may need is not fixed.
+pub fn best_of_set<const N: usize>(
+    warm: usize,
+    min_runs: usize,
+    max_runs: usize,
+    fs: &mut [&mut dyn FnMut(); N],
+    ok: impl Fn(&[Duration; N]) -> bool,
+) -> [Duration; N] {
+    for _ in 0..warm {
+        for f in fs.iter_mut() {
+            f();
+        }
+    }
+    let mut best = [Duration::MAX; N];
+    for round in 1..=max_runs.max(min_runs) {
+        for (f, b) in fs.iter_mut().zip(best.iter_mut()) {
+            let w = Watch::start();
+            f();
+            *b = (*b).min(w.elapsed());
+        }
+        if round >= min_runs && ok(&best) {
+            break;
+        }
+    }
+    best
+}

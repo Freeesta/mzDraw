@@ -209,21 +209,38 @@ fn a_smiles_above_the_cap_is_refused_before_the_layout_that_costs_the_time() {
     assert!(refused < laid_out);
 }
 
-/// The CPU time of the import of a text, the least of a few runs.
-fn cost(text: &str) -> Duration {
-    timing::best_of(1, 3, || {
-        import(text).unwrap();
-    })
-}
-
 /// A growth test: four times the atoms takes less than eight times the time (linear is four, quadratic sixteen); the little extra
-/// takes up what the clock cannot resolve.
+/// takes up what the clock cannot resolve. The two imports are taken in turns on the CPU clock of the thread (after one that is not
+/// timed), the least of each is the cost, and the rounds go on (5 at least, 30 at most) until the bound holds: noise only adds time,
+/// so a loaded machine that slowed the big runs for a while gets the rounds it needs to have a clean one, and a quadratic import
+/// breaks the bound in every round and fails after the last.
 fn grows_like_the_size(what: &str, small: &str, big: &str) {
-    let (s, b) = (cost(small), cost(big));
-    eprintln!("{what}: {s:?} then {b:?}");
+    let within = |t: &[Duration; 2]| t[1].as_secs_f64() < 8.0 * t[0].as_secs_f64() + 0.005;
+    let t = timing::best_of_set(
+        1,
+        5,
+        30,
+        &mut [
+            &mut || {
+                import(small).unwrap();
+            },
+            &mut || {
+                import(big).unwrap();
+            },
+        ],
+        within,
+    );
+    eprintln!(
+        "{what}: {:?} then {:?}, ratio {:.2}",
+        t[0],
+        t[1],
+        t[1].as_secs_f64() / t[0].as_secs_f64()
+    );
     assert!(
-        b.as_secs_f64() < 8.0 * s.as_secs_f64() + 0.005,
-        "{what}: {s:?} for a quarter of the atoms, {b:?}"
+        within(&t),
+        "{what}: {:?} for a quarter of the atoms, {:?}",
+        t[0],
+        t[1]
     );
 }
 
