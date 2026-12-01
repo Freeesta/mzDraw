@@ -734,6 +734,60 @@ try {
   });
 
   // js-5a: what a save writes is the module's answer (`save_plan`, `save_plans`): the page holds no table of formats
+  await step("buttons from the module: the command palettes hold what the module lists, in its order; a button is pressed or disabled exactly when the module says so, after the mouse, the keyboard, a finger and a pen; a command of Arrange carries no pressed state", async () => {
+    const c = await context(browser, { viewport: { width: 1280, height: 800 }, hasTouch: true });
+    try {
+      const p = c.pg;
+      const spec = JSON.parse(await p.evaluate("window.MZDRAW.buttons()"));
+      eq(spec.format, "buttons/1");
+      // the palettes of the page are the module's, in its order, and each holds its buttons in the module's order
+      eq(await p.evaluate(() => [...document.querySelectorAll(".pal[data-pal]")].map(e => e.dataset.pal).filter(i => ["tools", "file", "history", "edit", "view"].includes(i)).join()), spec.palettes.map(x => x.id).join());
+      for (const pal of spec.palettes.filter(x => !x.general)) {
+        eq(await p.evaluate(id => { const own = [...document.querySelectorAll(`#d2-pal-${id} .items > button, #d2-fly-${id} > button`)]; return own.map(b => b.dataset.cmd || b.dataset.opens || "").filter(Boolean).join(); }, pal.id), pal.items.join(), pal.id);
+      }
+      eq(await p.evaluate(() => [...document.querySelectorAll("#d2-fly-arrange > button")].map(b => b.dataset.cmd).join()), spec.arrange.items.join());
+      // every button agrees with the module: pressed only if it is a toggle, and then as the module says; disabled as it says
+      const agree = async what => {
+        const r = await p.evaluate(() => {
+          const bt = JSON.parse(window.MZDRAW.buttons()), bad = [];
+          for (const b of document.querySelectorAll("button[data-cmd]")) {
+            const k = b.dataset.cmd, pr = b.getAttribute("aria-pressed");
+            if (bt.toggles.includes(k) ? pr !== String(bt.pressed.includes(k)) : pr !== null) bad.push(`${k} pressed=${pr}`);
+            if (bt.gated.includes(k) && b.disabled !== bt.disabled.includes(k)) bad.push(`${k} disabled=${b.disabled}`);
+          }
+          return { bad, pressed: bt.pressed.join(), disabled: bt.disabled.join(), n: document.querySelectorAll("button[data-cmd]").length };
+        });
+        eq(r.bad.join("; "), "", what); assert(r.n > 40, "the buttons were looked at");
+        return r;
+      };
+      let r = await agree("at the start");
+      eq(r.disabled, "undo,redo,cut,copy,duplicate,paste");
+      eq(await p.getAttribute('[data-testid="d2-align:left"]', "aria-pressed"), null);
+      // the mouse: a tool, then a ring on the canvas
+      await tool(p, "ring:6"); r = await agree("the ring tool by the mouse"); eq(r.pressed, "ring:6");
+      const box = await p.locator("#d2-canvas").boundingBox(), [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+      await p.mouse.click(cx, cy); await want(p, { atoms: 6 });
+      r = await agree("a ring drawn"); eq(r.disabled, "redo,cut,copy,duplicate,paste");
+      // the keyboard: select all, copy, undo
+      await p.keyboard.press("Control+a"); r = await agree("all selected"); eq(r.disabled, "redo,paste");
+      await p.keyboard.press("Control+c"); await until(p, "!JSON.parse(window.MZDRAW.buttons()).disabled.includes('paste')");
+      r = await agree("copied"); eq(r.disabled, "redo");
+      await p.keyboard.press("Control+z"); await want(p, { atoms: 0 });
+      r = await agree("undone"); eq(r.disabled, "undo,cut,copy,duplicate");
+      // a finger on the eraser, a pen on "move here" (which brings the select tool): the buttons follow
+      const mid = async sel => { await reveal(p, sel); const b = await p.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+      let [x, y] = await mid('[data-testid="d2-erase"]');
+      await p.touchscreen.tap(x, y); await want(p, { tool: "erase" });
+      r = await agree("the eraser by a finger"); eq(r.pressed, "erase");
+      [x, y] = await mid('[data-testid="d2-move-here"]');
+      const cdp = await c.ctx.newCDPSession(p);
+      const pen = (type, buttons) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+      await pen("mouseMoved", 0); await pen("mousePressed", 1); await pen("mouseReleased", 0);
+      await until(p, "JSON.parse(window.MZDRAW.buttons()).pressed.includes('move-here')");
+      r = await agree("move here by a pen"); eq(r.pressed, "select,move-here");
+    } finally { await c.ctx.close(); }
+  });
+
   await step("save routes from the module: every export button saves the file the module names (text, PDF bytes, a PNG drawn by the page); one click on Save follows export.default (SVG, then PDF, PNG and the document) by the keyboard; a finger and a pen save too; a format the drawing cannot be saved in says why and writes nothing", async () => {
     const c = await context(browser, { viewport: { width: 1280, height: 800 }, hasTouch: true });
     try {
