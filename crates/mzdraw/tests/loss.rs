@@ -463,9 +463,9 @@ fn chain(n: u32, wedges: bool) -> Document {
     d
 }
 
-/// A refusal comes before the work: it costs at most a quarter of the time of listing a drawing a quarter of the size (the work it
+/// A refusal comes before the work: it costs at most a quarter of the time of listing a smaller drawing (a quarter of the chain, a twentieth of the abbreviations) (the work it
 /// saves is far more), on the CPU time of the thread, the two taken in turns, so it holds in debug and release and on a loaded runner.
-/// A format that has no per-atom work at all (the listing of a quarter takes under 100 microseconds: it is answered at once) has
+/// A format that has no per-atom work at all (the listing of the smaller drawing takes under 100 microseconds: it is answered at once) has
 /// nothing for a refusal to come before and is not compared; the result says whether it was (the callers count how many were).
 fn refused_before_the_work<T, U>(
     format: &str,
@@ -473,13 +473,13 @@ fn refused_before_the_work<T, U>(
     work: impl Fn() -> U,
 ) -> bool {
     let (refused, listed) = timing::best_of_pair(1, 3, || drop(refuse()), || drop(work()));
-    println!("loss {format}: refusal {refused:?}, a quarter listed {listed:?}");
+    println!("loss {format}: refusal {refused:?}, smaller listed {listed:?}");
     if listed < std::time::Duration::from_micros(100) {
         return false;
     }
     assert!(
         refused.as_nanos() * 4 <= listed.as_nanos(),
-        "{format}: refusal {refused:?}, a quarter of the drawing listed {listed:?}"
+        "{format}: refusal {refused:?}, the smaller drawing listed {listed:?}"
     );
     true
 }

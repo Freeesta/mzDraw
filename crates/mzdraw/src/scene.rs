@@ -345,6 +345,10 @@ struct Painter<'a> {
     ink: f32,
     /// The display of the line of the bond being painted: 0 plain, 1 dash, 2 bold dash, 3 hash, 4 bold, 5 dative (a plain line; its arrowhead is drawn by `bond`), 6 dotted (`bonddisp`).
     kind: u8,
+    /// The cuts of the bond being painted (`style.crossing_gap`): intervals of the distance along its axis, in pixels from `axis`.
+    cuts: Vec<(f64, f64)>,
+    /// The origin and unit direction of the axis the cuts are measured on: `(x, y, ux, uy)`.
+    axis: (f64, f64, f64, f64),
 }
 
 /// What the diff lens paints: the atoms and bonds of the products to tint (accent) and the cleaved bonds, as the two atoms of the
@@ -373,7 +377,80 @@ impl Painter<'_> {
     }
 
     fn line(&mut self, p: (f64, f64), q: (f64, f64), w: f64, c: f32) {
+        if self.cuts.is_empty() {
+            return self.raw_line(p, q, w, c);
+        }
+        // the rear bond of a crossing: leave out what lies inside a cut, measured along the axis of the bond
+        let (ox, oy, ux, uy) = self.axis;
+        let along = |r: (f64, f64)| (r.0 - ox) * ux + (r.1 - oy) * uy;
+        let (a0, a1) = (along(p), along(q));
+        let d = a1 - a0;
+        if d.abs() < 1e-9 {
+            // a tick across the bond: kept or dropped whole
+            if !self.cuts.iter().any(|&(lo, hi)| a0 > lo && a0 < hi) {
+                self.raw_line(p, q, w, c);
+            }
+            return;
+        }
+        let mut pieces = vec![(0.0_f64, 1.0_f64)];
+        for &(lo, hi) in &self.cuts {
+            let (t0, t1) = ((lo - a0) / d, (hi - a0) / d);
+            let (t0, t1) = if t0 <= t1 { (t0, t1) } else { (t1, t0) };
+            let mut next = Vec::with_capacity(pieces.len() + 1);
+            for (a, b) in pieces {
+                if t1 <= a || t0 >= b {
+                    next.push((a, b));
+                    continue;
+                }
+                if t0 > a {
+                    next.push((a, t0));
+                }
+                if t1 < b {
+                    next.push((t1, b));
+                }
+            }
+            pieces = next;
+        }
+        let at = |t: f64| (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t);
+        for (a, b) in pieces {
+            if b - a > 1e-6 {
+                self.raw_line(at(a), at(b), w, c);
+            }
+        }
+    }
+
+    fn raw_line(&mut self, p: (f64, f64), q: (f64, f64), w: f64, c: f32) {
         self.push(&[LINE as f64, p.0, p.1, q.0, q.1, w, c as f64]);
+    }
+
+    /// The cuts of the rear bond `b` (from `s` to `e` at the centres of its atoms) where a later bond (a higher id) crosses it:
+    /// `crossing` pixels on each side of the crossing point. Bonds that share an atom do not cross.
+    fn cuts_of(&self, b: &crate::doc::Bond, s: (f64, f64), e: (f64, f64)) -> Vec<(f64, f64)> {
+        let g = self.m.crossing;
+        let len = m::hypot(e.0 - s.0, e.1 - s.1);
+        let mut cuts = Vec::new();
+        if g <= 0.0 || len < 1e-6 {
+            return cuts;
+        }
+        let (lx, hx) = (s.0.min(e.0), s.0.max(e.0));
+        let (ly, hy) = (s.1.min(e.1), s.1.max(e.1));
+        for c in &self.doc.bonds {
+            if c.id <= b.id || c.a == b.a || c.a == b.b || c.b == b.a || c.b == b.b {
+                continue;
+            }
+            let (Some(p), Some(q)) = (self.doc.atom(c.a), self.doc.atom(c.b)) else {
+                continue;
+            };
+            let (p, q) = (self.pos(p), self.pos(q));
+            if p.0.max(q.0) < lx || p.0.min(q.0) > hx || p.1.max(q.1) < ly || p.1.min(q.1) > hy {
+                continue;
+            }
+            if let Some((t, _)) = crate::geom::crossing((s.0, s.1, e.0, e.1), (p.0, p.1, q.0, q.1))
+            {
+                cuts.push((t * len - g, t * len + g));
+            }
+        }
+        cuts
     }
 
     fn text(&mut self, x: f64, y: f64, size: f64, c: f32, s: &str, anchor: f64) {
@@ -434,6 +511,7 @@ impl Painter<'_> {
             return;
         }
         let (ux, uy) = (dx / len, dy / len);
+        let (centre_s, centre_e) = (s, e);
         // a bond stops short of a label
         let gap = self.m.gap.min(len * 0.4);
         let (lp, lq) = (self.labelled(p), self.labelled(q));
@@ -452,8 +530,12 @@ impl Painter<'_> {
             } else {
                 colour::HOVER
             };
-            self.line(s, e, w * 5.0, c);
+            // the halo is never cut (and `cuts` still holds the previous bond's: it is set for this bond below)
+            self.raw_line(s, e, w * 5.0, c);
         }
+        // where a later bond crosses this one, its lines are cut (the halo above is not)
+        self.cuts = self.cuts_of(b, centre_s, centre_e);
+        self.axis = (centre_s.0, centre_s.1, ux, uy);
         let off = self.m.spacing;
         let (nx, ny) = (-uy * off, ux * off);
         let shift = |p: (f64, f64), k: f64| (p.0 + nx * k, p.1 + ny * k);
@@ -1554,11 +1636,14 @@ pub fn build(doc: &Document, view: View, over: &Overlay, m: Metrics) -> Scene {
         lens: lens_paint(doc, m.lens),
         ink: colour::INK,
         kind: 0,
+        cuts: Vec::new(),
+        axis: (0.0, 0.0, 1.0, 0.0),
     };
     p.ghosts();
     for b in &doc.bonds {
         p.bond(b);
     }
+    p.cuts.clear();
     p.atoms();
     p.ids();
     p.levels();
@@ -1628,6 +1713,8 @@ pub fn label_extent(doc: &Document, a: &Atom, style: &crate::settings::Style) ->
         lens: LensPaint::default(),
         ink: colour::INK,
         kind: 0,
+        cuts: Vec::new(),
+        axis: (0.0, 0.0, 1.0, 0.0),
     };
     let (f, small) = (m.font, m.small);
     let line = f * 0.6;
@@ -1755,6 +1842,8 @@ mod tests {
                     },
                     ink: colour::INK,
                     kind: 0,
+                    cuts: Vec::new(),
+                    axis: (0.0, 0.0, 1.0, 0.0),
                 };
                 p.ghosts();
                 assert!(!p.out.data.is_empty());

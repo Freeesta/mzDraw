@@ -16,6 +16,8 @@ const REPAINT = 1, CHANGED = 2, TOOL = 4, HANDLED = 8, ASK_LABEL = 16, ASK_TEXT 
 const FILES = /** @type {Record<string, [string, string]>} */ ({ molfile: ["drawing.mol", "chemical/x-mdl-molfile"], "molfile-v3000": ["drawing-v3000.mol", "chemical/x-mdl-molfile"],
   sdf: ["drawing.sdf", "chemical/x-mdl-sdfile"], smiles: ["drawing.smi", "chemical/x-daylight-smiles"], ket: ["drawing.ket", "application/json"], cdxml: ["drawing.cdxml", "chemical/x-cdxml"],
   cml: ["drawing.cml", "chemical/x-cml"], rxn: ["drawing.rxn", "chemical/x-mdl-rxnfile"], trasf: ["drawing.trasf.json", "application/json"], tptable: ["drawing.tptable.json", "application/json"], "tptable-csv": ["drawing.tptable.csv", "text/csv"], svg: ["drawing.svg", "image/svg+xml"], [NAMES.slug]: [NAMES.doc, "application/json"], log: ["drawing.log.json", "application/json"] });
+/** the columns a TP table can have (`tpcanvas::COLUMNS` in Rust, held equal by a test): only to look up the header of each in the catalog */
+const TABLE_COLUMNS = ["name", "structure", "formula", "mass", "adduct", "mz", "mz_obs", "ppm", "rt", "parent", "delta", "shift", "reaction", "level"];
 const COLOURS = ["--d2-ink", "--d2-select", "--d2-hover", "--d2-warn", "--d2-preview", "--d2-n", "--d2-o", "--d2-s", "--d2-x", "--d2-p", "--d2-focus", "--d2-accent", "--d2-muted"];
 
 /** @type {any} */ let ed = null;
@@ -371,7 +373,7 @@ function refresh() {
   $("d2-std-note").textContent = st.std.none ? t("draw2.std.none") : "";
   $("d2-summary").textContent = !st.atoms ? t("draw.check.empty") : ws.length ? t("draw.check.found", { n: ws.length }) : t("draw.check.ok");
   proposalPanel(st.proposal);
-  if (st.error) $("d2-live").textContent = I.err({ error_key: st.error, params: {} }).message;
+  if (st.error) $("d2-live").textContent = I.err({ error_key: st.error, params: st.errorParams || {} }).message;
   else if (st.proposal?.speak) $("d2-live").textContent = t(st.say.key, { what: st.say.what }) + " " + hunkText(st.proposal, st.proposal.hunks.find((/** @type {any} */ h) => h.n === st.proposal.cur));
   else if (st.say.key) $("d2-live").textContent = t(st.say.key, { what: st.say.what, ...st.say.params });
   document.documentElement.dataset.d2 = JSON.stringify({ focus: st.focus ? st.focus.index : 0, atoms: st.atoms, bonds: st.bonds, objects: st.objects, tool: st.tool, style: st.style, warnings: ws.length, std: std.length, selected: st.selected });
@@ -596,6 +598,7 @@ function run(c) {
   else if (c === "fit") after(ed.fit(w, h));
   else if (c === "clear") newDrawing();
   else if (c === "pathway-label") after(ed.command("pathway-label:" + t("draw2.label.isomer")) | CHANGED);
+  else if (c === "tp-table") after(ed.command("tp-table:" + JSON.stringify(Object.fromEntries(TABLE_COLUMNS.map(k => [k, t("draw2.table.col." + k)])))) | CHANGED);   // the headers in the words of the page; the columns are Rust's
   else after(ed.command(c) | CHANGED);
   if (c === "copy" || c === "cut") navigator.clipboard?.writeText(ed.clipboard("molfile")).catch(() => { });       // best effort: the editor keeps its own copy
 }

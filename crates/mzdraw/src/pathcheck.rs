@@ -790,7 +790,7 @@ pub fn report(
     let mut edge_cross = 0usize;
     for (i, p) in arrows.iter().enumerate() {
         for q in &arrows[i + 1..] {
-            if segments_cross((p.x, p.y, p.x2, p.y2), (q.x, q.y, q.x2, q.y2)) {
+            if crate::geom::segments_cross((p.x, p.y, p.x2, p.y2), (q.x, q.y, q.x2, q.y2)) {
                 edge_cross += 1;
                 find(
                     &mut findings,
@@ -928,21 +928,6 @@ pub fn report(
         json: serde_json::to_string(&doc_json).unwrap_or_default(),
         ok,
     })
-}
-
-/// Whether two segments (x1, y1, x2, y2) cross properly (an interior point of both).
-fn segments_cross(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
-    let side = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| {
-        (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)
-    };
-    let (a1, a2, b1, b2) = ((a.0, a.1), (a.2, a.3), (b.0, b.1), (b.2, b.3));
-    let (d1, d2, d3, d4) = (
-        side(b1, b2, a1),
-        side(b1, b2, a2),
-        side(a1, a2, b1),
-        side(a1, a2, b2),
-    );
-    d1 * d2 < -1e-12 && d3 * d4 < -1e-12
 }
 
 /// The estimated box of the text of an arrow (bond lengths, y up), where the painter puts it: as wide as the painter sets it, 0.85 of

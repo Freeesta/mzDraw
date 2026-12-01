@@ -19,7 +19,8 @@
 //! **Refusals** (nothing changes): `error.draw2.schemeEmpty` when the drawing has no anchored arrow (so a second `tp:table` on a
 //! table is refused: its arrows are gone), `error.draw2.tpCanvasEngine` when a column of the engine is asked (`mass`, `mz`, `ppm`,
 //! `shift`) and there is no engine (the plain replay): a table with empty mass cells is never drawn in silence; the keys of
-//! `tptable::build` (size) and of the layout (a cycle).
+//! `tptable::build` (size) and of the layout (a cycle); `error.draw2.tpCanvasStructure` when a row of the table has no structure in
+//! the drawing (not reached: both are read from one document; a refusal, never a row dropped).
 
 use crate::doc::{Document, ObjKind};
 use crate::ops::Op;
@@ -65,6 +66,9 @@ const ENGINE: [&str; 4] = ["mass", "mz", "ppm", "shift"];
 const KEY_ARGS: &str = "error.draw2.request";
 const KEY_ENGINE: &str = "error.draw2.tpCanvasEngine";
 const KEY_NONE: &str = "error.draw2.schemeEmpty";
+/// A row of the TP table names a structure the drawing does not have (the table and the structures are read from one document, so
+/// this is not reached; it is a refusal, not a silent drop, if it ever is).
+const KEY_STRUCTURE: &str = "error.draw2.tpCanvasStructure";
 
 /// The arguments of `tp:table`.
 #[derive(Clone, Debug, PartialEq)]
@@ -264,10 +268,11 @@ pub fn plan(
     }
     let mut body: Vec<Row> = Vec::with_capacity(rows.len());
     for (anchor, pairs) in &rows {
-        let Some(piece) = piece_of.get(anchor) else {
-            continue;
+        // a row of the table is a structure of the drawing: one that is not would be a row drawn without its structure, so it is a
+        // refusal with its own key, never a row left out or a box made up
+        let (Some(piece), Some(ink)) = (piece_of.get(anchor), st.box_of(*anchor)) else {
+            return Err(KEY_STRUCTURE);
         };
-        let ink = st.box_of(*anchor).unwrap_or([0.0; 4]);
         let atoms: Vec<&crate::doc::Atom> = piece.iter().filter_map(|&i| doc.atom(i)).collect();
         let low = atoms.iter().map(|a| a.y).fold(f64::MAX, f64::min);
         let named = atoms.iter().any(|a| {

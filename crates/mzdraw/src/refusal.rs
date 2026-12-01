@@ -76,6 +76,8 @@ pub struct Culprit {
     pub command: Option<String>,
     /// The field of the request or of the operation.
     pub field: Option<String>,
+    /// For `error.draw2.importSize`: the atoms counted when the limit was crossed and the limit (`io::size_refusal`).
+    pub size: Option<(usize, usize)>,
 }
 
 /// A refusal of a request: the keyed error of the operation (`key`, `id`) and who is to blame. It reads as an `OpError` (`.key`,
@@ -107,7 +109,11 @@ impl From<OpError> for ReplayError {
 
 impl ReplayError {
     pub(crate) fn key(key: &'static str) -> Self {
-        OpError { key, id: 0 }.into()
+        let mut refusal: ReplayError = OpError { key, id: 0 }.into();
+        if key == crate::io::IMPORT_SIZE {
+            refusal.culprit.size = Some(crate::io::size_refusal());
+        }
+        refusal
     }
 
     /// The error of the operation or command number `index` of the list `stage`.
@@ -138,8 +144,8 @@ impl ReplayError {
         }
     }
 
-    /// `{"error_key", "params": {"id", "stage"?, "index"?, "op"?, "command"?, "field"?}, "class", "exit"}` on one line, the culprit
-    /// parts in that order and only the ones known; `class` is `invalid_request` or `refused`.
+    /// `{"error_key", "params": {"id", "stage"?, "index"?, "op"?, "command"?, "field"?, "max"?, "atoms"?}, "class", "exit"}` on one line, the culprit
+    /// parts in that order and only the ones known (`max` and `atoms` of `error.draw2.importSize` come last); `class` is `invalid_request` or `refused`.
     pub fn to_json(&self) -> String {
         let mut params = format!("\"id\":{}", self.err.id);
         let c = &self.culprit;
@@ -158,6 +164,9 @@ impl ReplayError {
         }
         if let Some(f) = &c.field {
             params += &format!(",\"field\":{}", text(f));
+        }
+        if let Some((atoms, max)) = c.size {
+            params += &format!(",\"max\":{max},\"atoms\":{atoms}");
         }
         let code = self.exit_code();
         let class = if code == EXIT_INVALID {
@@ -205,6 +214,7 @@ pub(crate) fn diagnose(request: &str, key: &'static str, fields: &[&str]) -> Rep
             ),
             command: None,
             field: Op::culprit_field(item),
+            size: None,
         })
     };
     if let Some(c) = bad_op("log", "log") {
