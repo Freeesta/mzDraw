@@ -1,4 +1,4 @@
-# Fast CI of every PR and of main: format, lints, Rust tests, the site build (wasm + size cap), golden parity wasm == native, the PDFs checked by qpdf and poppler, e2e in Chromium, the PDFs in Chromium's viewer.
+# Fast CI of every PR and of main: format, lints, Rust tests, the site build (wasm + size cap), golden parity wasm == native, the PDFs checked by qpdf and poppler, e2e in Chromium, the PDFs in Chromium's viewer, the drawing-speed regression guard.
 name: ci
 on:
   pull_request:
@@ -56,6 +56,11 @@ jobs:
         run: node tests/e2e.mjs
       - name: Chromium's PDF viewer opens the PDFs
         run: node tools/check_pdf_viewer.mjs
+      - name: Drawing-speed regression guard (no task needs more actions than the baseline; the guard fails on a doctored baseline)
+        run: |
+          cargo build --locked -p mzdraw --example replay --example canon
+          node tests/velocity.mjs --check > "$RUNNER_TEMP/velocity.json"
+          node tests/velocity.mjs --guard-test
   # The rename tool (tools/rename_product.sh) on a copy of the tree with the name Zzz: the copy must build and pass the same tests and
   # checks as the tree itself (Rust tests, site build with the size cap, golden parity, e2e in Chromium). The real tree is never touched.
   rename:
