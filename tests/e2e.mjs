@@ -2666,6 +2666,27 @@ try {
     const d = await pg.evaluate("window.MZDRAW.scene().slice(0, 5)"), b = await pg.locator("#d2-canvas").boundingBox();
     return { atom: [b.x + d[1], b.y + d[2]], end: [b.x + d[3], b.y + d[4]], bond: [b.x + (d[1] + d[3]) / 2, b.y + (d[2] + d[4]) / 2] };
   };
+  /** the pixel of a stereocentre of the drawing and of an atom that is none: every end of a line of the display list is asked for its
+   * menu (a right-click, then Escape); the centre is the atom whose menu has the group Stereo group */
+  const centreAndOther = async pg => {
+    const d = await pg.evaluate("window.MZDRAW.scene()"), b = await pg.locator("#d2-canvas").boundingBox(), ends = [];
+    for (let i = 0; i < d.length;) {
+      const op = d[i];
+      if (op === 1) { ends.push([b.x + d[i + 1], b.y + d[i + 2]], [b.x + d[i + 3], b.y + d[i + 4]]); i += 7; }
+      else i += op === 2 ? 7 : op === 3 ? 6 : op === 6 ? 8 : 5;
+    }
+    let centre = null, other = null;
+    for (const p of ends) {
+      if (centre && other) break;
+      await pg.mouse.click(...p, { button: "right" }); await shown(pg);
+      const m = await menuNow(pg);
+      if (m.target === "atom" && m.ids.includes("atom.stg")) centre = centre || p;
+      else if (m.target === "atom") other = other || p;
+      await pg.keyboard.press("Escape"); await shown(pg, false);
+    }
+    assert(centre && other, "a centre and another atom are found");
+    return { centre, other };
+  };
   /** the pixel of the right-most end of a line of the display list, an atom on the right of the drawing: a menu opened there leaves the structure in view */
   const rightmost = async pg => {
     const d = await pg.evaluate("window.MZDRAW.scene()"), b = await pg.locator("#d2-canvas").boundingBox(); let best = null;
@@ -2816,6 +2837,47 @@ try {
     assert(["canvas", "atom", "bond"].includes(c.target), c.target);
     await pg.keyboard.press("Escape");
   });
+  await step("stereo group menu (arch-std-12): the menu of a stereocentre has Stereo group, by mouse and by keyboard; an item is stereo.group, one undo step, the live line and the focus line say the group; an atom that is no centre has none", async () => {
+    const stg = async () => JSON.parse(await doc()).atoms.map(a => a.stg || "");
+    await tool(pg, "clear");
+    await pg.evaluate(text => { const m = /** @type {any} */ (window).MZDRAW; m.open(m.replay(JSON.stringify({ import: text, out: "mzdraw" }))); }, "C[C@H](N)C(=O)O");
+    await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 6 });
+    const start = await doc(), at = await centreAndOther(pg);
+    eq(await doc(), start);                                       // looking at the menus changed nothing
+    // mouse: an atom that is no centre has no such group, the centre has it
+    await pg.mouse.click(...at.other, { button: "right" }); await shown(pg);
+    let m0 = await menuNow(pg); eq(m0.target, "atom"); assert(!m0.ids.includes("atom.stg"), "no Stereo group on an atom that is no centre");
+    await pg.keyboard.press("Escape"); await shown(pg, false);
+    await pg.mouse.click(...at.centre, { button: "right" }); await shown(pg);
+    let m = await menuNow(pg); eq(m.target, "atom"); assert(m.ids.includes("atom.stg"), "Stereo group on the centre");
+    await pg.click(item("atom.stg"));
+    eq(await pg.getAttribute(item("atom.stg.none"), "aria-checked"), "true");
+    await shot(pg, "arch-std-12-stereo-menu");
+    await pg.click(item("atom.stg.and1")); await shown(pg, false);
+    eq(await stg(), ["", "and1", "", "", "", ""]);
+    eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.stereoGroup', { what: 'and1' })"));
+    const log = JSON.parse(await pg.evaluate("window.MZDRAW.save('log')"));
+    eq(log[log.length - 1], { op: "stereo.group", atoms: [2], g: "and1" });
+    assert((await pg.evaluate("window.MZDRAW.save('smiles')")).includes("|&1:1|"), "the group is written to the SMILES");
+    await shot(pg, "arch-std-12-stereo-menu-set");
+    await pg.keyboard.press("Control+z"); eq(await doc(), start);                   // one undo step
+    // keyboard: the focus walks to the centre, the Menu key opens its menu, the letter S reaches the group, Right opens it, Enter runs
+    await pg.focus("#d2-canvas"); await pg.keyboard.press("Escape"); await pg.keyboard.press("Home"); await until(pg, `${STATE}.focus === 1`);
+    for (const k of ["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown"]) { if ((await state(pg)).focus === 2) break; await pg.keyboard.press(k); await frames(pg); }
+    await until(pg, `${STATE}.focus === 2`);
+    await pg.keyboard.press("ContextMenu"); await shown(pg);
+    for (let i = 0; i < 12 && (await menuNow(pg)).active !== "atom.stg"; i++) await pg.keyboard.press("ArrowDown");
+    eq((await menuNow(pg)).active, "atom.stg");
+    await pg.keyboard.press("ArrowRight"); eq((await menuNow(pg)).active, "atom.stg.abs", "Right opens the group");
+    await pg.keyboard.press("ArrowDown"); await pg.keyboard.press("ArrowDown"); eq((await menuNow(pg)).active, "atom.stg.or1");
+    await pg.keyboard.press("Enter"); await shown(pg, false);
+    eq(await stg(), ["", "or1", "", "", "", ""]);
+    // the focus line says the group of the atom
+    await pg.keyboard.press("ArrowLeft"); await frames(pg); await pg.keyboard.press("Home"); await frames(pg);
+    for (const k of ["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown"]) { if ((await state(pg)).focus === 2) break; await pg.keyboard.press(k); await frames(pg); }
+    assert((await pg.innerText("#d2-live")).includes(await pg.evaluate("I18N.t('draw2.focus.atom.group', { what: 'or1' })")), await pg.innerText("#d2-live"));
+    await pg.keyboard.press("Escape"); await pg.keyboard.press("Control+z"); eq(await doc(), start);
+  });
   await ctx.close();
 
   ({ ctx, pg, cx, cy } = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, colorScheme: "dark" }));
@@ -2930,6 +2992,36 @@ try {
     await pg.focus("#d2-canvas"); await pg.keyboard.press("ContextMenu"); await shown(pg); eq((await menuNow(pg)).kind, "key");
     eq(await pg.evaluate("[...document.querySelectorAll('#d2-menu .ctx button')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 44).length"), 0);
     await pg.keyboard.press("Escape"); await shown(pg, false);
+  });
+  await step("stereo group menu (arch-std-12) by pen and touch: with everything selected a pen held still opens the menu of the selection and sets the group of the centre it holds; a finger held still opens it again and takes the group away", async () => {
+    const cdp = await ctx.newCDPSession(pg);
+    const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ id: 1, x, y })) });
+    const pen = (type, x, y) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+    const penTap = async (x, y) => { await pen("mouseMoved", x, y); await pen("mousePressed", x, y); await pen("mouseReleased", x, y); };
+    const stg = async () => JSON.parse(await doc()).atoms.map(a => a.stg || "");
+    await tool(pg, "clear");
+    await pg.evaluate(text => { const m = /** @type {any} */ (window).MZDRAW; m.open(m.replay(JSON.stringify({ import: text, out: "mzdraw" }))); }, "C[C@H](N)C(=O)O");
+    await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 6 });
+    // everything selected (6 atoms, 5 bonds): a press held still on an atom of the selection opens the menu of the selection
+    await tool(pg, "all"); await want(pg, { selected: 11 });
+    const at = await rightmost(pg);
+    // the pen first (a finger that lands right after a pen is a resting palm, so the finger comes later)
+    await pen("mouseMoved", ...at); await pen("mousePressed", ...at); await hold(pg); await pen("mouseReleased", ...at);
+    await shown(pg); let m = await menuNow(pg); eq(m.target, "selection");
+    assert(m.ids.includes("atom.stg"), "Stereo group in the menu of a selection that holds a centre");
+    await penTap(...await center(pg, item("atom.stg"))); await frames(pg);
+    await penTap(...await center(pg, item("atom.stg.or1"))); await shown(pg, false);
+    eq(await stg(), ["", "or1", "", "", "", ""]);                 // the centre alone: the other selected atoms are left as they were
+    assert((await pg.evaluate("window.MZDRAW.save('smiles')")).includes("|o1:1|"), "the group is written to the SMILES");
+    // a finger, once the pen is away: the menu shows the group ticked, a tap on "No group" takes it away
+    await hold(pg, 800);
+    await touch("touchStart", [at]); await hold(pg); await touch("touchEnd", []);
+    await shown(pg); eq((await menuNow(pg)).kind, "touch");
+    await pg.touchscreen.tap(...await center(pg, item("atom.stg"))); await frames(pg);
+    eq(await pg.getAttribute(item("atom.stg.or1"), "aria-checked"), "true");
+    await shot(pg, "arch-std-12-stereo-menu-touch");
+    await pg.touchscreen.tap(...await center(pg, item("atom.stg.none"))); await shown(pg, false);
+    eq(await stg(), ["", "", "", "", "", ""]);
   });
   await step("smart paste by pen: Paste in the context menu, opened by the barrel button, lands apart and the view does not move", async () => {
     const cdp = await ctx.newCDPSession(pg), spot = [cx - 300, cy - 300];

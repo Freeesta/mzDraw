@@ -455,7 +455,9 @@ function stepEvents() {
 function focusText(f) {
   // one whole sentence per case: nothing is glued together
   const key = f.charge > 0 ? "draw2.focus.atom.plus" : f.charge < 0 ? "draw2.focus.atom.minus" : "draw2.focus.atom";
-  return t(key, { name: f.name, index: f.index, of: f.of, bonds: f.bonds, hydrogens: f.hydrogens, n: Math.abs(f.charge) });
+  const said = t(key, { name: f.name, index: f.index, of: f.of, bonds: f.bonds, hydrogens: f.hydrogens, n: Math.abs(f.charge) });
+  // the enhanced-stereo group of the atom is a sentence of its own, after the first
+  return f.group ? said + " " + t("draw2.focus.atom.group", { what: f.group }) : said;
 }
 
 /** acts on the flags an editor call returned @param {number} f */
