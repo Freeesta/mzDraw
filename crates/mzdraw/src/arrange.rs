@@ -1,14 +1,14 @@
-//! Arranging the selection: align on an edge, distribute with equal gaps, turn by a typed angle, nudge (a scale waits for `atoms.xy`). Each command is
-//! planned here as existing operations only (`move`, `rotate`), so the log of a page replays natively
+//! Arranging the selection: align on an edge, distribute with equal gaps, turn by a typed angle, nudge, scale by a factor. Each command is
+//! planned here as existing operations only (`move`, `rotate`, `atoms.xy`), so the log of a page replays natively
 //! to the same bytes and every step has the exact inverse of its operations. The commands are `align:left|centre|right|top|middle|
-//! bottom`, `distribute:h|v`, `rotate:<deg>` and `nudge:<dx>,<dy>`; the arguments `atoms` and `objects` of a command
+//! bottom`, `distribute:h|v`, `rotate:<deg>`, `nudge:<dx>,<dy>` and `scale:<f>`; the arguments `atoms` and `objects` of a command
 //! name what it acts on (the page leaves them out: it acts on the selection, or on everything when nothing is selected).
 //!
 //! The unit that moves is an *item*: a connected piece (an atom of the selection stands for its whole structure), or one selected object. An item's box is the box of
 //! its anchor points (atoms; the ends of an arrow, the anchor of a plus or a text), in document axes (y up): `top` is the largest y.
 //! Everything is deterministic: items are ordered by position, then by their lowest id, and every shift is rounded to the document grid.
 
-use crate::doc::{round4, Document, MAX_COORD};
+use crate::doc::{round4, Document, ObjKind, MAX_COORD};
 use crate::ops::Op;
 use std::collections::HashMap;
 
@@ -34,7 +34,13 @@ pub enum Cmd {
     Distribute(bool),
     Rotate(f64),
     Nudge(f64, f64),
+    /// The factor the atoms are scaled by about the centre of their box.
+    Scale(f64),
 }
+
+/// The smallest and the largest factor `scale:<f>` takes.
+pub const SCALE_MIN: f64 = 0.01;
+pub const SCALE_MAX: f64 = 100.0;
 
 /// The largest angle (degrees) or shift (bond lengths) a command takes; a larger one is refused. An angle is taken modulo 360, so
 /// `rotate:360` changes nothing and `rotate:1e6` is a turn by 280 degrees.
@@ -42,10 +48,12 @@ const LIMIT: f64 = MAX_COORD;
 
 /// Whether `name` is written as an arrange command (it may still be refused by `parse`).
 pub fn is_arrange(name: &str) -> bool {
-    ["align:", "distribute:", "rotate:", "nudge:"]
-        .iter()
-        .any(|p| name.starts_with(p))
+    HEADS.iter().any(|p| name.starts_with(p))
 }
+
+/// The heads of the arrange commands (`align:left`, `scale:1.5`): the schema has a row for each (`commands::TABLE`; a test holds the two
+/// together).
+pub const HEADS: [&str; 5] = ["align:", "distribute:", "rotate:", "nudge:", "scale:"];
 
 /// Parses `align:left`, `distribute:h`, `rotate:45`, `nudge:0.5,-1`. An edge or axis that is not known is `error.draw2.command`; an
 /// angle that is not a finite number within the limit is `error.draw2.arrangeAngle`; a shift that is not two such numbers
@@ -74,6 +82,11 @@ pub fn parse(name: &str) -> Result<Cmd, Refusal> {
             _ => Err("error.draw2.command"),
         },
         "rotate" => num(rest).map(Cmd::Rotate).ok_or("error.draw2.arrangeAngle"),
+        // a factor: a finite number from `SCALE_MIN` to `SCALE_MAX` (zero, a negative number and a word are none)
+        "scale" => num(rest)
+            .filter(|f| (SCALE_MIN..=SCALE_MAX).contains(f))
+            .map(Cmd::Scale)
+            .ok_or("error.draw2.arrangeScale"),
         "nudge" => {
             let both = rest
                 .split_once(',')
@@ -231,6 +244,73 @@ pub fn plan(doc: &Document, cmd: Cmd, atoms: &[u32], objects: &[u32]) -> Result<
                 }]
             })
         }
+        Cmd::Scale(f) => {
+            if atoms.is_empty() {
+                return Err("error.draw2.arrangeAtoms");
+            }
+            // acts on exactly the atoms named, about the centre of their box: each atom goes to the centre plus `f` times its
+            // distance from it, one `atoms.xy` with the atoms whose place changes (rounded to the document); a factor of 1, or
+            // atoms on one point, changes nothing
+            let (x, y) = centre(doc, atoms)?;
+            let (mut ids, mut xy) = (Vec::new(), Vec::new());
+            for a in atoms.iter().filter_map(|&i| doc.atom(i)) {
+                let to = (round4(x + (a.x - x) * f), round4(y + (a.y - y) * f));
+                if to != (a.x, a.y) {
+                    ids.push(a.id);
+                    xy.push(to);
+                }
+            }
+            let mut ops = Vec::new();
+            if !ids.is_empty() {
+                ops.push(Op::AtomsXy { atoms: ids, xy });
+            }
+            // the objects named with them (every object, for the whole drawing) keep their place among the atoms: their free
+            // points are scaled about the same centre (a text and a plus sign keep their size). An end anchored to a structure
+            // is left to the routing that follows the structures (`route::follow`), an end of a curve on an atom to its atom.
+            let to = |px: f64, py: f64| (round4(x + (px - x) * f), round4(y + (py - y) * f));
+            let set = |id, pt: [Option<f64>; 2], end: Option<(f64, f64)>| Op::ObjSet {
+                id,
+                text: None,
+                runs: None,
+                x2: end.map(|e| e.0),
+                y2: end.map(|e| e.1),
+                from: None,
+                to: None,
+                cv: Default::default(),
+                pt,
+            };
+            for &id in objects {
+                let o = doc.object(id).ok_or("error.draw2.noObject")?;
+                let (first, second) = (to(o.x, o.y), to(o.x2, o.y2));
+                match o.t {
+                    ObjKind::Arrow if o.from != 0 || o.to != 0 => {}
+                    ObjKind::Curve => {
+                        let pt = (o.from == 0 && first != (o.x, o.y)).then_some(first);
+                        let end = (o.to == 0 && second != (o.x2, o.y2)).then_some(second);
+                        if pt.is_some() || end.is_some() {
+                            ops.push(set(id, [pt.map(|p| p.0), pt.map(|p| p.1)], end));
+                        }
+                    }
+                    _ => {
+                        // the whole object goes with its first point; the head of an arrow then goes to its own place
+                        let (dx, dy) = (round4(first.0 - o.x), round4(first.1 - o.y));
+                        if dx != 0.0 || dy != 0.0 {
+                            ops.push(Op::Move {
+                                atoms: Vec::new(),
+                                objects: vec![id],
+                                dx,
+                                dy,
+                            });
+                        }
+                        if o.t == ObjKind::Arrow && second != (round4(o.x2 + dx), round4(o.y2 + dy))
+                        {
+                            ops.push(set(id, [None, None], Some(second)));
+                        }
+                    }
+                }
+            }
+            Ok(ops)
+        }
         Cmd::Align(edge) => {
             let its = items(doc, atoms, objects)?;
             if its.len() < 2 {
@@ -351,6 +431,7 @@ impl Editor {
             Cmd::Distribute(_) => "draw2.say.distributed",
             Cmd::Rotate(_) => "draw2.say.rotated",
             Cmd::Nudge(..) => "draw2.say.nudged",
+            Cmd::Scale(_) => "draw2.say.scaled",
         };
         let what = name.split_once(':').map_or("", |p| p.1).to_string();
         let guard = crate::stereo_guard::before(self.doc(), &ops);
@@ -359,6 +440,44 @@ impl Editor {
         self.said = (say, what);
         self.say_stereo(guard);
         self.error = "";
+        self.prune();
+        Ok(())
+    }
+
+    /// Cleans the selected atoms up, or every structure when no atom is selected (the button "Clean up", Ctrl+L): `clean_up`. A
+    /// refusal is in `state().error`.
+    pub fn clean(&mut self) -> u32 {
+        let atoms = self.over.sel_atoms.clone();
+        match self.clean_up(&atoms) {
+            Ok(()) => REPAINT | CHANGED,
+            Err(e) => {
+                self.error = e.key;
+                REPAINT
+            }
+        }
+    }
+
+    /// `clean` on named atoms (the command of a request; the page gives the selection): the clean-up of `layout::clean_up` as one
+    /// undo step, the arrows anchored to a structure that changes following it. Nothing named: every atom. The live line says how
+    /// many atoms moved (and the wedges turned over, and a layout that stopped at its budget); when nothing moves, that it was
+    /// clean already, with no undo step. The stereo guard speaks after it as after any geometry step.
+    pub(crate) fn clean_up(&mut self, atoms: &[u32]) -> Result<(), crate::ops::OpError> {
+        let plan = crate::layout::clean_up(self.doc(), atoms)
+            .map_err(|(key, id)| crate::ops::OpError { key, id })?;
+        self.error = "";
+        if plan.ops.is_empty() {
+            self.said = ("draw2.say.cleanSame", String::new());
+            return Ok(());
+        }
+        let guard = crate::stereo_guard::before(self.doc(), &plan.ops);
+        let ops = self.following(&plan.ops);
+        self.session.run(&ops)?;
+        self.said = match (plan.cut, plan.wedges) {
+            (true, _) => ("draw2.say.cleanedCut", plan.moved.to_string()),
+            (false, 0) => ("draw2.say.cleaned", plan.moved.to_string()),
+            (false, w) => ("draw2.say.cleanedWedges", format!("{}, {w}", plan.moved)),
+        };
+        self.say_stereo(guard);
         self.prune();
         Ok(())
     }

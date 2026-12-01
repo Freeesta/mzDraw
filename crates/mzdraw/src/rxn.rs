@@ -85,11 +85,20 @@ fn object(d: &mut Document, t: ObjKind, p: [f64; 4]) {
     d.next = d.next.max(1) + 1;
 }
 
+/// The error of a record of a reaction file: the size refusal as it is, any other as the key of the file.
+fn keep_size(e: &'static str, key: &'static str) -> &'static str {
+    if e == crate::io::IMPORT_SIZE {
+        e
+    } else {
+        key
+    }
+}
+
 /// The structures of one side, left to right on one line, with plus signs between them.
 fn side(mols: &[String], info: &mut Imported) -> Result<Document, &'static str> {
     let mut docs = Vec::new();
     for mol in mols {
-        let (d, placeholder) = record_of(mol, info).map_err(|_| KEY)?;
+        let (d, placeholder) = record_of(mol, info).map_err(|e| keep_size(e, KEY))?;
         info.placeholder |= placeholder;
         docs.push(d);
     }
@@ -189,8 +198,8 @@ pub(crate) fn from_rxn(text: &str, info: &mut Imported) -> Result<Document, &'st
         let d = match r.find("$RXN") {
             Some(at) => reaction(&r[at..], info)?,
             None => {
-                let (d, placeholder) =
-                    record_of(r.strip_prefix("$MOL\n").unwrap_or(r), info).map_err(|_| KEY)?;
+                let (d, placeholder) = record_of(r.strip_prefix("$MOL\n").unwrap_or(r), info)
+                    .map_err(|e| keep_size(e, KEY))?;
                 info.placeholder |= placeholder;
                 d
             }

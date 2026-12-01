@@ -1,0 +1,73 @@
+{
+  "batches": [
+    {
+      "exit": 4,
+      "flags": [
+        "--batch"
+      ],
+      "input": [
+        "{\"id\":\"a\",\"import\":\"CCO\",\"out\":\"smiles\"}",
+        "{\"import\":\"CC |^1:0|\",\"out\":\"smiles\"}",
+        "",
+        "{\"log\":[{\"op\":\"nope\"}]}",
+        "{\"import\":\"CC\",\"report\":true}",
+        "not json",
+        "{\"import\":\"CC\",\"log\":[{\"op\":\"remove\",\"atoms\":[99]}]}",
+        "{\"import\":\"CC\",\"expect\":[{\"pieces\":5}]}",
+        "{\"import\":\"c1ccccc1\",\"out\":\"molfile\"}"
+      ],
+      "name": "requests of every kind, a blank line and a broken line: one line each, ids stable, the batch goes on",
+      "out": [
+        "{\"format\":\"draw-batch/1\",\"id\":\"a\",\"index\":0,\"line\":1,\"ok\":true,\"exit\":0,\"out\":\"CCO\"}",
+        "{\"format\":\"draw-batch/1\",\"id\":1,\"index\":1,\"line\":2,\"ok\":true,\"exit\":0,\"out\":\"CC\",\"notes\":{\"format\":\"draw-notes/1\",\"id\":1,\"imported\":[{\"key\":\"draw2.import.cxRadicals\",\"n\":1}]}}",
+        "{\"format\":\"draw-batch/1\",\"id\":2,\"index\":2,\"line\":4,\"ok\":false,\"exit\":4,\"error\":{\"error_key\":\"error.draw2.request\",\"params\":{\"id\":0,\"stage\":\"log\",\"index\":0,\"op\":\"nope\"},\"class\":\"invalid_request\",\"exit\":4}}",
+        "{\"format\":\"draw-batch/1\",\"id\":3,\"index\":3,\"line\":5,\"ok\":true,\"exit\":0,\"out\":\"{\\\"format\\\":\\\"draw-result/1\\\",\\\"id\\\":3,\\\"ok\\\":true,\\\"out\\\":\\\"{\\\\\\\"format\\\\\\\":\\\\\\\"mzdraw/1\\\\\\\",\\\\\\\"next\\\\\\\":4,\\\\\\\"atoms\\\\\\\":[{\\\\\\\"id\\\\\\\":1,\\\\\\\"el\\\\\\\":\\\\\\\"C\\\\\\\",\\\\\\\"x\\\\\\\":0.0,\\\\\\\"y\\\\\\\":0.0},{\\\\\\\"id\\\\\\\":2,\\\\\\\"el\\\\\\\":\\\\\\\"C\\\\\\\",\\\\\\\"x\\\\\\\":1.0,\\\\\\\"y\\\\\\\":0.0}],\\\\\\\"bonds\\\\\\\":[{\\\\\\\"id\\\\\\\":3,\\\\\\\"a\\\\\\\":1,\\\\\\\"b\\\\\\\":2,\\\\\\\"o\\\\\\\":1}]}\\\",\\\"created\\\":{},\\\"removed\\\":{},\\\"dirty\\\":false}\"}",
+        "{\"format\":\"draw-batch/1\",\"id\":4,\"index\":4,\"line\":6,\"ok\":false,\"exit\":4,\"error\":{\"error_key\":\"error.draw2.request\",\"params\":{\"id\":0,\"stage\":\"json\"},\"class\":\"invalid_request\",\"exit\":4}}",
+        "{\"format\":\"draw-batch/1\",\"id\":5,\"index\":5,\"line\":7,\"ok\":false,\"exit\":1,\"error\":{\"error_key\":\"error.draw2.noAtom\",\"params\":{\"id\":99,\"stage\":\"log\",\"index\":0,\"op\":\"remove\"},\"class\":\"refused\",\"exit\":1}}",
+        "{\"format\":\"draw-batch/1\",\"id\":6,\"index\":6,\"line\":8,\"ok\":false,\"exit\":5,\"out\":\"{\\\"format\\\":\\\"draw-result/1\\\",\\\"id\\\":6,\\\"ok\\\":false,\\\"created\\\":{},\\\"removed\\\":{},\\\"dirty\\\":false,\\\"expect\\\":[{\\\"check\\\":{\\\"pieces\\\":5},\\\"ok\\\":false,\\\"detail\\\":\\\"the drawing has 1 pieces\\\"}]}\"}",
+        "{\"format\":\"draw-batch/1\",\"id\":7,\"index\":7,\"line\":9,\"ok\":true,\"exit\":0,\"out\":\"mzDraw\\n  mzLab             2D\\n\\n  6  6  0  0  0  0  0  0  0  0999 V2000\\n    0.8660    1.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\\n    1.7321    0.5000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\\n    1.7321   -0.5000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\\n    0.8660   -1.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\\n    0.0000   -0.5000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\\n    0.0000    0.5000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\\n  1  2  1  0  0  0  0\\n  1  6  2  0  0  0  0\\n  2  3  2  0  0  0  0\\n  3  4  1  0  0  0  0\\n  4  5  2  0  0  0  0\\n  5  6  1  0  0  0  0\\nM  END\\n\"}"
+      ]
+    },
+    {
+      "exit": 4,
+      "flags": [
+        "--batch",
+        "--carry"
+      ],
+      "input": [
+        "{\"log\":[{\"op\":\"atom.add\",\"el\":\"C\",\"x\":0,\"y\":0}]}",
+        "{\"log\":[{\"op\":\"atom.add\",\"el\":\"N\",\"x\":1,\"y\":0}],\"out\":\"smiles\"}",
+        "{\"import\":\"O\",\"out\":\"smiles\"}",
+        "{\"log\":[{\"op\":\"nope\"}]}",
+        "{\"log\":[{\"op\":\"atom.add\",\"el\":\"S\",\"x\":9,\"y\":9}],\"dry_run\":true}",
+        "{\"out\":\"smiles\"}"
+      ],
+      "name": "the document carried from line to line",
+      "out": [
+        "{\"format\":\"draw-batch/1\",\"id\":0,\"index\":0,\"line\":1,\"ok\":true,\"exit\":0,\"out\":\"{\\\"format\\\":\\\"mzdraw/1\\\",\\\"next\\\":2,\\\"atoms\\\":[{\\\"id\\\":1,\\\"el\\\":\\\"C\\\",\\\"x\\\":0.0,\\\"y\\\":0.0}],\\\"bonds\\\":[]}\"}",
+        "{\"format\":\"draw-batch/1\",\"id\":1,\"index\":1,\"line\":2,\"ok\":true,\"exit\":0,\"out\":\"C.N\"}",
+        "{\"format\":\"draw-batch/1\",\"id\":2,\"index\":2,\"line\":3,\"ok\":true,\"exit\":0,\"out\":\"O\"}",
+        "{\"format\":\"draw-batch/1\",\"id\":3,\"index\":3,\"line\":4,\"ok\":false,\"exit\":4,\"error\":{\"error_key\":\"error.draw2.request\",\"params\":{\"id\":0,\"stage\":\"log\",\"index\":0,\"op\":\"nope\"},\"class\":\"invalid_request\",\"exit\":4}}",
+        "{\"format\":\"draw-batch/1\",\"id\":4,\"index\":4,\"line\":5,\"ok\":true,\"exit\":0,\"out\":\"{\\\"format\\\":\\\"draw-result/1\\\",\\\"id\\\":4,\\\"ok\\\":true,\\\"dry_run\\\":true,\\\"created\\\":{\\\"atoms\\\":[2]},\\\"removed\\\":{},\\\"dirty\\\":true}\"}",
+        "{\"format\":\"draw-batch/1\",\"id\":5,\"index\":5,\"line\":6,\"ok\":true,\"exit\":0,\"out\":\"O\"}"
+      ]
+    },
+    {
+      "exit": 4,
+      "flags": [
+        "--batch",
+        "--stop-on-error"
+      ],
+      "input": [
+        "{\"import\":\"CCO\",\"out\":\"smiles\"}",
+        "{\"log\":[{\"op\":\"nope\"}]}",
+        "{\"import\":\"CCO\",\"out\":\"smiles\"}"
+      ],
+      "name": "stop on the first request that does not end with 0",
+      "out": [
+        "{\"format\":\"draw-batch/1\",\"id\":0,\"index\":0,\"line\":1,\"ok\":true,\"exit\":0,\"out\":\"CCO\"}",
+        "{\"format\":\"draw-batch/1\",\"id\":1,\"index\":1,\"line\":2,\"ok\":false,\"exit\":4,\"error\":{\"error_key\":\"error.draw2.request\",\"params\":{\"id\":0,\"stage\":\"log\",\"index\":0,\"op\":\"nope\"},\"class\":\"invalid_request\",\"exit\":4}}"
+      ]
+    }
+  ]
+}

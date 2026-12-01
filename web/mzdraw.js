@@ -16,6 +16,8 @@ const REPAINT = 1, CHANGED = 2, TOOL = 4, HANDLED = 8, ASK_LABEL = 16, ASK_TEXT 
 const FILES = /** @type {Record<string, [string, string]>} */ ({ molfile: ["drawing.mol", "chemical/x-mdl-molfile"], "molfile-v3000": ["drawing-v3000.mol", "chemical/x-mdl-molfile"],
   sdf: ["drawing.sdf", "chemical/x-mdl-sdfile"], smiles: ["drawing.smi", "chemical/x-daylight-smiles"], ket: ["drawing.ket", "application/json"], cdxml: ["drawing.cdxml", "chemical/x-cdxml"],
   cml: ["drawing.cml", "chemical/x-cml"], rxn: ["drawing.rxn", "chemical/x-mdl-rxnfile"], trasf: ["drawing.trasf.json", "application/json"], tptable: ["drawing.tptable.json", "application/json"], "tptable-csv": ["drawing.tptable.csv", "text/csv"], svg: ["drawing.svg", "image/svg+xml"], [NAMES.slug]: [NAMES.doc, "application/json"], log: ["drawing.log.json", "application/json"] });
+/** the columns a TP table can have (`tpcanvas::COLUMNS` in Rust, held equal by a test): only to look up the header of each in the catalog */
+const TABLE_COLUMNS = ["name", "structure", "formula", "mass", "adduct", "mz", "mz_obs", "ppm", "rt", "parent", "delta", "shift", "reaction", "level"];
 const COLOURS = ["--d2-ink", "--d2-select", "--d2-hover", "--d2-warn", "--d2-preview", "--d2-n", "--d2-o", "--d2-s", "--d2-x", "--d2-p", "--d2-focus", "--d2-accent", "--d2-muted"];
 
 /** @type {any} */ let ed = null;
@@ -30,14 +32,16 @@ async function load() {
   return mod;
 }
 
-/** the CIP notes of the drawing as it is (the module counts what it left without labels); a new one is said once on the live line */
+/** the CIP notes of the drawing as it is (the module counts what it left without labels); a new one is said once on the live line,
+ * after the handler that caused the paint has said its own line (a setting says "set": the note of what was left without labels
+ * is the last word, or turning the labels on in the Preferences would hide it) */
 let cipSaid = "[]";
 function cipNote() {
   const n = ed.cip_notes();
   if (n === cipSaid) return;
   cipSaid = n;
   const said = JSON.parse(n).map((/** @type {[string, number]} */ [key, k]) => t(key, { n: k })).join(" ");
-  if (said) $("d2-live").textContent = said;
+  if (said) queueMicrotask(() => { $("d2-live").textContent = said; });
 }
 
 function paint() {
@@ -367,7 +371,7 @@ function refresh() {
   $("d2-std-note").textContent = st.std.none ? t("draw2.std.none") : "";
   $("d2-summary").textContent = !st.atoms ? t("draw.check.empty") : ws.length ? t("draw.check.found", { n: ws.length }) : t("draw.check.ok");
   proposalPanel(st.proposal);
-  if (st.error) $("d2-live").textContent = I.err({ error_key: st.error, params: {} }).message;
+  if (st.error) $("d2-live").textContent = I.err({ error_key: st.error, params: st.errorParams || {} }).message;
   else if (st.proposal?.speak) $("d2-live").textContent = t(st.say.key, { what: st.say.what }) + " " + hunkText(st.proposal, st.proposal.hunks.find((/** @type {any} */ h) => h.n === st.proposal.cur));
   else if (st.say.key) $("d2-live").textContent = t(st.say.key, { what: st.say.what, ...st.say.params });
   document.documentElement.dataset.d2 = JSON.stringify({ focus: st.focus ? st.focus.index : 0, atoms: st.atoms, bonds: st.bonds, objects: st.objects, tool: st.tool, style: st.style, warnings: ws.length, std: std.length, selected: st.selected });
@@ -455,7 +459,9 @@ function stepEvents() {
 function focusText(f) {
   // one whole sentence per case: nothing is glued together
   const key = f.charge > 0 ? "draw2.focus.atom.plus" : f.charge < 0 ? "draw2.focus.atom.minus" : "draw2.focus.atom";
-  return t(key, { name: f.name, index: f.index, of: f.of, bonds: f.bonds, hydrogens: f.hydrogens, n: Math.abs(f.charge) });
+  const said = t(key, { name: f.name, index: f.index, of: f.of, bonds: f.bonds, hydrogens: f.hydrogens, n: Math.abs(f.charge) });
+  // the enhanced-stereo group of the atom is a sentence of its own, after the first
+  return f.group ? said + " " + t("draw2.focus.atom.group", { what: f.group }) : said;
 }
 
 /** acts on the flags an editor call returned @param {number} f */
@@ -590,6 +596,7 @@ function run(c) {
   else if (c === "fit") after(ed.fit(w, h));
   else if (c === "clear") newDrawing();
   else if (c === "pathway-label") after(ed.command("pathway-label:" + t("draw2.label.isomer")) | CHANGED);
+  else if (c === "tp-table") after(ed.command("tp-table:" + JSON.stringify(Object.fromEntries(TABLE_COLUMNS.map(k => [k, t("draw2.table.col." + k)])))) | CHANGED);   // the headers in the words of the page; the columns are Rust's
   else after(ed.command(c) | CHANGED);
   if (c === "copy" || c === "cut") navigator.clipboard?.writeText(ed.clipboard("molfile")).catch(() => { });       // best effort: the editor keeps its own copy
 }
@@ -628,7 +635,7 @@ function clipboardEvents() {
 function field(kind) {
   const box = document.createElement("label"), input = document.createElement("input"), out = [box];
   box.className = "field"; box.append(t(`draw2.tool.${kind}`) + " ", input);
-  input.id = { atom: "d2-element", label: "d2-label", text: "d2-text-tool", rotate: "d2-rotate" }[kind] || ""; input.type = "text"; input.size = kind === "text" ? 12 : 7; input.autocomplete = "off"; input.spellcheck = false; input.maxLength = kind === "atom" ? 3 : 200;
+  input.id = { atom: "d2-element", label: "d2-label", text: "d2-text-tool", rotate: "d2-rotate", scale: "d2-scale" }[kind] || ""; input.type = "text"; input.size = kind === "text" ? 12 : 7; input.autocomplete = "off"; input.spellcheck = false; input.maxLength = kind === "atom" ? 3 : 200;
   input.title = t(`draw2.tool.${kind}.title`); input.placeholder = t(`draw2.tool.${kind}.hint`);
   if (kind === "label") {
     const list = document.createElement("datalist");
@@ -636,7 +643,7 @@ function field(kind) {
     for (const name of ed.labels()) { const o = document.createElement("option"); o.value = name; list.append(o); }
     out.push(list);
   }
-  const arrange = kind === "rotate";       // a command on the selection: the module says what it did, or why not
+  const arrange = kind === "rotate" || kind === "scale";       // a command on the selection: the module says what it did, or why not
   const pick = () => {
     const v = kind === "text" ? input.value : input.value.trim();
     if (!v.trim()) return;
@@ -698,6 +705,8 @@ function events() {
     ask(f, e);                                                // a finger or a pen held still, the secondary button released in place
   });
   cv.addEventListener("pointercancel", e => { after(send(3, e)); });       // taken away by the system: nothing is committed
+  // the pointer is off the canvas: the module forgets what was under it; only the highlight can change, so only a repaint follows
+  cv.addEventListener("pointerleave", e => { if (send(4, e) & REPAINT) paint(); });
   // no menu of the browser on the canvas or on our menu: the event is cancelled and nothing else is decided here
   cv.addEventListener("contextmenu", e => e.preventDefault());
   cv.addEventListener("wheel", e => { e.preventDefault(); const [x, y] = at(e); after(ed.zoom(x, y, e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });

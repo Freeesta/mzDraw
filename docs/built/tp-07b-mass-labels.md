@@ -52,5 +52,5 @@ One engine run per structure (`Scan::measure_within`, as the table), however man
 
 ## Not built
 
-- The page control (a way for a person to choose mass/adduct mode on the page) is NOT in this PR: it is queued as a follow-up after the Preferences slice merges. The setting `pathway.label` and the argument `adduct` are on the CLI and the settings file. No page file but the texts changed, so no screenshots and no e2e step were added.
+- The page control (a way for a person to choose mass/adduct mode on the page) was NOT in this PR; it was built after it (`mass-label-ui.md`, PR #103). The setting `pathway.label` and the argument `adduct` are on the CLI and the settings file. No page file but the texts changed, so no screenshots and no e2e step were added.
 - Isotopologues (equal counts, different masses) are `isomer`; the `below` slot; the m/z of an adduct other than the seven; the native `mzlab-cli` twin of `glue::measure` (mzLab's side). The old notes of `tp-07-delta-labels.md` and `arch-web-17-values.md` that say the mass modes are not built are superseded by this file.

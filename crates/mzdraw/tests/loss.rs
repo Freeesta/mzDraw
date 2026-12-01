@@ -466,6 +466,27 @@ fn chain(n: u32, wedges: bool) -> Document {
     d
 }
 
+/// A refusal comes before the work: it costs at most a quarter of the time of listing a smaller drawing (a quarter of the chain, a twentieth of the abbreviations) (the work it
+/// saves is far more), on the CPU time of the thread, the two taken in turns, so it holds in debug and release and on a loaded runner.
+/// A format that has no per-atom work at all (the listing of the smaller drawing takes under 100 microseconds: it is answered at once) has
+/// nothing for a refusal to come before and is not compared; the result says whether it was (the callers count how many were).
+fn refused_before_the_work<T, U>(
+    format: &str,
+    refuse: impl Fn() -> T,
+    work: impl Fn() -> U,
+) -> bool {
+    let (refused, listed) = timing::best_of_pair(1, 3, || drop(refuse()), || drop(work()));
+    println!("loss {format}: refusal {refused:?}, smaller listed {listed:?}");
+    if listed < std::time::Duration::from_micros(100) {
+        return false;
+    }
+    assert!(
+        refused.as_nanos() * 4 <= listed.as_nanos(),
+        "{format}: refusal {refused:?}, the smaller drawing listed {listed:?}"
+    );
+    true
+}
+
 /// The seconds a listing may take: a release build does the largest drawing in about a second and must stay under two; a debug build
 /// (about 0.7 s per format here) is allowed ten. The scaling test below is what fails a quadratic step.
 fn bound() -> u64 {
@@ -499,15 +520,21 @@ fn a_drawing_at_the_cap_with_wedges_is_listed_in_time_and_one_above_it_is_refuse
     let mut over = chain(25_000, true);
     over.atoms.push(atom(60_000, "C", 5.0, 50.0));
     over.atoms.push(atom(60_001, "C", 6.0, 50.0));
+    // refused before the work: the refusal costs less than listing a quarter of the drawing (CPU time of the thread, in turns)
+    let (quarter, mut compared) = (chain(6_250, true), 0);
     for format in FORMATS {
-        let t = std::time::Instant::now();
         assert_eq!(
             loss(&over, format).unwrap_err(),
             "error.draw2.lossSize",
             "{format}"
         );
-        assert!(t.elapsed().as_secs() < 1, "{format}: refused at once");
+        compared += usize::from(refused_before_the_work(
+            format,
+            || loss(&over, format),
+            || loss(&quarter, format),
+        ));
     }
+    assert!(compared >= 6, "{compared} formats compared");
 }
 
 /// The cost is linear in the drawing: four times the atoms take about four times the time (a quadratic step makes it sixteen; a bound in
@@ -545,15 +572,21 @@ fn abbreviations_are_counted_as_the_atoms_they_are_written_as() {
     };
     let formats = ["molfile", "molfile-v3000", "ket", "cdxml", "cml"];
     // 25,000 abbreviations with marks: 175,000 atoms to write and read
+    let (refusable, quarter) = (labelled(25_000, true), labelled(1_250, true));
+    let mut compared = 0;
     for format in formats {
-        let t = std::time::Instant::now();
         assert_eq!(
-            loss(&labelled(25_000, true), format).unwrap_err(),
+            loss(&refusable, format).unwrap_err(),
             "error.draw2.lossSize",
             "{format}"
         );
-        assert!(t.elapsed().as_secs() < 1, "{format}: refused at once");
+        compared += usize::from(refused_before_the_work(
+            format,
+            || loss(&refusable, format),
+            || loss(&quarter, format),
+        ));
     }
+    assert_eq!(compared, formats.len(), "every format compared");
     // 5,000 with marks: 35,000 atoms, listed in time
     for format in formats {
         let t = std::time::Instant::now();

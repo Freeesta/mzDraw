@@ -163,6 +163,18 @@ fn full_ops() -> Vec<Op> {
             atoms: vec![2, 4],
             g: "and1".into(),
         },
+        Op::Sprout {
+            atom: 1,
+            el: "O".into(),
+            o: 1,
+            s: 1,
+            x: Some(2.5),
+            y: Some(-1.5),
+        },
+        Op::AtomsXy {
+            atoms: vec![2, 4],
+            xy: vec![(1.0, 2.5), (-3.0, 0.5)],
+        },
     ]
 }
 
@@ -181,12 +193,12 @@ fn every_operation_of_the_writer_is_a_row_with_exactly_its_fields() {
         v["op"].as_str().unwrap().to_string()
     };
     let names: BTreeSet<String> = ops.iter().map(name).collect();
-    // the 19 rows read here; `merge` is not read yet
+    // the 21 rows read here; `merge` is not read yet
     let read: BTreeSet<String> = (OPS.iter().filter(|o| o.mzdraw))
         .map(|o| o.name.to_string())
         .collect();
     assert_eq!(names, read);
-    assert_eq!(read.len(), 19);
+    assert_eq!(read.len(), 21);
     // the fields written by the samples of one row, together, are the fields of the row (a row may need two samples: an arrow and a
     // curve say different fields of `obj.add`)
     let mut said: std::collections::BTreeMap<String, BTreeSet<String>> = Default::default();
@@ -220,6 +232,7 @@ fn sample(f: &schema::FieldSpec) -> Value {
         (_, "bool") => json!(true),
         (_, "uint[]") => json!([1]),
         (_, "string[][2]") => json!([["k", "v"]]),
+        (_, "number[][2]") => json!([[1.5, -2.0]]),
         (_, "json[]") => json!([]),
         (_, "array") => json!([{"t": "a", "sub": true}]),
         _ => panic!("{} {}", f.key, f.ty),
@@ -293,11 +306,27 @@ fn the_schema_is_served_by_replay_and_save_with_the_same_bytes() {
 #[test]
 fn the_table_and_the_list_of_mzlab_agree() {
     let text = std::fs::read_to_string(root().join("tests/data/mzlab_ops.txt")).unwrap();
-    assert!(text.contains("76a4703e6d7c26adce67d77caee744242317a280"));
+    // the list is read at the commit the root Cargo.toml pins: a pin that moves without the list is caught here
+    let pinned = std::fs::read_to_string(root().join("Cargo.toml")).unwrap();
+    let revs: Vec<&str> = (pinned.split("rev = \"").skip(1))
+        .map(|r| r.split('"').next().unwrap())
+        .collect();
+    // rule 9: `mzlab-mol` and `mzlab-feat` are pinned to one commit and move together
+    assert_eq!(revs.len(), 2, "two git dependencies of mzLab");
+    assert_eq!(
+        revs[0], revs[1],
+        "mzlab-mol and mzlab-feat are pinned to the same commit"
+    );
+    let rev = revs[0];
+    assert_eq!(rev.len(), 40);
+    assert!(
+        text.contains(rev),
+        "tests/data/mzlab_ops.txt is not read at the pin {rev}"
+    );
     let list: BTreeSet<&str> = (text.lines())
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .collect();
-    assert_eq!(list.len(), 7);
+    assert_eq!(list.len(), 10);
     for name in &list {
         let row = schema::spec(name);
         assert!(row.is_some_and(|o| o.mzlab), "mzLab op {name} is a row");

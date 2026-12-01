@@ -229,6 +229,31 @@
         "out": "smiles",
         "report": true
       }
+    },
+    {
+      "name": "a CXSMILES polymer S-group and atom labels are said (rule 13)",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"dry_run\":true,\"created\":{},\"removed\":{},\"imported\":[{\"key\":\"draw2.import.sgroups\",\"n\":1},{\"key\":\"draw2.import.cxFields\",\"n\":1}],\"dirty\":false}",
+      "request": {
+        "dry_run": true,
+        "import": "*CC(*)C |$star_e;;;star_e;$,Sg:n:1,2,4::ht|"
+      }
+    },
+    {
+      "name": "a CXSMILES data S-group is said",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"{\\\"format\\\":\\\"mzdraw/1\\\",\\\"next\\\":6,\\\"atoms\\\":[{\\\"id\\\":1,\\\"el\\\":\\\"C\\\",\\\"x\\\":0.0,\\\"y\\\":0.433},{\\\"id\\\":2,\\\"el\\\":\\\"C\\\",\\\"x\\\":1.0,\\\"y\\\":0.433},{\\\"id\\\":3,\\\"el\\\":\\\"C\\\",\\\"x\\\":1.5,\\\"y\\\":-0.433}],\\\"bonds\\\":[{\\\"id\\\":4,\\\"a\\\":1,\\\"b\\\":2,\\\"o\\\":1},{\\\"id\\\":5,\\\"a\\\":2,\\\"b\\\":3,\\\"o\\\":1}]}\",\"created\":{},\"removed\":{},\"imported\":[{\"key\":\"draw2.import.sgroups\",\"n\":1}],\"dirty\":false}",
+      "request": {
+        "import": "CCC |SgD:1:note::::::|",
+        "report": true
+      }
+    },
+    {
+      "name": "an RXN agent block is read as an agent, above the arrow",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"$RXN\\n\\n  mzDraw\\n\\n  1  1  1\\n$MOL\\nmzDraw\\n  mzLab             2D\\n\\n  1  0  0  0  0  0  0  0  0  0999 V2000\\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\\nM  END\\n$MOL\\nmzDraw\\n  mzLab             2D\\n\\n  1  0  0  0  0  0  0  0  0  0999 V2000\\n    4.0000    0.0000    0.0000 N   0  0  0  0  0  0  0  0  0  0  0  0\\nM  END\\n$MOL\\nmzDraw\\n  mzLab             2D\\n\\n  1  0  0  0  0  0  0  0  0  0999 V2000\\n    2.0000    0.8000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\\nM  END\\n\",\"created\":{},\"removed\":{},\"dirty\":false}",
+      "request": {
+        "import": "$RXN\n\n  test\n\n  1  1  1\n$MOL\n\n  test\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\nM  END\n$MOL\n\n  test\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 N   0  0  0  0  0  0  0  0  0  0  0  0\nM  END\n$MOL\n\n  test\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\nM  END\n",
+        "out": "rxn",
+        "report": true
+      }
     }
   ]
 }

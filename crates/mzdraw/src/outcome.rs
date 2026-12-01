@@ -382,6 +382,37 @@ pub fn import_notes(notes: Vec<(&'static str, usize)>) -> Vec<(&'static str, usi
     out
 }
 
+/// The one line a plain request (no `report`, `dry_run` or `expect`) leaves on the diagnostics channel when its import or its output
+/// did not keep something: `{"format":"draw-notes/1","id":..,"imported":[{"key","n"}],"lost":[{"key","n"}]}` (the same items as
+/// `draw-result/1`, each list left out when empty), without a final newline. Empty when there is nothing to say, so a clean run
+/// stays silent. The data stays on stdout; `id` is the request's own `id` or its index in the batch.
+pub fn notes_line(
+    index: &str,
+    id: Option<&Value>,
+    imported: &[(&'static str, usize)],
+    lost: &[(&'static str, usize)],
+) -> String {
+    if imported.is_empty() && lost.is_empty() {
+        return String::new();
+    }
+    let items = |list: &[(&'static str, usize)]| {
+        (list.iter())
+            .map(|(key, n)| format!("{{\"key\":{},\"n\":{n}}}", Value::from(*key)))
+            .collect::<Vec<String>>()
+            .join(",")
+    };
+    let id = id.map_or_else(|| index.to_string(), ToString::to_string);
+    let mut s = format!("{{\"format\":\"draw-notes/1\",\"id\":{id}");
+    if !imported.is_empty() {
+        s.push_str(&format!(",\"imported\":[{}]", items(imported)));
+    }
+    if !lost.is_empty() {
+        s.push_str(&format!(",\"lost\":[{}]", items(lost)));
+    }
+    s.push('}');
+    s
+}
+
 /// The verdict on a run, ready to be written.
 pub struct Outcome {
     /// The request's own `id` as a JSON text, or the index of the request in its batch.
@@ -397,6 +428,9 @@ pub struct Outcome {
     pub imported: Vec<(&'static str, usize)>,
     /// What the output format `out` cannot hold, as (i18n key, count): `draw2.export.mapsLost` for atom maps. Empty: nothing lost.
     pub lost: Vec<(&'static str, usize)>,
+    /// The structures the engine `cip` refused by a limit of its own, each refusal with the structures it stands for: in `lost`
+    /// they are written one item per key, stage and atoms (`{"key","n","stage","atoms"}`) in place of the item of their key.
+    pub refused: Vec<(crate::cip::Refusal, usize)>,
     pub failed: Option<Failed>,
     /// Only when a command of the request reports whether it changed the drawing (`commands::reports_change`): whether the commands
     /// changed it.
@@ -444,9 +478,21 @@ impl Outcome {
             s.push_str(&format!(",\"imported\":[{}]", items.join(",")));
         }
         if !self.lost.is_empty() {
-            let items: Vec<String> = (self.lost.iter())
-                .map(|(key, n)| format!("{{\"key\":{},\"n\":{n}}}", Value::from(*key)))
-                .collect();
+            let mut items = Vec::new();
+            for (key, n) in &self.lost {
+                let key_json = Value::from(*key);
+                let mut detailed = self.refused.iter().filter(|r| r.0.key == *key).peekable();
+                if detailed.peek().is_none() {
+                    items.push(format!("{{\"key\":{key_json},\"n\":{n}}}"));
+                }
+                for (r, n) in detailed {
+                    items.push(format!(
+                        "{{\"key\":{key_json},\"n\":{n},\"stage\":{},\"atoms\":{}}}",
+                        Value::from(r.stage),
+                        r.atoms
+                    ));
+                }
+            }
             s.push_str(&format!(",\"lost\":[{}]", items.join(",")));
         }
         if let Some(f) = &self.failed {

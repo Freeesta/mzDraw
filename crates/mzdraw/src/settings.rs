@@ -26,6 +26,9 @@ pub struct Style {
     pub font_size: f64,
     /// Size of subscripts and superscripts relative to the font.
     pub subscript_scale: f64,
+    /// `style.crossing_gap`: where two bonds without a shared atom cross, the rear one (the lower id) is cut by this much on each
+    /// side of the crossing point (pt; 0 = off; when on, at least twice the line width: IUPAC ST-3.1).
+    pub crossing_gap: f64,
     /// Gap between a routed arrow (`route`) and the box of the structure it leaves or reaches, in bond lengths.
     pub pathway_margin: f64,
     /// The pathway layout (`pathway.*`, `pathway::layout`): the least gap between columns, the least gap between two boxes of a
@@ -55,6 +58,8 @@ pub struct Style {
     pub hydrogens_all: bool,
     /// `style.hash_style`: `true` for `lines` (a hashed wedge is a row of parallel lines of one length), `false` for `wedge`.
     pub hash_lines: bool,
+    /// `style.either_double`: `true` for `crossed` (a double bond marked "either" is drawn with its two lines crossing), `false` for `plain`.
+    pub either_crossed: bool,
     /// Whether atom-to-atom map numbers are drawn at the atoms (`display.maps`, `on` by default).
     pub maps: bool,
     /// Whether the title of each structure (`atom.title`) is drawn under it as its legend (`display.titles`, `off` by default).
@@ -65,6 +70,9 @@ pub struct Style {
     /// Which ids of the document are drawn (`display.ids`, `off` by default): the atom ids, the bond ids or both, the numbers the
     /// operations of `draw_edit/1` name.
     pub ids: Ids,
+    /// How the enhanced-stereo groups are said (`display.stereo_labels`, `words` by default): in words under the structure, as
+    /// group labels at the centres, or not at all.
+    pub stereo: StereoLabels,
     /// What is drawn under each structure (`display.values`): nothing (default), the formula, the formula and the monoisotopic mass,
     /// or the m/z of the adducts.
     pub values: crate::values::Mode,
@@ -117,7 +125,7 @@ impl Field {
 
 /// The numbers of the style. Next to them the `style` object holds `preset` (the built-in preset the other fields start from)
 /// and `colour` (`element` or `mono`).
-pub const FIELDS: [Field; 13] = [
+pub const FIELDS: [Field; 14] = [
     Field {
         key: "bond_length",
         unit: "pt",
@@ -183,6 +191,14 @@ pub const FIELDS: [Field; 13] = [
         put: |s, v| s.subscript_scale = v,
     },
     Field {
+        key: "crossing_gap",
+        unit: "pt",
+        min: 0.0,
+        max: 10.0,
+        get: |s| s.crossing_gap,
+        put: |s, v| s.crossing_gap = v,
+    },
+    Field {
         key: "pathway.margin",
         unit: "of_bond",
         min: 0.0,
@@ -233,8 +249,10 @@ fn known(key: &str) -> bool {
             | "carbon_labels"
             | "hydrogens"
             | "hash_style"
+            | "either_double"
             | "maps"
             | "ids"
+            | "stereo_labels"
             | "titles"
             | "cip"
             | "display.values"
@@ -251,7 +269,7 @@ fn known(key: &str) -> bool {
 
 /// The keys of the settings that take a word: the key, the words (the first is the default) as `--set` and the settings file read
 /// them (`pathway.label` is not offered here: only `delta` can run, and a select of words that always fail is not shown). `pathway.order` has `id`, `mz` and `rt` here; `reverse-id` is for the tests of the layout and is not offered.
-const CHOICES: &str = r#"{"key":"style.carbon_labels","values":["none","terminal","all"],"default":"none"},{"key":"style.hydrogens","values":["hetero","all"],"default":"hetero"},{"key":"style.hash_style","values":["wedge","lines"],"default":"wedge"},{"key":"pathway.dir","values":["right","down"],"default":"right"},{"key":"pathway.order","values":["id","mz","rt"],"default":"id"},{"key":"pathway.number","values":["layout","mz","rt"],"default":"layout"}"#;
+const CHOICES: &str = r#"{"key":"style.carbon_labels","values":["none","terminal","all"],"default":"none"},{"key":"style.hydrogens","values":["hetero","all"],"default":"hetero"},{"key":"style.hash_style","values":["wedge","lines"],"default":"wedge"},{"key":"style.either_double","values":["plain","crossed"],"default":"plain"},{"key":"pathway.dir","values":["right","down"],"default":"right"},{"key":"pathway.order","values":["id","mz","rt"],"default":"id"},{"key":"pathway.number","values":["layout","mz","rt"],"default":"layout"}"#;
 
 /// The schema of the settings file as JSON, for the surfaces that show or document it (the fields of the page, the help of the
 /// CLI): `{"format", "presets", "colours", "fields": [{"key", "unit", "min", "max", "default"}]}`, the defaults being the ones of
@@ -273,7 +291,7 @@ pub fn schema_json() -> String {
         })
         .collect();
     format!(
-        r#"{{"format":"{FORMAT}","presets":["{}"],"colours":["element","mono"],"display":{{"maps":["on","off"],"titles":["off","on"],"cip":["off","on"],"ids":["off","atoms","bonds","both"],"values":["off","formula","mass","mz"],"adducts":[{}],"lens":["off","tint","tint+ghost"]}},"choices":[{CHOICES}],{},"fields":[{}]}}"#,
+        r#"{{"format":"{FORMAT}","presets":["{}"],"colours":["element","mono"],"display":{{"maps":["on","off"],"titles":["off","on"],"cip":["off","on"],"ids":["off","atoms","bonds","both"],"stereo_labels":["words","groups","off"],"values":["off","formula","mass","mz"],"adducts":[{}],"lens":["off","tint","tint+ghost"]}},"choices":[{CHOICES}],{},"fields":[{}]}}"#,
         PRESETS.join("\",\""),
         crate::values::ADDUCTS
             .iter()
@@ -309,6 +327,7 @@ impl Default for Style {
             margin: 2.04,
             font_size: 12.0,
             subscript_scale: 0.7,
+            crossing_gap: 0.0,
             pathway_margin: 0.35,
             pathway_col_gap: 2.5,
             pathway_row_gap: 1.0,
@@ -324,8 +343,10 @@ impl Default for Style {
             carbon_labels: CarbonLabels::None,
             hydrogens_all: false,
             hash_lines: false,
+            either_crossed: false,
             maps: true,
             ids: Ids::Off,
+            stereo: StereoLabels::Words,
             titles: false,
             cip: false,
             values: crate::values::Mode::Off,
@@ -345,6 +366,8 @@ pub struct Metrics {
     /// Half the width of the wide end of a wedge.
     pub wedge: f64,
     pub hash: f64,
+    /// Half the gap cut in the rear bond of a crossing (`style.crossing_gap`), 0 when off.
+    pub crossing: f64,
     /// Distance from the centre of a labelled atom to where its bonds stop.
     pub gap: f64,
     pub font: f64,
@@ -356,10 +379,15 @@ pub struct Metrics {
     pub h_all: bool,
     /// Whether a hashed wedge is drawn as parallel lines (`style.hash_style=lines`).
     pub hash_lines: bool,
+    /// Whether a double bond marked "either" is drawn crossed (`style.either_double=crossed`).
+    pub either_crossed: bool,
     /// Whether the map numbers of the atoms are drawn.
     pub maps: bool,
     /// Which ids are drawn (`display.ids`).
     pub ids: Ids,
+    /// How the enhanced-stereo groups are said (`display.stereo_labels`, `words` by default): in words under the structure, as
+    /// group labels at the centres, or not at all.
+    pub stereo: StereoLabels,
     /// The diff lens mode (`display.lens`).
     pub lens: LensMode,
 }
@@ -422,6 +450,36 @@ impl LensMode {
     }
 }
 
+/// How the enhanced-stereo groups of a drawing (`stereo.group`) are said (`display.stereo_labels`). `Words` (the default, IUPAC
+/// 2006 ST-6): the words "and enantiomer" or "or enantiomer" under a structure whose drawn centres are all in one `and` or one `or`
+/// group; a structure the words cannot say (several groups, or a centre outside the group) keeps the group labels at its centres,
+/// so nothing is left unsaid. `Groups`: the label of its group next to each centre (`and1`, `or2`; the CTfile and CXSMILES
+/// convention). `Off`: nothing is drawn (the groups stay in the document and in the files).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum StereoLabels {
+    #[default]
+    Words,
+    Groups,
+    Off,
+}
+
+impl StereoLabels {
+    /// The word of the setting.
+    pub fn name(self) -> &'static str {
+        match self {
+            StereoLabels::Words => "words",
+            StereoLabels::Groups => "groups",
+            StereoLabels::Off => "off",
+        }
+    }
+
+    pub fn parse(v: &str) -> Option<StereoLabels> {
+        [StereoLabels::Words, StereoLabels::Groups, StereoLabels::Off]
+            .into_iter()
+            .find(|m| m.name() == v)
+    }
+}
+
 /// Which ids of the document a drawing shows (`display.ids`): none (default), the atom ids, the bond ids, or both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Ids {
@@ -473,6 +531,7 @@ impl Style {
             margin: 1.6,
             font_size: 10.0,
             subscript_scale: 0.7,
+            crossing_gap: 0.0,
             pathway_margin: 0.35,
             pathway_col_gap: 2.5,
             pathway_row_gap: 1.0,
@@ -488,8 +547,10 @@ impl Style {
             carbon_labels: CarbonLabels::None,
             hydrogens_all: false,
             hash_lines: false,
+            either_crossed: false,
             maps: true,
             ids: Ids::Off,
+            stereo: StereoLabels::Words,
             titles: false,
             cip: false,
             values: crate::values::Mode::Off,
@@ -519,7 +580,7 @@ impl Style {
         FIELDS.iter().all(|f| {
             let v = f.of(self);
             v.is_finite() && v >= f.min && v <= f.max
-        })
+        }) && (self.crossing_gap == 0.0 || self.crossing_gap >= 2.0 * self.line_width)
     }
 
     /// Sets one key of the style from its text, as the `--set style.<key>=<value>` of the CLI and the fields of the page give
@@ -545,6 +606,9 @@ impl Style {
             ("hash_style", "wedge") => next.hash_lines = false,
             ("hash_style", "lines") => next.hash_lines = true,
             ("hash_style", _) => return Err("error.draw2.styleValue"),
+            ("either_double", "plain") => next.either_crossed = false,
+            ("either_double", "crossed") => next.either_crossed = true,
+            ("either_double", _) => return Err("error.draw2.styleValue"),
             (key, v) => {
                 let field = FIELDS
                     .iter()
@@ -567,6 +631,9 @@ impl Style {
             ("maps", "off") => self.maps = false,
             ("maps", _) => return Err("error.draw2.styleValue"),
             ("ids", v) => self.ids = Ids::parse(v).ok_or("error.draw2.styleValue")?,
+            ("stereo_labels", v) => {
+                self.stereo = StereoLabels::parse(v).ok_or("error.draw2.styleValue")?;
+            }
             ("titles", "on") => self.titles = true,
             ("titles", "off") => self.titles = false,
             ("titles", _) => return Err("error.draw2.styleValue"),
@@ -649,8 +716,17 @@ impl Style {
             "style.carbon_labels" => Some(self.carbon_labels.name().into()),
             "style.hydrogens" => Some(if self.hydrogens_all { "all" } else { "hetero" }.into()),
             "style.hash_style" => Some(if self.hash_lines { "lines" } else { "wedge" }.into()),
+            "style.either_double" => Some(
+                if self.either_crossed {
+                    "crossed"
+                } else {
+                    "plain"
+                }
+                .into(),
+            ),
             "display.maps" => Some(on(self.maps)),
             "display.ids" => Some(self.ids.name().into()),
+            "display.stereo_labels" => Some(self.stereo.name().into()),
             "display.titles" => Some(on(self.titles)),
             "display.cip" => Some(on(self.cip)),
             "display.values" => Some(self.values.name().into()),
@@ -676,6 +752,11 @@ impl Style {
             "style.carbon_labels" => Some(self.carbon_labels.name()),
             "style.hydrogens" => Some(if self.hydrogens_all { "all" } else { "hetero" }),
             "style.hash_style" => Some(if self.hash_lines { "lines" } else { "wedge" }),
+            "style.either_double" => Some(if self.either_crossed {
+                "crossed"
+            } else {
+                "plain"
+            }),
             "pathway.dir" => Some(if self.pathway_down { "down" } else { "right" }),
             "pathway.order" => Some(self.pathway_order.name()),
             "display.lens" => Some(self.lens.name()),
@@ -748,6 +829,12 @@ impl Style {
             Some("lines") => true,
             Some(_) => return None,
         };
+        let either_crossed = match g.s("either_double").ok()?.as_deref() {
+            None => base.either_crossed,
+            Some("plain") => false,
+            Some("crossed") => true,
+            Some(_) => return None,
+        };
         let maps = match g.s("maps").ok()?.as_deref() {
             None => base.maps,
             Some("on") => true,
@@ -757,6 +844,10 @@ impl Style {
         let ids = match g.s("ids").ok()?.as_deref() {
             None => base.ids,
             Some(v) => Ids::parse(v)?,
+        };
+        let stereo = match g.s("stereo_labels").ok()?.as_deref() {
+            None => base.stereo,
+            Some(v) => StereoLabels::parse(v)?,
         };
         let titles = match g.s("titles").ok()?.as_deref() {
             None => base.titles,
@@ -817,8 +908,10 @@ impl Style {
             carbon_labels,
             hydrogens_all,
             hash_lines,
+            either_crossed,
             maps,
             ids,
+            stereo,
             titles,
             cip,
             values,
@@ -861,11 +954,17 @@ impl Style {
         if self.hash_lines {
             style.push(("hash_style".to_string(), text("lines")));
         }
+        if self.either_crossed {
+            style.push(("either_double".to_string(), text("crossed")));
+        }
         if !self.maps {
             style.push(("maps".to_string(), text("off")));
         }
         if self.ids != Ids::Off {
             style.push(("ids".to_string(), text(self.ids.name())));
+        }
+        if self.stereo != StereoLabels::Words {
+            style.push(("stereo_labels".to_string(), text(self.stereo.name())));
         }
         if self.titles {
             style.push(("titles".to_string(), text("on")));
@@ -929,6 +1028,7 @@ impl Style {
             spacing: self.bond_spacing * scale,
             wedge: self.bold_width * k / 2.0,
             hash: self.hash_spacing * k,
+            crossing: self.crossing_gap * k,
             gap: font * 0.45 + self.margin * k,
             font,
             small: font * self.subscript_scale,
@@ -936,8 +1036,10 @@ impl Style {
             carbons: self.carbon_labels,
             h_all: self.hydrogens_all,
             hash_lines: self.hash_lines,
+            either_crossed: self.either_crossed,
             maps: self.maps,
             ids: self.ids,
+            stereo: self.stereo,
             lens: self.lens,
         }
     }

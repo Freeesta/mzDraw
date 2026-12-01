@@ -25,6 +25,9 @@
 //!   structure, the finding `std.scheme.crossing` of tp-05), `edge_crossings` (`pathway.edgeCrossing`: two arrows cross) and
 //!   `label_box_overlaps` (`pathway.labelOverlap`: the box of an arrow's text, ESTIMATED as the width the painter sets above the middle of the
 //!   shaft, meets a structure, another text or another arrow's shaft). `pathway.layout` (error): the layout is refused (a cycle, too many).
+//!   A fourth, `under_box_overlaps` (`pathway.underOverlap`, warn): the box of the lines under a structure (its name, its caption with
+//!   the numbers at their widest: `route::under`, the room the layout keeps) meets another structure, the lines under another one or
+//!   the visible segment of an arrow.
 //! - `pathway.engine`: no engine, so no mass, no ion and no numeric label was checked. The summary says `checked: false` and
 //!   `counts.unchecked`; the finding is info, and an error with `require_engine`.
 //!
@@ -192,7 +195,14 @@ fn read_label(text: &str) -> Label {
     if t.is_empty() {
         return Label::Empty;
     }
-    if t.eq_ignore_ascii_case("isomer") {
+    // the isomer word, alone or after the words of a reaction type (`ring flip isomer`)
+    if t.eq_ignore_ascii_case("isomer")
+        || (t.to_ascii_lowercase().ends_with(" isomer")
+            && !t.contains(['+', '(', ')'])
+            && !t
+                .char_indices()
+                .any(|(i, c)| c == '-' && term_start(&t[i + 1..])))
+    {
         return Label::Isomer;
     }
     let starts: Vec<usize> = t
@@ -252,6 +262,44 @@ fn read_label(text: &str) -> Label {
     sum.retain(|e| e.1 != 0);
     sum.sort();
     Label::Delta(sum)
+}
+
+/// The reaction type the text of an arrow names: the words before its first signed term (`hydroxylation +O`), or before the isomer
+/// word (`ring flip isomer`), else the comment in parentheses after the terms (`+O (hydroxylation)`). Empty when the text has no such
+/// word. A step name written by `pathway:label` in the mode `name+delta` is read the same way. It is what the column `reaction` of the
+/// TP table holds: never guessed from the structures.
+pub fn reaction_of(text: &str) -> String {
+    let t = text.trim().replace('\u{2212}', "-");
+    let first = t
+        .char_indices()
+        .find(|&(i, c)| matches!(c, '+' | '-') && term_start(&t[i + 1..]))
+        .map(|(i, _)| i);
+    match first {
+        Some(0) => match (t.find('('), t.ends_with(')')) {
+            (Some(open), true) => t[open + 1..t.len() - 1].trim().to_string(),
+            _ => String::new(),
+        },
+        Some(i) => t[..i].trim().to_string(),
+        None => {
+            let lower = t.to_ascii_lowercase();
+            match lower.strip_suffix("isomer") {
+                Some(head) if head.ends_with(' ') => t[..head.len()].trim().to_string(),
+                _ => String::new(),
+            }
+        }
+    }
+}
+
+/// Whether a word can be written before the terms of an arrow text as its reaction type and read back as it is: one line of 1 to
+/// 64 characters with no parenthesis, that is not itself read as a term (`O-Demethylation` would be: a sign before a capital).
+pub fn reaction_ok(word: &str) -> bool {
+    let n = word.chars().count();
+    (1..=64).contains(&n)
+        && word.trim() == word
+        && !word.contains(['(', ')', '\n', '\r', ';'])
+        && !word.eq_ignore_ascii_case("isomer")
+        && reaction_of(&format!("{word} +O")) == word
+        && matches!(read_label(&format!("{word} +O")), Label::Delta(d) if d == [("O".to_string(), 1)])
 }
 
 /// The report of a drawing. `engine` gives the masses and the ions; without it they are `null` and the finding `pathway.engine` says so.
@@ -677,12 +725,33 @@ pub fn report(
                 }
             }
         };
+        // the reaction type the text names; when it is a named step (tp-10), the step must be the delta of the two structures
+        let reaction = reaction_of(&o.text);
+        if let (Some(step), Some(c)) = (
+            crate::tp::step(&reaction.to_ascii_lowercase()),
+            computed.as_ref(),
+        ) && step.delta != c
+        {
+            find(
+                &mut findings,
+                "error",
+                "pathway.reactionMismatch",
+                &item,
+                format!(
+                    "{} is {}, the formulas differ by {}",
+                    step.name,
+                    step.delta,
+                    if c.is_empty() { "nothing" } else { c }
+                ),
+            );
+        }
         edges.push(json!({
             "from": from, "to": to,
             "label": o.text.trim(),
             "delta": computed,
             "delta_mass": delta_mass.map(|d| Value::from(crate::tptable::shift4(d).parse::<f64>().unwrap_or(0.0))),
             "result": result,
+            "reaction": reaction,
         }));
     }
     // the layout, three measures: arrows that meet the box of another structure (`arrow_box_crossings`), arrows that cross each other
@@ -721,7 +790,7 @@ pub fn report(
     let mut edge_cross = 0usize;
     for (i, p) in arrows.iter().enumerate() {
         for q in &arrows[i + 1..] {
-            if segments_cross((p.x, p.y, p.x2, p.y2), (q.x, q.y, q.x2, q.y2)) {
+            if crate::geom::segments_cross((p.x, p.y, p.x2, p.y2), (q.x, q.y, q.x2, q.y2)) {
                 edge_cross += 1;
                 find(
                     &mut findings,
@@ -790,6 +859,49 @@ pub fn report(
             }
         }
     }
+    // the lines under a structure (its name, its caption) on another structure, on the lines under another one or on an arrow
+    let mut under_overlap = 0usize;
+    {
+        let room = crate::route::under(doc, style);
+        let unders: Vec<(usize, [f64; 4])> = boxes
+            .iter()
+            .map(|&(k, b)| {
+                (
+                    k,
+                    crate::route::under_box(doc, &scan.structures[k].ids, b, &room),
+                )
+            })
+            .filter(|(k, u)| boxes.iter().any(|(j, b)| j == k && b != u))
+            .collect();
+        for (i, (k, u)) in unders.iter().enumerate() {
+            let mut hit: Vec<String> = Vec::new();
+            hit.extend(
+                (boxes.iter())
+                    .filter(|(j, b)| j != k && boxes_meet(u, b))
+                    .map(|(j, _)| ids[j].to_string()),
+            );
+            hit.extend(
+                (unders[i + 1..].iter())
+                    .filter(|(_, v)| boxes_meet(u, v))
+                    .map(|(j, _)| ids[j].to_string()),
+            );
+            hit.extend(
+                (arrows.iter())
+                    .filter(|q| segment_meets_box((q.x, q.y, q.x2, q.y2), u))
+                    .map(|q| pair(q)),
+            );
+            for other in hit {
+                under_overlap += 1;
+                find(
+                    &mut findings,
+                    "warn",
+                    "pathway.underOverlap",
+                    &format!("{},{}", ids[k], other),
+                    String::new(),
+                );
+            }
+        }
+    }
     let count = |s: &str| findings.iter().filter(|f| f.severity == s).count();
     let ok = count("error") == 0;
     // what could not be looked at: every node's masses and ions without the engine, and each edge left unchecked
@@ -807,7 +919,7 @@ pub fn report(
         "checked": engine.is_some(),
         "polarity": polarity,
         "tolerance": {"ppm": opts.ppm, "da": opts.da},
-        "counts": {"nodes": nodes.len(), "edges": edges.len(), "error": count("error"), "warn": count("warn"), "info": count("info"), "unchecked": unchecked, "arrow_box_crossings": arrow_box, "edge_crossings": edge_cross, "label_box_overlaps": label_overlap},
+        "counts": {"nodes": nodes.len(), "edges": edges.len(), "error": count("error"), "warn": count("warn"), "info": count("info"), "unchecked": unchecked, "arrow_box_crossings": arrow_box, "edge_crossings": edge_cross, "label_box_overlaps": label_overlap, "under_box_overlaps": under_overlap},
         "nodes": nodes,
         "edges": edges,
         "findings": findings.iter().map(|f| json!({"severity": f.severity, "key": f.key, "item": f.item, "detail": f.detail})).collect::<Vec<_>>(),
@@ -816,21 +928,6 @@ pub fn report(
         json: serde_json::to_string(&doc_json).unwrap_or_default(),
         ok,
     })
-}
-
-/// Whether two segments (x1, y1, x2, y2) cross properly (an interior point of both).
-fn segments_cross(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
-    let side = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| {
-        (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)
-    };
-    let (a1, a2, b1, b2) = ((a.0, a.1), (a.2, a.3), (b.0, b.1), (b.2, b.3));
-    let (d1, d2, d3, d4) = (
-        side(b1, b2, a1),
-        side(b1, b2, a2),
-        side(a1, a2, b1),
-        side(a1, a2, b2),
-    );
-    d1 * d2 < -1e-12 && d3 * d4 < -1e-12
 }
 
 /// The estimated box of the text of an arrow (bond lengths, y up): as wide as the painter sets it, centred above the middle of the shaft.

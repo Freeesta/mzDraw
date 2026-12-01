@@ -17,7 +17,7 @@ it when it is installed and stops cleanly when it is not. For every line of tool
 
 Usage:
   cargo build --locked -p <crate_prefix of brand.toml> --example replay
-  python3 tools/rdkit_compare.py [--replay PATH] [--out DIR] [--no-time] [--markdown]
+  python3 tools/rdkit_compare.py [--replay PATH] [--replay-glue PATH] [--out DIR] [--no-time] [--markdown]
 
 Data on stdout (`rdkit-compare/1` JSON, or the Markdown tables with --markdown), diagnostics on stderr. With --no-time the timings
 are left out and the report is the same bytes on every run. Pictures go to --out (default target/rdkit-compare, never committed).
@@ -66,13 +66,14 @@ LABEL_CLEAR = 0.35  # a bond that passes closer than this to a labelled atom it 
 
 # ---------------------------------------------------------------------------------------------------------------- the two tools
 class Replay:
-    def __init__(self, binary):
+    def __init__(self, binary, glue=None):
         self.binary = binary
+        self.glue = glue  # the replay with the engines of mzLab (`replay_glue`): what the page has; CIP labels need it
 
-    def run(self, request, timed=False):
-        """(exit code, stdout, stderr, seconds)."""
+    def run(self, request, timed=False, engines=False):
+        """(exit code, stdout, stderr, seconds). With engines, the replay that carries the engines of mzLab."""
         t0 = time.perf_counter()
-        r = subprocess.run([self.binary], input=json.dumps(request), capture_output=True, text=True)
+        r = subprocess.run([self.glue if engines else self.binary], input=json.dumps(request), capture_output=True, text=True)
         return r.returncode, r.stdout, r.stderr, time.perf_counter() - t0
 
     def out(self, request):
@@ -303,8 +304,11 @@ def probe(replay):
     base = Chem.MolFromSmiles("C[C@@H](O)c1ccccc1")
     rdDepictor.Compute2DCoords(base)
 
-    def add(key, rdkit_api, rd_shows, mz_request, mz_check, note=""):
-        code, out, err, _ = replay.run(mz_request) if mz_request else (None, "", "", 0)
+    def add(key, rdkit_api, rd_shows, mz_request, mz_check, note="", engines=False):
+        if engines and not (replay.glue and os.path.exists(replay.glue)):
+            mz_request = None  # the engine replay is not built: not run, not a finding
+            note = (note + "; " if note else "") + "not run: the replay with the engines is not built (cargo build -p mzdraw-wasm --example replay_glue)"
+        code, out, err, _ = replay.run(mz_request, engines=engines) if mz_request else (None, "", "", 0)
         mz = None if mz_request is None else (code == 0 and bool(mz_check(out)))
         rows.append(
             {
@@ -335,8 +339,8 @@ def probe(replay):
         "atom indices in the picture",
         "MolDrawOptions.addAtomIndices",
         "class='note'" in svg,
-        {"import": smi, "set": ["display.ids=on"], "out": "svg"},
-        lambda o: True,
+        {"import": smi, "set": ["display.ids=atoms"], "out": "svg"},
+        lambda o: o.count("<text") > 2,
     )
     # map numbers
     mapped = Chem.MolFromSmiles("[CH3:1][CH2:2][OH:3]")
@@ -359,6 +363,8 @@ def probe(replay):
         "class='CIP_Code'" in svg,
         {"import": smi, "set": ["display.cip=on"], "out": "svg"},
         lambda o: "(S)" in o or "(R)" in o,
+        "the labels come from the engine `cip` of mzLab, which the page and the replay with engines have; the core replay has none",
+        engines=True,
     )
     # legend under the molecule
     svg = rdkit_svg(base, legend="compound 7")
@@ -366,9 +372,9 @@ def probe(replay):
         "legend (caption) under a molecule",
         "DrawMolecule(legend=...)",
         "class='legend'" in svg,
-        {"import": smi, "log": [{"op": "atom.title", "id": 1, "title": "compound 7"}], "out": "svg"},
+        {"import": smi, "log": [{"op": "atom.title", "id": 1, "title": "compound 7"}], "set": ["display.titles=on"], "out": "svg"},
         lambda o: o.count("compound 7") > 1 or ">compound" in o,
-        "the editor keeps the title in the document and the molfile; it is not drawn",
+        "the editor keeps the title in the document and the molfile, and draws it under its structure with display.titles=on",
     )
     # grid of molecules with legends
     mols = [Chem.MolFromSmiles(s) for s in ("CCO", "c1ccccc1", "CC(=O)O", "CCN")]
@@ -711,6 +717,7 @@ def markdown(rep):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--replay", default=os.path.join(ROOT, "target", "debug", "examples", "replay"))
+    ap.add_argument("--replay-glue", default=os.path.join(ROOT, "target", "debug", "examples", "replay_glue"), help="the replay with the engines of mzLab (CIP probe)")
     ap.add_argument("--out", default=os.path.join(ROOT, "target", "rdkit-compare"))
     ap.add_argument("--no-time", action="store_true", help="leave the timings out: the same bytes on every run")
     ap.add_argument("--reps", type=int, default=5)
@@ -720,7 +727,7 @@ def main():
         print(f"rdkit_compare.py: {args.replay} is missing: cargo build --locked -p {CRATE} --example replay", file=sys.stderr)
         sys.exit(2)
     os.makedirs(args.out, exist_ok=True)
-    replay = Replay(args.replay)
+    replay = Replay(args.replay, args.replay_glue)
     mols = []
     for line in open(SET):
         if not line.strip() or line.startswith("#"):

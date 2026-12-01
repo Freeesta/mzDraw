@@ -111,11 +111,14 @@ impl<'a> View<'a> {
         eps: f64,
     ) -> View<'a> {
         let down = lay.opts.down;
-        let t = |p: (f64, f64)| if down { (p.1, p.0) } else { p };
+        // the frame of `dir=down`: the layers go down the page, so the frame's x is minus the document's y (which is up), and
+        // the rows along the document's x; a size is only transposed
+        let t = |p: (f64, f64)| if down { (-p.1, p.0) } else { p };
+        let size = |p: (f64, f64)| if down { (p.1, p.0) } else { p };
         let sz = lay
             .nodes
             .iter()
-            .map(|n| t((n.rect[2] - n.rect[0], n.rect[3] - n.rect[1])))
+            .map(|n| size((n.rect[2] - n.rect[0], n.rect[3] - n.rect[1])))
             .collect();
         View {
             lay,
@@ -180,7 +183,7 @@ impl<'a> View<'a> {
                 let o = d.object(ed.arrow).unwrap();
                 let (p, q) = ((o.x, o.y), (o.x2, o.y2));
                 Some(if self.lay.opts.down {
-                    ((p.1, p.0), (q.1, q.0))
+                    ((-p.1, p.0), (-q.1, q.0))
                 } else {
                     (p, q)
                 })
@@ -936,17 +939,42 @@ fn the_request_route_gives_the_same_bytes_as_the_native_ops_and_the_boxes_and_st
     );
 }
 
+/// A tree of `n` nodes (each node the child of node `(i - 1) / 2`) as a synthetic pathway.
+fn heap_tree(n: usize) -> Document {
+    synthetic(n, &(1..n).map(|i| ((i - 1) / 2, i)).collect::<Vec<_>>())
+}
+
+fn layout_and_ops(d: &Document, s: &Style) -> usize {
+    let lay = pathway::layout(d, s).unwrap();
+    pathway::ops(d, s, &lay).unwrap().len()
+}
+
 #[test]
 fn two_hundred_nodes_in_time() {
-    let (d, s) = (doc("big200"), style(&[]));
-    let t = timing::Watch::start();
-    let lay = pathway::layout(&d, &s).unwrap();
-    let ops = pathway::ops(&d, &s, &lay).unwrap();
-    let ms = t.elapsed().as_secs_f64() * 1000.0;
-    println!("big200: layout and ops in {ms:.1} ms ({} ops)", ops.len());
-    if !cfg!(debug_assertions) {
-        assert!(ms < 100.0, "{ms} ms");
-    }
+    // Layout and ops grow with the size no faster than the square: 200 nodes against 50 (4 times the nodes), on the CPU time of the
+    // thread, taken in turns, so the claim holds in debug and in release and on a loaded runner. The bound is the square of the
+    // size ratio (16) with a margin of 2.
+    let s = style(&[]);
+    let (small, large) = (heap_tree(50), heap_tree(200));
+    let ops = layout_and_ops(&doc("big200"), &s);
+    let (a, b) = timing::best_of_pair(
+        1,
+        5,
+        || {
+            let _ = layout_and_ops(&small, &s);
+        },
+        || {
+            let _ = layout_and_ops(&large, &s);
+        },
+    );
+    println!(
+        "big200: {ops} ops; 50 nodes {a:?}, 200 nodes {b:?}, ratio {:.1}",
+        b.as_secs_f64() / a.as_secs_f64()
+    );
+    assert!(
+        b.as_nanos() <= 32 * a.as_nanos(),
+        "50 nodes {a:?}, 200 nodes {b:?}"
+    );
 }
 
 #[test]
@@ -1156,4 +1184,71 @@ fn a_thousand_nodes_in_time_for_layout_ops_and_the_std_report() {
     let _ = pathway::report_with(&d, &s);
     let report_ms = t.elapsed().as_secs_f64() * 1000.0;
     println!("1000 nodes: layout {layout_ms:.1} ms, ops {ops_ms:.1} ms ({} ops), std report {report_ms:.1} ms", ops.len());
+}
+
+#[test]
+fn down_lays_the_layers_down_the_page() {
+    // the document's y is up: with `dir=down` every product stands BELOW the structure it comes from (a smaller y), the first root
+    // keeps its place, and the rows of a layer run along x; with `dir=right` every product stands to the right of it
+    for name in ALL {
+        let d = doc(name);
+        for (sets, down) in [(vec!["dir=down"], true), (vec![], false)] {
+            let s = style(&sets);
+            let lay = pathway::layout(&d, &s).unwrap();
+            for e in &lay.edges {
+                let (p, c) = (lay.centres[e.from], lay.centres[e.to]);
+                if down {
+                    assert!(
+                        c.1 < p.1 - 0.5,
+                        "{name}: a product below its parent, {c:?} under {p:?}"
+                    );
+                } else {
+                    assert!(c.0 > p.0 + 0.5, "{name}: a product right of its parent");
+                }
+            }
+            // the first root of the first component keeps its place
+            let root = (0..lay.nodes.len())
+                .filter(|&v| lay.nodes[v].comp == 0 && lay.nodes[v].layer == 0)
+                .min_by_key(|&v| lay.nodes[v].id)
+                .unwrap();
+            let r = lay.nodes[root].rect;
+            let was = ((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0);
+            assert!(
+                (lay.centres[root].0 - was.0).abs() < 1e-9
+                    && (lay.centres[root].1 - was.1).abs() < 1e-9,
+                "{name}: the first root stays, {was:?} to {:?}",
+                lay.centres[root]
+            );
+            // a layer is one line across the page (down) or one column (right)
+            for comp in &lay.comps {
+                for &a in comp {
+                    for &b in comp {
+                        if lay.nodes[a].layer == lay.nodes[b].layer {
+                            let (ca, cb) = (lay.centres[a], lay.centres[b]);
+                            let same = if down { ca.1 - cb.1 } else { ca.0 - cb.0 };
+                            assert!(same.abs() < 1e-9, "{name}: one layer, one line");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // and in the saved document: the arrows of a chain point down the page
+    let (d, s) = (doc("chain4"), style(&["dir=down"]));
+    let out = saved(&d, &s);
+    let arrows: Vec<_> = out
+        .objects
+        .iter()
+        .filter(|o| o.from != 0 && o.to != 0)
+        .collect();
+    assert_eq!(arrows.len(), 3);
+    for o in arrows {
+        assert!(
+            o.y2 < o.y - 0.5,
+            "an arrow points down: from y {} to y {}",
+            o.y,
+            o.y2
+        );
+        assert!((o.x2 - o.x).abs() < 1e-3, "and straight down in a chain");
+    }
 }

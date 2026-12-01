@@ -8,7 +8,6 @@ use mzdraw::tptable::{self, COLUMNS};
 use mzdraw::values::Measured;
 use mzdraw::Editor;
 use serde_json::{json, Value};
-use std::time::Instant;
 
 #[path = "support/timing.rs"]
 mod timing;
@@ -61,7 +60,8 @@ fn the_columns_are_in_the_order_of_the_contract_and_every_row_has_them_all() {
             "form_diff",
             "mass_diff",
             "level",
-            "identifier"
+            "identifier",
+            "reaction"
         ]
     );
     let e_text = || editor(TP12).save("tptable").unwrap();
@@ -311,20 +311,47 @@ fn a_parent_without_a_name_is_listed_and_its_product_has_an_empty_parent_cell() 
         .any(|n| n["key"] == "draw2.export.tpParentName" && n["items"] == json!(["B"])));
 }
 
-#[test]
-fn a_big_drawing_is_refused_before_any_work() {
-    // the cap is on the count of atoms, read from the document before the scan
-    let atoms: Vec<Value> = (1..=tptable::MAX_ATOMS + 1)
+/// A drawing of `n` carbon atoms in bonded pairs (so a tenth of the cap is below the cap of structures), opened in an editor.
+fn atom_pairs(n: usize) -> Editor {
+    let atoms: Vec<Value> = (1..=n)
         .map(|i| json!({"id": i, "el": "C", "x": i, "y": 0}))
         .collect();
-    let doc =
-        json!({"format": "mzdraw/1", "next": tptable::MAX_ATOMS + 2, "atoms": atoms, "bonds": []});
+    let bonds: Vec<Value> = (1..n / 2 + 1)
+        .map(|k| json!({"id": n + k, "a": 2 * k - 1, "b": 2 * k, "o": 1}))
+        .collect();
+    let doc = json!({"format": "mzdraw/1", "next": n + n / 2 + 1, "atoms": atoms, "bonds": bonds});
     let mut e = Editor::default();
     e.open(&doc.to_string()).unwrap();
-    let t = Instant::now();
-    assert_eq!(e.save("tptable"), Err("error.draw2.tpTableSize"));
-    assert_eq!(e.save("tptable-csv"), Err("error.draw2.tpTableSize"));
-    assert!(t.elapsed().as_secs_f64() < 1.0, "refused before the work");
+    e
+}
+
+#[test]
+fn a_big_drawing_is_refused_before_any_work() {
+    // the cap is on the count of atoms, read from the document before the scan: the refusal of a drawing one atom over the cap
+    // costs less than the table of a drawing a tenth of its size (the scan it saves), CPU time of the thread, in turns, so it holds
+    // in debug and release and on a loaded runner
+    let (big, small) = (
+        atom_pairs(tptable::MAX_ATOMS + 1),
+        atom_pairs(tptable::MAX_ATOMS / 10),
+    );
+    assert_eq!(big.save("tptable"), Err("error.draw2.tpTableSize"));
+    assert_eq!(big.save("tptable-csv"), Err("error.draw2.tpTableSize"));
+    assert!(small.save("tptable").is_ok(), "{:?}", small.save("tptable"));
+    let (refused, work) = timing::best_of_pair(
+        1,
+        5,
+        || {
+            let _ = big.save("tptable");
+        },
+        || {
+            let _ = small.save("tptable");
+        },
+    );
+    println!("tptable: refusal {refused:?}, table of a tenth of the cap {work:?}");
+    assert!(
+        refused.as_nanos() * 10 <= work.as_nanos(),
+        "refusal {refused:?}, table of a tenth of the cap {work:?}"
+    );
 }
 
 #[test]
