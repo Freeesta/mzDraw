@@ -683,7 +683,9 @@ impl Op {
         // list, the list is looked at below and a missing `id` is not to blame
         let lists =
             |k: &str| matches!(k, "ids" | "bonds") && spec.fields.iter().any(|f| f.key == k);
-        if spec.fields.iter().any(|f| lists(f.key))
+        // (only the rows that have an `id` to stand in for: `remove` and `colour` have a field `bonds` of their own and no `id`)
+        if spec.fields.iter().any(|f| f.key == "id")
+            && spec.fields.iter().any(|f| lists(f.key))
             && absent("id")
             && spec.fields.iter().all(|f| !lists(f.key) || absent(f.key))
         {

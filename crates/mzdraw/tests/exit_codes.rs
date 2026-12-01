@@ -70,6 +70,14 @@ fn bad_json_an_unknown_field_and_an_unknown_op_are_an_invalid_request_that_names
     );
     assert_eq!(field(json!({"op": "atom.set", "el": "N"})), "id");
     assert_eq!(field(json!({"op": "bond.set", "o": 2})), "id");
+    // rows that have a field `bonds` of their own and no `id` (`remove`, `colour`) name their own field, never an `id`
+    assert_eq!(field(json!({"op": "remove", "atoms": "x"})), "atoms");
+    assert_eq!(field(json!({"op": "remove", "bonds": [1, "x"]})), "bonds");
+    assert_eq!(field(json!({"op": "colour", "col": 5})), "col");
+    assert_eq!(
+        field(json!({"op": "colour", "atoms": [1], "bonds": 3, "col": "#f00"})),
+        "bonds"
+    );
     // a null list is an absent field, as every null field is: the operation then has no target
     assert_eq!(
         field(json!({"op": "atom.set", "ids": null, "el": "N"})),
