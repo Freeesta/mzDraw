@@ -635,7 +635,7 @@ function clipboardEvents() {
 function field(kind) {
   const box = document.createElement("label"), input = document.createElement("input"), out = [box];
   box.className = "field"; box.append(t(`draw2.tool.${kind}`) + " ", input);
-  input.id = { atom: "d2-element", label: "d2-label", text: "d2-text-tool", rotate: "d2-rotate" }[kind] || ""; input.type = "text"; input.size = kind === "text" ? 12 : 7; input.autocomplete = "off"; input.spellcheck = false; input.maxLength = kind === "atom" ? 3 : 200;
+  input.id = { atom: "d2-element", label: "d2-label", text: "d2-text-tool", rotate: "d2-rotate", scale: "d2-scale" }[kind] || ""; input.type = "text"; input.size = kind === "text" ? 12 : 7; input.autocomplete = "off"; input.spellcheck = false; input.maxLength = kind === "atom" ? 3 : 200;
   input.title = t(`draw2.tool.${kind}.title`); input.placeholder = t(`draw2.tool.${kind}.hint`);
   if (kind === "label") {
     const list = document.createElement("datalist");
@@ -643,7 +643,7 @@ function field(kind) {
     for (const name of ed.labels()) { const o = document.createElement("option"); o.value = name; list.append(o); }
     out.push(list);
   }
-  const arrange = kind === "rotate";       // a command on the selection: the module says what it did, or why not
+  const arrange = kind === "rotate" || kind === "scale";       // a command on the selection: the module says what it did, or why not
   const pick = () => {
     const v = kind === "text" ? input.value : input.value.trim();
     if (!v.trim()) return;
