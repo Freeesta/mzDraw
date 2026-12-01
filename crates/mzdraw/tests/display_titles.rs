@@ -275,10 +275,16 @@ fn odd_titles_are_escaped_in_the_svg_the_pdf_and_the_cdxml_and_an_empty_one_draw
     }
     // the empty title and the one of blanks and control characters draw no line: the four others are the only legends
     let legends = |d: &Document, st: &Style| -> usize {
-        mzdraw::values::captions_titled(d, st.values, &st.adducts, &[], st.titles)
-            .iter()
-            .map(|c| c.lines.len())
-            .sum()
+        mzdraw::values::captions_titled(
+            d,
+            st.values,
+            &st.adducts,
+            &[],
+            mzdraw::values::Legend::of(st),
+        )
+        .iter()
+        .map(|c| c.lines.len())
+        .sum()
     };
     assert_eq!(legends(&d, &st), 4);
     // the PDF: WinAnsi, the three special characters escaped, what WinAnsi does not have as `?`, the control characters gone
@@ -590,7 +596,10 @@ fn the_ids_keep_off_the_legends_and_the_values_with_the_lens_on_in_the_canvas_an
                 e.style.values,
                 &e.style.adducts,
                 &[],
-                true,
+                mzdraw::values::Legend {
+                    titles: true,
+                    words: false,
+                },
             )
             .into_iter()
             .flat_map(|c| c.lines)

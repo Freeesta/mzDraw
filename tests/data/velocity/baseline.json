@@ -1,7 +1,7 @@
 {
  "format": "velocity/1",
  "tool": "mzdraw",
- "note": "Actions only (times vary by machine). The regression guard `node tests/velocity.mjs --check` fails when a path needs more actions than this file or no longer reaches its target.",
+ "note": "Actions only (times vary by machine). The regression guard `node tests/velocity.mjs --check` fails when a path needs more actions than this file or no longer reaches its target. An action is a press, a drag, a key or a typed text; a pointer move without a press (the step `move` of a path) is not counted, as in docs/plan/velocity-protocol.md. So the rows of the variants `keys` and `keyboard-keys` exclude the moves that bring the pointer over an atom or a bond, while a click of a plain path includes its own move: compare the two kinds of row with that in mind (the time `ms_median` of a run includes the moves).",
  "rows": [
   {
    "task": "benzene",
@@ -132,6 +132,48 @@
    "variant": "copy-paste",
    "pointer": "mouse",
    "actions": 34,
+   "ok": true
+  },
+  {
+   "task": "ethanol",
+   "variant": "keys",
+   "pointer": "mouse",
+   "actions": 2,
+   "ok": true
+  },
+  {
+   "task": "ethanol",
+   "variant": "keyboard-keys",
+   "pointer": "keyboard",
+   "actions": 4,
+   "ok": true
+  },
+  {
+   "task": "isobutanol",
+   "variant": "keys",
+   "pointer": "mouse",
+   "actions": 4,
+   "ok": true
+  },
+  {
+   "task": "caffeine",
+   "variant": "keys",
+   "pointer": "mouse",
+   "actions": 16,
+   "ok": true
+  },
+  {
+   "task": "butanediol-rr",
+   "variant": "keys",
+   "pointer": "mouse",
+   "actions": 7,
+   "ok": true
+  },
+  {
+   "task": "glycine-zwitterion",
+   "variant": "keys",
+   "pointer": "mouse",
+   "actions": 9,
    "ok": true
   }
  ]

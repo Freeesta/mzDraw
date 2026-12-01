@@ -110,6 +110,13 @@ pub enum Op {
         dx: f64,
         dy: f64,
     },
+    /// Puts each atom of `atoms` at its place of `xy` (the same index), in bond lengths, rounded to the four decimals of the
+    /// document: the absolute twin of `move`, for a layout computed elsewhere (`clean`). The two lists have the same length and
+    /// name no atom twice; the inverse keeps the place each atom had.
+    AtomsXy {
+        atoms: Vec<u32>,
+        xy: Vec<(f64, f64)>,
+    },
     Remove {
         atoms: Vec<u32>,
         bonds: Vec<u32>,
@@ -167,6 +174,18 @@ pub enum Op {
         x: f64,
         y: f64,
         deg: f64,
+    },
+    /// A substituent: a new atom `el` bonded to the atom `atom` by a bond of order `o` (1-3) and wedge mark `s` (narrow end at
+    /// `atom`). The new atom goes to (`x`, `y`) when the operation carries them (one without the other is `error.draw2.sproutPlace`); without them it goes one bond length away
+    /// at the sprout angle of `atom` (`build::sprout_angle`: 30 degrees on a bare atom, a zigzag after one bond, else the middle
+    /// of the widest free angle). Shorthand for `atom.add` and `bond.add`.
+    Sprout {
+        atom: u32,
+        el: String,
+        o: u8,
+        s: u8,
+        x: Option<f64>,
+        y: Option<f64>,
     },
 }
 
@@ -361,6 +380,20 @@ impl Op {
                 w.num("dx", *dx);
                 w.num("dy", *dy);
             }
+            Op::AtomsXy { atoms, xy } => {
+                w.text("op", "atoms.xy");
+                ids(&mut w, "atoms", atoms, true);
+                let pairs: Vec<String> = (xy.iter())
+                    .map(|(x, y)| {
+                        format!(
+                            "[{},{}]",
+                            serde_json::Value::from(*x),
+                            serde_json::Value::from(*y)
+                        )
+                    })
+                    .collect();
+                w.raw("xy", &format!("[{}]", pairs.join(",")));
+            }
             Op::Remove {
                 atoms,
                 bonds,
@@ -468,6 +501,25 @@ impl Op {
                 w.num("x", *x);
                 w.num("y", *y);
                 w.num("deg", *deg);
+            }
+            Op::Sprout {
+                atom,
+                el,
+                o,
+                s,
+                x,
+                y,
+            } => {
+                w.text("op", "sprout");
+                w.int("atom", i64::from(*atom));
+                w.text("el", el);
+                w.int("o", i64::from(*o));
+                int(&mut w, "s", (*s != 0).then_some(i64::from(*s)));
+                for (k, v) in [("x", x), ("y", y)] {
+                    if let Some(v) = v {
+                        w.num(k, *v);
+                    }
+                }
             }
         }
         *out = w.0;
@@ -663,6 +715,22 @@ impl Op {
                 dx: need(g.f("dx")?)?,
                 dy: need(g.f("dy")?)?,
             },
+            "atoms.xy" => Op::AtomsXy {
+                // both lists are required (an empty one, or two of unequal length, is refused when the operation runs)
+                atoms: if g.0.get("atoms").is_some() {
+                    g.ids("atoms")?
+                } else {
+                    return Err(());
+                },
+                xy: (g.0.get("xy").and_then(|a| a.as_array()).ok_or(())?)
+                    .iter()
+                    .map(|p| match p.as_array().map(Vec::as_slice) {
+                        Some([x, y]) => Some((x.as_f64()?, y.as_f64()?)),
+                        _ => None,
+                    })
+                    .collect::<Option<Vec<(f64, f64)>>>()
+                    .ok_or(())?,
+            },
             "remove" => Op::Remove {
                 atoms: g.ids("atoms")?,
                 bonds: g.ids("bonds")?,
@@ -715,6 +783,14 @@ impl Op {
                 x: g.f("x")?.unwrap_or(0.0),
                 y: g.f("y")?.unwrap_or(0.0),
                 deg: g.f("deg")?.unwrap_or(0.0),
+            },
+            "sprout" => Op::Sprout {
+                atom: g.u("atom")?.ok_or(())?,
+                el: g.s("el")?.unwrap_or_else(|| "C".into()),
+                o: g.u("o")?.unwrap_or(1),
+                s: g.u("s")?.unwrap_or(0),
+                x: g.f("x")?,
+                y: g.f("y")?,
             },
             _ => return Err(()),
         })
@@ -1316,6 +1392,31 @@ impl Document {
                     dy,
                 });
             }
+            Op::AtomsXy { atoms, xy } => {
+                // one place per atom, no atom twice: a list that says two places for one atom has no single meaning
+                let mut seen = std::collections::HashSet::with_capacity(atoms.len());
+                if atoms.is_empty() || atoms.len() != xy.len() {
+                    return err("error.draw2.atomsXy", 0);
+                }
+                if let Some(twice) = atoms.iter().find(|id| !seen.insert(**id)) {
+                    return err("error.draw2.atomsXy", *twice);
+                }
+                let index = (atoms.len() > 16).then(|| self.atom_positions());
+                let mut placed = Vec::with_capacity(xy.len());
+                for (id, (x, y)) in atoms.iter().zip(xy) {
+                    let Some(i) = Self::position(self, &index, *id) else {
+                        return err("error.draw2.noAtom", *id);
+                    };
+                    inv.push(Inv::SetAtom(self.atoms[i].clone()));
+                    let at = (round4(*x), round4(*y));
+                    (self.atoms[i].x, self.atoms[i].y) = at;
+                    placed.push(at);
+                }
+                done.push(Op::AtomsXy {
+                    atoms: atoms.clone(),
+                    xy: placed,
+                });
+            }
             Op::Remove {
                 atoms,
                 bonds,
@@ -1343,6 +1444,11 @@ impl Document {
             }
             Op::Chain { .. } => {
                 for p in build::chain(self, op)? {
+                    self.apply_one(&p, done, inv)?;
+                }
+            }
+            Op::Sprout { .. } => {
+                for p in build::sprout(self, op)? {
                     self.apply_one(&p, done, inv)?;
                 }
             }

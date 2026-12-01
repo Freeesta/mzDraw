@@ -89,6 +89,7 @@ pub fn say(h: &Hunk) -> Vec<(&'static str, String)> {
                 c[3][0].extend(atoms);
                 c[3][2].extend(objects);
             }
+            Op::AtomsXy { atoms, .. } => c[3][0].extend(atoms),
             Op::DocLabels { .. } => labels += 1,
             _ => other += 1,
         }

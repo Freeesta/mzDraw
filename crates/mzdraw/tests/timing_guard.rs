@@ -11,10 +11,7 @@ use std::path::Path;
 const WALL_CLOCK: &[(&str, &str)] = &[
     ("cdx.rs", "bounds of seconds on hostile inputs"),
     ("lens.rs", "one bound of seconds on a size at the cap"),
-    (
-        "loss.rs",
-        "bounds of seconds on hostile inputs, refusals at once",
-    ),
+    ("loss.rs", "bounds of seconds on hostile inputs"),
     (
         "orient_limits.rs",
         "bounds of seconds to minutes on hostile inputs",
@@ -26,7 +23,6 @@ const WALL_CLOCK: &[(&str, &str)] = &[
     ("pathway_tools.rs", "bounds of seconds on 2000 structures"),
     ("tp.rs", "one bound of seconds on a size at the cap"),
     ("tp_list.rs", "bounds of seconds on hostile inputs"),
-    ("tptable.rs", "a refusal before the work"),
 ];
 
 fn test_files() -> Vec<(String, String)> {
