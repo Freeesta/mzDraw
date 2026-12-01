@@ -1330,6 +1330,24 @@ fn the_places_along_the_tools_palette_follow_the_room() {
     assert_eq!(rows_at(&mut l, 844.0, 390.0, &measured((150.0, 282.0))), 6);
     assert_eq!(rows_at(&mut l, 700.0, 320.0, &measured((150.0, 282.0))), 4);
     assert_eq!(rows_at(&mut l, 700.0, 320.0, &measured((194.0, 194.0))), 4);
+    // the band where the fixed column of eight (370 px on a finger, under a top row of 62) left the page: page heights up to 433
+    // get three columns of six, from 434 the eight fit again (62 + 20 + 8 x 44 = 434)
+    for (w, h, rows) in [
+        (900.0, 400.0, 6),
+        (900.0, 420.0, 6),
+        (1024.0, 433.0, 6),
+        (1024.0, 434.0, 8),
+        (900.0, 450.0, 8),
+        (1024.0, 500.0, 8),
+    ] {
+        assert_eq!(
+            rows_at(&mut l, w, h, &measured((106.0, 370.0))),
+            rows,
+            "{w}x{h}"
+        );
+        // the palette of that many rows (44 px a place, 18 px around on a finger) ends inside the page
+        assert!(62.0 + rows as f64 * 44.0 + 18.0 <= h, "{w}x{h}");
+    }
     // and the palette of that many rows stands clear of the top row and inside the page
     let (rects, area) = l.arrange(700.0, 320.0, &measured((194.0, 194.0)));
     let tools = rects.iter().find(|r| r.id == "tools").unwrap();
