@@ -113,6 +113,9 @@ pub struct Node {
     pub atoms: Vec<u32>,
     /// Its box now (x0, y0, x1, y1), labels included.
     pub rect: Rect,
+    /// The box of the lines under the structure (its name, its caption; `route::under_box`): `rect` when it has none. The layout
+    /// keeps it clear of the other structures and an arrow is clipped where it leaves it; the centre of a structure stays that of `rect`.
+    pub under: Rect,
     /// The layer: the length of the longest directed path from a root.
     pub layer: usize,
     /// The component (weakly connected), in the order of the layout.
@@ -269,14 +272,19 @@ pub fn layout(doc: &Document, style: &Style) -> Result<Layout, Refusal> {
     }
     let index: HashMap<usize, usize> = used.iter().enumerate().map(|(i, &p)| (p, i)).collect();
     let n = used.len();
+    let room = crate::route::under(doc, style);
     let mut nodes: Vec<Node> = used
         .iter()
-        .map(|&p| Node {
-            id: piece_atoms[p][0],
-            atoms: piece_atoms[p].clone(),
-            rect: piece_box(doc, &piece_atoms[p], style),
-            layer: 0,
-            comp: 0,
+        .map(|&p| {
+            let rect = piece_box(doc, &piece_atoms[p], style);
+            Node {
+                id: piece_atoms[p][0],
+                atoms: piece_atoms[p].clone(),
+                rect,
+                under: crate::route::under_box(doc, &piece_atoms[p], rect, &room),
+                layer: 0,
+                comp: 0,
+            }
         })
         .collect();
     // the width of the text of each arrow, from one pass over the objects (not a lookup per edge)
@@ -441,6 +449,14 @@ pub fn layout(doc: &Document, style: &Style) -> Result<Layout, Refusal> {
         .iter()
         .map(|r| ((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0))
         .collect();
+    // how far the lines under a structure reach past its ink on each side of the frame (left, low, right, high): 0 without them,
+    // so a drawing with no such line is laid out to the same bits as before they were counted
+    let more: Vec<[f64; 4]> = (nodes.iter().zip(&rects))
+        .map(|(nd, r)| {
+            let c = frame(crate::route::union(nd.rect, nd.under));
+            [r[0] - c[0], r[1] - c[1], c[2] - r[2], c[3] - r[3]]
+        })
+        .collect();
     let mut centre = vec![(0.0, 0.0); n];
     let mut gaps: Vec<GapNote> = Vec::new();
     let mut limits: Vec<GapNote> = Vec::new();
@@ -464,7 +480,11 @@ pub fn layout(doc: &Document, style: &Style) -> Result<Layout, Refusal> {
         ch[m] = roots.iter().map(|r| local[r]).collect();
         let mut size: Vec<f64> = g.iter().map(|&v| fh[v]).collect();
         size.push(0.0);
-        let ys = tidy(&ch, &size, o.row_gap);
+        // the lines under a structure reach past its ink on one side: two neighbours of a column are that much farther apart, and
+        // the tree is still that of the centres of the structures (a fan stays symmetric about its parent)
+        let mut past: Vec<(f64, f64)> = g.iter().map(|&v| (more[v][1], more[v][3])).collect();
+        past.push((0.0, 0.0));
+        let ys = tidy(&ch, &size, &past, o.row_gap);
         // columns
         let layers = g.iter().map(|&v| nodes[v].layer).max().unwrap_or(0);
         let wk: Vec<f64> = (0..=layers)
@@ -477,6 +497,39 @@ pub fn layout(doc: &Document, style: &Style) -> Result<Layout, Refusal> {
             .collect();
         let mut xs = vec![0.0; layers + 1];
         let mut gk: Vec<f64> = Vec::with_capacity(layers);
+        // how far the lines under the structures of a layer reach into the gap on one side (0: left, 2: right): a caption wider than
+        // its structure, and with `dir=down` the caption itself. `pathway.col_gap` is clear of them
+        let reach = |k: usize, side: usize| {
+            g.iter()
+                .filter(|&&v| nodes[v].layer == k)
+                .map(|&v| more[v][side] - (wk[k] - fw[v]) / 2.0)
+                .fold(0.0, f64::max)
+        };
+        // the box of the lines under `v` when the centre of its structure is at `c`; the ink box `ink` itself without such lines
+        let under_at = |v: usize, c: (f64, f64), ink: Rect| -> Rect {
+            if nodes[v].under == nodes[v].rect {
+                return ink;
+            }
+            let (u, (dx, dy)) = (frame(nodes[v].under), (c.0 - fc[v].0, c.1 - fc[v].1));
+            [u[0] + dx, u[1] + dy, u[2] + dx, u[3] + dy]
+        };
+        // the lines under the structures of a layer, as the rule `crossing` reads them
+        let lines_of = |col: &[(usize, Col)]| -> Lines {
+            let mut l = Lines::default();
+            for (i, &(v, c)) in col.iter().enumerate() {
+                if nodes[v].under == nodes[v].rect {
+                    continue;
+                }
+                let u = under_at(v, (0.0, c.0), [0.0; 4]);
+                l.push(
+                    i,
+                    ((u[1] + u[3]) / 2.0, u[2] - u[0], u[3] - u[1]),
+                    (u[0] + u[2]) / 2.0,
+                );
+            }
+            l.close();
+            l
+        };
         for k in 0..layers {
             let between: Vec<&Edge> = edges
                 .iter()
@@ -489,7 +542,7 @@ pub fn layout(doc: &Document, style: &Style) -> Result<Layout, Refusal> {
                     dy / tan_max * (1.0 + 1e-12) - wk[k] / 2.0 - wk[k + 1] / 2.0
                 })
                 .fold(f64::MIN, f64::max);
-            let mut gap = o.col_gap;
+            let mut gap = o.col_gap + reach(k, 2) + reach(k + 1, 0);
             let mut rule = "";
             if slope > gap {
                 gap = slope;
@@ -508,7 +561,9 @@ pub fn layout(doc: &Document, style: &Style) -> Result<Layout, Refusal> {
                     } else {
                         o.min_arrow
                     };
-                    visible(a, b, o.margin) >= need
+                    let au = under_at(u, (xs[k], ys[local[&u]]), a);
+                    let bu = under_at(v, (x1, ys[local[&v]]), b);
+                    visible((a, au), (b, bu), o.margin) >= need
                 })
             };
             // the rule that raises the gap: `length` for the least visible length, then `label` for the room of the widest text
@@ -552,7 +607,8 @@ pub fn layout(doc: &Document, style: &Style) -> Result<Layout, Refusal> {
                 let (il, ir) = (index(&cl), index(&cr));
                 let pairs: Vec<(usize, usize)> =
                     between.iter().map(|e| (il[&e.from], ir[&e.to])).collect();
-                match crossing_gap(&l, &r, &pairs, (wk[k], wk[k + 1]), gap, o.margin) {
+                let lines = (lines_of(&cl), lines_of(&cr));
+                match crossing_gap_with(&l, &r, &pairs, (wk[k], wk[k + 1]), gap, o.margin, &lines) {
                     Gap::Clean(0) => {}
                     Gap::Clean(n) => {
                         gap += f64::from(n) * CROSSING_STEP;
@@ -639,7 +695,7 @@ pub fn layout(doc: &Document, style: &Style) -> Result<Layout, Refusal> {
         let top = g
             .iter()
             .enumerate()
-            .map(|(i, &v)| ys[i] - fh[v] / 2.0)
+            .map(|(i, &v)| ys[i] - fh[v] / 2.0 - more[v][1])
             .fold(f64::MAX, f64::min);
         let (dx, dy) = if ci == 0 {
             let c = fc[roots[0]];
@@ -650,7 +706,7 @@ pub fn layout(doc: &Document, style: &Style) -> Result<Layout, Refusal> {
         };
         for (i, &v) in g.iter().enumerate() {
             centre[v] = (xs[nodes[v].layer] + dx, ys[i] + dy);
-            bottom = bottom.max(centre[v].1 + fh[v] / 2.0);
+            bottom = bottom.max(centre[v].1 + fh[v] / 2.0 + more[v][3]);
         }
         // row order for the report: layer, then y
         let mut ord = g.clone();
@@ -668,14 +724,34 @@ pub fn layout(doc: &Document, style: &Style) -> Result<Layout, Refusal> {
             ]
         })
         .collect();
+    // the boxes of the lines under the structures, where the layout puts them: the arrows are clipped at them and must not meet them
+    let unders: Vec<Rect> = (0..n)
+        .map(|v| {
+            if nodes[v].under == nodes[v].rect {
+                return boxes[v];
+            }
+            let (u, (dx, dy)) = (
+                frame(nodes[v].under),
+                (centre[v].0 - fc[v].0, centre[v].1 - fc[v].1),
+            );
+            [u[0] + dx, u[1] + dy, u[2] + dx, u[3] + dy]
+        })
+        .collect();
     let mut crossings = Vec::new();
     for e in &edges {
-        let Some((p, q)) = clip(boxes[e.from], boxes[e.to], o.margin) else {
+        let Some((p, q)) = crate::route::clip_boxed(
+            (boxes[e.from], unders[e.from]),
+            (boxes[e.to], unders[e.to]),
+            o.margin,
+        ) else {
             continue;
         };
         let hit: Vec<u32> = (0..n)
             .filter(|&v| v != e.from && v != e.to)
-            .filter(|&v| meets(p, q, boxes[v], o.margin))
+            .filter(|&v| {
+                meets(p, q, boxes[v], o.margin)
+                    || (unders[v] != boxes[v] && meets(p, q, unders[v], o.margin))
+            })
             .map(|v| nodes[v].id)
             .collect();
         if !hit.is_empty() {
@@ -727,6 +803,83 @@ pub fn crossing_gap(
     gap: f64,
     margin: f64,
 ) -> Gap {
+    let none = (Lines::default(), Lines::default());
+    crossing_gap_with(left, right, edges, widths, gap, margin, &none)
+}
+
+/// The boxes of the lines under the structures of one column (their names, their captions), for the rule `crossing`: an arrow must
+/// not pass through the lines of a structure other than its own two ends.
+#[derive(Clone, Debug, Default)]
+pub struct Lines {
+    /// The box of the lines: the centre y, the width and the height.
+    cols: Vec<Col>,
+    /// The centre x of the box, from the centre x of the column.
+    dx: Vec<f64>,
+    /// The index in the column of the structure the lines hang under.
+    owner: Vec<usize>,
+    order: Vec<usize>,
+    /// The x slab that holds every box: its centre from the centre of the column, and its width.
+    slab: (f64, f64),
+    tall: f64,
+}
+
+impl Lines {
+    /// Adds the lines under the box `owner` of the column.
+    pub fn push(&mut self, owner: usize, lines: Col, dx: f64) {
+        self.cols.push(lines);
+        self.dx.push(dx);
+        self.owner.push(owner);
+    }
+
+    /// Sorts what was pushed; to call once, after the last `push`.
+    pub fn close(&mut self) {
+        self.order = sorted_by_y(&self.cols);
+        let (lo, hi) = (self.cols.iter().zip(&self.dx)).fold((f64::MAX, f64::MIN), |r, (c, d)| {
+            (r.0.min(d - c.1 / 2.0), r.1.max(d + c.1 / 2.0))
+        });
+        self.slab = ((lo + hi) / 2.0, hi - lo);
+        self.tall = self.cols.iter().map(|b| b.2).fold(0.0, f64::max) / 2.0;
+    }
+
+    /// Whether the segment `p`–`q` meets the lines of a structure of this column other than `own`; the column is centred at `x`.
+    fn met(&self, x: f64, own: usize, margin: f64, p: (f64, f64), q: (f64, f64)) -> bool {
+        if self.cols.is_empty() {
+            return false;
+        }
+        let near = near(
+            &self.cols,
+            &self.order,
+            x + self.slab.0,
+            self.slab.1,
+            self.tall + margin,
+            margin,
+            p,
+            q,
+        );
+        near.into_iter().filter(|&i| self.owner[i] != own).any(|i| {
+            let (b, cx) = (self.cols[i], x + self.dx[i]);
+            let r = [
+                cx - b.1 / 2.0,
+                b.0 - b.2 / 2.0,
+                cx + b.1 / 2.0,
+                b.0 + b.2 / 2.0,
+            ];
+            meets(p, q, r, margin)
+        })
+    }
+}
+
+/// `crossing_gap` with the lines under the structures of the two columns (`lines`: left, right): the arrows must clear them too.
+/// With no lines it is `crossing_gap`.
+pub fn crossing_gap_with(
+    left: &[Col],
+    right: &[Col],
+    edges: &[(usize, usize)],
+    widths: (f64, f64),
+    gap: f64,
+    margin: f64,
+    lines: &(Lines, Lines),
+) -> Gap {
     let (ol, or) = (sorted_by_y(left), sorted_by_y(right));
     let tall = |c: &[Col]| c.iter().map(|b| b.2).fold(0.0, f64::max) / 2.0 + margin;
     let (hl, hr) = (tall(left), tall(right));
@@ -752,6 +905,8 @@ pub fn crossing_gap(
                     .into_iter()
                     .filter(|&i| i != v)
                     .all(|i| !meets(p, q, rect(right[i], x1), margin))
+                && !lines.0.met(0.0, u, margin, p, q)
+                && !lines.1.met(x1, v, margin, p, q)
         })
     };
     (0..=CROSSING_STEPS)
@@ -954,8 +1109,9 @@ pub fn long_gaps(
 }
 
 /// The length of the visible segment between two boxes (0 when nothing is left).
-fn visible(a: Rect, b: Rect, margin: f64) -> f64 {
-    clip(a, b, margin).map_or(0.0, |(p, q)| crate::m::hypot(q.0 - p.0, q.1 - p.1))
+fn visible(a: crate::route::Boxed, b: crate::route::Boxed, margin: f64) -> f64 {
+    crate::route::clip_boxed(a, b, margin)
+        .map_or(0.0, |(p, q)| crate::m::hypot(q.0 - p.0, q.1 - p.1))
 }
 
 /// Whether the segment `p`–`q` meets the interior of `b` inflated by `margin` (touching does not count).
@@ -1048,12 +1204,13 @@ fn cycle_arrow(n: usize, edges: &[Edge]) -> u32 {
 
 /// The tidy tree of Buchheim, Jünger and Leipert on a rooted ordered tree whose last node (`ch.len() - 1`) is the root: the position
 /// of every node across the layers, neighbours in a layer `gap` apart between their boxes (`size` is the extent of a box across).
-fn tidy(ch: &[Vec<usize>], size: &[f64], gap: f64) -> Vec<f64> {
+fn tidy(ch: &[Vec<usize>], size: &[f64], past: &[(f64, f64)], gap: f64) -> Vec<f64> {
     let n = ch.len();
     let root = n - 1;
     let mut t = Tree {
         ch,
         size,
+        past,
         gap,
         par: vec![usize::MAX; n],
         num: vec![0; n],
@@ -1080,6 +1237,8 @@ fn tidy(ch: &[Vec<usize>], size: &[f64], gap: f64) -> Vec<f64> {
 struct Tree<'a> {
     ch: &'a [Vec<usize>],
     size: &'a [f64],
+    /// How far a box reaches past its size on the low side and on the high side (the lines under a structure): (0, 0) without.
+    past: &'a [(f64, f64)],
     gap: f64,
     par: Vec<usize>,
     num: Vec<usize>,
@@ -1092,8 +1251,9 @@ struct Tree<'a> {
 }
 
 impl Tree<'_> {
-    fn dist(&self, a: usize, b: usize) -> f64 {
-        (self.size[a] + self.size[b]) / 2.0 + self.gap
+    /// The least distance between the centres of `low` and of `high`, its neighbour on the high side.
+    fn dist(&self, low: usize, high: usize) -> f64 {
+        (self.size[low] + self.size[high]) / 2.0 + self.gap + self.past[low].1 + self.past[high].0
     }
 
     fn left_sibling(&self, v: usize) -> Option<usize> {
@@ -1113,7 +1273,7 @@ impl Tree<'_> {
         if kids.is_empty() {
             self.prelim[v] = self
                 .left_sibling(v)
-                .map_or(0.0, |w| self.prelim[w] + self.dist(v, w));
+                .map_or(0.0, |w| self.prelim[w] + self.dist(w, v));
             return;
         }
         let mut default = kids[0];
@@ -1125,7 +1285,7 @@ impl Tree<'_> {
         let mid = (self.prelim[kids[0]] + self.prelim[kids[kids.len() - 1]]) / 2.0;
         match self.left_sibling(v) {
             Some(w) => {
-                self.prelim[v] = self.prelim[w] + self.dist(v, w);
+                self.prelim[v] = self.prelim[w] + self.dist(w, v);
                 self.modv[v] = self.prelim[v] - mid;
             }
             None => self.prelim[v] = mid,
@@ -1243,10 +1403,14 @@ pub fn ops(doc: &Document, style: &Style, lay: &Layout) -> Result<Vec<Op>, Refus
     if let Err(e) = moved.apply(&out) {
         return Err(Refusal::Apply(e.key, e.id));
     }
-    let boxes: Vec<Rect> = lay
+    let room = crate::route::under(&moved, style);
+    let boxes: Vec<crate::route::Boxed> = lay
         .nodes
         .iter()
-        .map(|nd| piece_box(&moved, &nd.atoms, style))
+        .map(|nd| {
+            let ink = piece_box(&moved, &nd.atoms, style);
+            (ink, crate::route::under_box(&moved, &nd.atoms, ink, &room))
+        })
         .collect();
     for e in &lay.edges {
         if let Some(o) = moved.object(e.arrow) {
@@ -1303,7 +1467,7 @@ pub fn findings(lay: &Layout) -> Vec<Finding> {
 
 /// The report `std/1` of a drawing with the findings of its pathway layout (none when the drawing has no pathway to lay out).
 pub fn report_with(doc: &Document, style: &Style) -> Report {
-    let mut r = crate::conform::report_with(doc, style.hash_lines);
+    let mut r = crate::conform::report_styled(doc, style.hash_lines, style.either_crossed);
     if let Ok(lay) = layout(doc, style) {
         r.checks.extend(findings(&lay));
     }

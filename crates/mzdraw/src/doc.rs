@@ -237,12 +237,12 @@ impl Atom {
         }
     }
 
-    /// The enhanced-stereo group of this atom (the field `stg`: `abs`, `and1`, `or2`, ...), empty for none.
     /// Whether the atom has an enhanced-stereo group, without reading it (`stg` reads the JSON value).
     pub(crate) fn has_stg(&self) -> bool {
         self.more.iter().any(|m| m.0 == "stg")
     }
 
+    /// The enhanced-stereo group of this atom (the field `stg`: `abs`, `and1`, `or2`, ...), empty for none.
     pub fn stg(&self) -> String {
         self.more
             .iter()

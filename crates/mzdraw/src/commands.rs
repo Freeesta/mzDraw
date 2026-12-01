@@ -51,11 +51,13 @@ pub(crate) fn known(name: &str) -> bool {
                 | "tp:derive"
                 | "tp:import"
                 | "tp:number"
+                | "tp:table"
                 | "pathway:build"
                 | "new"
                 | "open"
                 | "save"
                 | "lonepairs"
+                | "clean"
         )
 }
 
@@ -83,6 +85,9 @@ pub(crate) fn check(name: &str, args: &Value) -> Result<(), &'static str> {
     if crate::arrange::is_arrange(name) {
         crate::arrange::parse(name)?;
         return arrange_args(args).map(|_| ());
+    }
+    if name == "clean" {
+        return clean_args(args).map(|_| ());
     }
     if name == "pathway:anchor" || name == "pathway:route" {
         return pathway_args(name, args).map(|_| ());
@@ -120,6 +125,9 @@ pub(crate) fn check(name: &str, args: &Value) -> Result<(), &'static str> {
     }
     if name == "pathway:label" {
         return crate::steplabel::Opts::parse(args).map(|_| ());
+    }
+    if name == "tp:table" {
+        return crate::tpcanvas::Opts::parse(args).map(|_| ());
     }
     if name == "pathway:tree" {
         return (args.as_object().is_some_and(|o| o.is_empty()))
@@ -194,6 +202,15 @@ fn arrange_args(args: &Value) -> Result<Named, &'static str> {
         }
     };
     Ok((list("atoms")?, list("objects")?))
+}
+
+/// The atoms of `clean` (`args` is `{"atoms": [ids]}`, which may be left out: the selection, or everything). Anything else, an
+/// object included, is an invalid request: a clean-up moves no object.
+fn clean_args(args: &Value) -> Result<Vec<u32>, &'static str> {
+    match arrange_args(args)? {
+        (atoms, objects) if objects.is_empty() && args.get("objects").is_none() => Ok(atoms),
+        _ => Err("error.draw2.request"),
+    }
 }
 
 /// The arrow of `pathway:anchor` (`args` is `{"arrow": id}`); `pathway:route` takes no argument. Anything else is an invalid request.
@@ -392,6 +409,13 @@ pub(crate) fn run(e: &mut Editor, name: &str, args: &Value) -> Result<(), OpErro
         }
         return e.arrange_on(name, &atoms, &objects);
     }
+    if name == "clean" {
+        let mut atoms = clean_args(args).map_err(bad)?;
+        if atoms.is_empty() {
+            atoms = e.over.sel_atoms.clone();
+        }
+        return e.clean_up(&atoms);
+    }
     if name == "pathway:anchor" || name == "pathway:route" {
         let id = pathway_args(name, args).map_err(bad)?;
         return match id {
@@ -503,6 +527,11 @@ pub(crate) fn run(e: &mut Editor, name: &str, args: &Value) -> Result<(), OpErro
     if name == "pathway:label" {
         let opts = crate::steplabel::Opts::parse(args).map_err(bad)?;
         return e.pathway_label(&opts).map(|_| ());
+    }
+    if name == "tp:table" {
+        let opts = crate::tpcanvas::Opts::parse(args).map_err(bad)?;
+        let ops = crate::tpcanvas::plan(e.doc(), &e.style, e.measurer, &opts).map_err(bad)?;
+        return e.run_guarded(&ops);
     }
     if let Some(g) = group_of(name) {
         e.group_click(g);

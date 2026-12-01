@@ -32,6 +32,8 @@ pub struct Focus {
     pub bonds: usize,
     pub hydrogens: u32,
     pub charge: i8,
+    /// The enhanced-stereo group of the atom (`abs`, `and1`, `or2`), empty for none.
+    pub group: String,
 }
 
 /// The formula text of counts already in Hill order: each element, then its count when above one; a zero count is left out. The one
@@ -212,5 +214,6 @@ pub fn focus(doc: &Document, id: u32) -> Option<Focus> {
         bonds: doc.neighbours(id).len(),
         hydrogens: doc.hydrogens(a),
         charge: if a.lab.is_empty() { a.chg } else { 0 },
+        group: a.stg(),
     })
 }

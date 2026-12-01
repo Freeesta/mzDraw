@@ -816,7 +816,11 @@ impl Editor {
     /// Selects what the findings of one check (`key`, as the report names it) are about: their atoms, bonds and objects together,
     /// as the select tool would. The selection is the user's view and no step of the history. A key with no finding changes nothing.
     pub fn select_check(&mut self, key: &str) -> u32 {
-        let report = crate::conform::report_with(&self.session.doc, self.style.hash_lines);
+        let report = crate::conform::report_styled(
+            &self.session.doc,
+            self.style.hash_lines,
+            self.style.either_crossed,
+        );
         let found = report.checks.iter().filter(|f| f.key == key);
         let (mut atoms, mut bonds, mut objects) = (Vec::new(), Vec::new(), Vec::new());
         let mut any = false;
@@ -938,6 +942,7 @@ impl Editor {
             (true, "y") => self.redo(),
             (true, "a") => self.select_all(),
             (true, "d") => self.duplicate(),
+            (true, "l") => self.clean(),
             // copy, cut and paste arrive from the page as clipboard events
             (true, _) => return 0,
             (false, "delete" | "backspace") => self.delete_selection(),

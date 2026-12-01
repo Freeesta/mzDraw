@@ -661,13 +661,19 @@ fn a_cxsmiles_polymer_group_and_atom_labels_are_said_in_the_import_notes() {
     let v = run(json!({"import": tail, "dry_run": true}));
     assert_eq!(
         v["imported"],
-        json!([{"key":"draw2.import.sgroups","n":1},{"key":"draw2.import.cxLabels","n":2}])
+        json!([{"key":"draw2.import.sgroups","n":1},{"key":"draw2.import.cxFields","n":1}])
     );
-    // a tail with nothing the drawing drops (a map, a coordinate list) says nothing; so does a plain SMILES
-    for plain in ["CCO", "CC[C@H](F)Cl |&1:2|", "[CH3:1]C |m:1:0|"] {
+    // a tail of stereo groups alone, and a plain SMILES (its atom map is in the SMILES, not in a tail), say nothing
+    for plain in ["CCO", "CC[C@H](F)Cl |&1:2|", "[CH3:1]C"] {
         let v = run(json!({"import": plain, "dry_run": true}));
         assert!(v.get("imported").is_none(), "{plain}: {v}");
     }
+    // everything else of a tail is said: radicals (the chemistry changes), coordinates, `m:` (a positional variation, not a map)
+    let v = run(json!({"import": "CC |^1:0,(0,0,;1,0,),m:1:0|", "dry_run": true}));
+    assert_eq!(
+        v["imported"],
+        json!([{"key":"draw2.import.cxRadicals","n":1},{"key":"draw2.import.cxFields","n":2}])
+    );
 }
 
 #[test]
@@ -685,7 +691,7 @@ fn the_plain_route_says_what_the_import_did_not_keep_as_one_json_line() {
         note_items(&r.notes),
         [
             ("draw2.import.sgroups".to_string(), 1),
-            ("draw2.import.cxLabels".to_string(), 2)
+            ("draw2.import.cxFields".to_string(), 1)
         ]
     );
     assert_eq!(serde_json::from_str::<Value>(&r.notes).unwrap()["id"], 7);

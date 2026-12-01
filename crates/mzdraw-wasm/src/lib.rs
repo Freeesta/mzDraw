@@ -48,7 +48,17 @@ fn with<T>(f: impl FnOnce(&mut Page) -> T) -> T {
 }
 
 fn js_err(key: &str) -> JsValue {
-    JsValue::from_str(&format!("{{\"error_key\":\"{key}\",\"params\":{{}}}}"))
+    let params = error_params(key);
+    JsValue::from_str(&format!("{{\"error_key\":\"{key}\",\"params\":{params}}}"))
+}
+
+/// The params of a refusal, as the JSON object the page's texts take: `{"max", "atoms"}` for `error.draw2.importSize`, else `{}`.
+fn error_params(key: &str) -> String {
+    if key == mzdraw::io::IMPORT_SIZE {
+        mzdraw::io::size_params()
+    } else {
+        "{}".to_string()
+    }
 }
 
 /// Runs an editor action; after a change the warnings are recomputed.
@@ -68,7 +78,11 @@ fn act(f: impl FnOnce(&mut Editor) -> u32) -> u32 {
 /// After a change: the drawing checks `std/1` (not the pathway findings: a full layout of 1000 nodes takes 73 ms in release, more than a
 /// live check should; they are in `out: std`, `report` and `expect`) and, with the `mzlab` feature, the structure check.
 fn recheck(p: &mut Page) {
-    let report = mzdraw::conform::report_with(p.editor.doc(), p.editor.style.hash_lines);
+    let report = mzdraw::conform::report_styled(
+        p.editor.doc(),
+        p.editor.style.hash_lines,
+        p.editor.style.either_crossed,
+    );
     p.std = report.counts_json();
     p.std_none = !p.editor.doc().atoms.is_empty() && report.checks.is_empty();
     live_check(p);
@@ -146,7 +160,7 @@ pub fn name() -> String {
     mzdraw::NAME.to_string()
 }
 
-/// A pointer event: `phase` 0 down, 1 move, 2 up, 3 cancel; `kind` 0 mouse, 1 pen, 2 finger; `mods` bit 1 Shift, bit 2 Ctrl/Cmd,
+/// A pointer event: `phase` 0 down, 1 move, 2 up, 3 cancel, 4 the pointer left the canvas; `kind` 0 mouse, 1 pen, 2 finger; `mods` bit 1 Shift, bit 2 Ctrl/Cmd,
 /// bit 4 the eraser end of a pen, bit 8 Alt, bit 16 the secondary button (right button of a mouse, barrel button of a pen), bit 32 the middle
 /// button; `id` the pointer id and `t` its time stamp in milliseconds (several fingers, a resting palm and a
 /// long press are told apart in Rust). Returns flags (1 repaint, 2 changed, 4 tool changed, 8 handled, 512 open the context menu: a finger or a pen held still, the secondary button released without a drag, the barrel button of a pen; a drag with the
@@ -164,7 +178,7 @@ pub fn key(key: &str, mods: u32, t: f64) -> u32 {
 }
 
 /// `what`: `undo`, `redo`, `clear`, `all` (select all), `delete` (the selection), `copy`, `cut`, `paste` (the editor's own
-/// clipboard), `duplicate`, `rotate-l` / `rotate-r` (15 degrees), `flip-h`, `flip-v`, `scheme-row` (the one-line scheme layout), `structure-grid` (the structures in a grid with room for their legends), `pathway-tree` (arranges the pathway of anchored arrows as a tree), `align:left|centre|right|top|middle|bottom`, `distribute:h|v`, `rotate:<deg>`, `nudge:<dx>,<dy>` (arrange the selection, or everything), `scheme-orient` (each structure after an arrow turned onto the one before it), `move-here` (toggles the mode in which a click brings the selection there), or a tool name (`select`, `atom:N`, `bond:2`,
+/// clipboard), `duplicate`, `rotate-l` / `rotate-r` (15 degrees), `flip-h`, `flip-v`, `scheme-row` (the one-line scheme layout), `structure-grid` (the structures in a grid with room for their legends), `pathway-tree` (arranges the pathway of anchored arrows as a tree), `align:left|centre|right|top|middle|bottom`, `distribute:h|v`, `rotate:<deg>`, `nudge:<dx>,<dy>` (arrange the selection, or everything), `scheme-orient` (each structure after an arrow turned onto the one before it), `clean` (the clean-up of the selected atoms, or of every structure), `move-here` (toggles the mode in which a click brings the selection there), or a tool name (`select`, `atom:N`, `bond:2`,
 /// `bond:up`, `label:Ph`, `arrow`, `plus`, `text:<one line>`, ...).
 #[wasm_bindgen]
 pub fn command(what: &str) -> u32 {
@@ -186,9 +200,12 @@ pub fn command(what: &str) -> u32 {
         "structure-grid" => e.grid(),
         "pathway-tree" => e.pathway_tree(),
         "scheme-orient" => e.scheme_orient(),
+        "clean" => e.clean(),
         "lonepairs-place" => e.place_lone_pairs(),
         w if w.starts_with("group:") => e.group_click(&w["group:".len()..]),
         "pathway-label" => e.pathway_label_page(""),
+        "tp-table" => e.tp_table_page(""),
+        w if w.starts_with("tp-table:") => e.tp_table_page(&w["tp-table:".len()..]),
         w if Editor::is_history_command(w) => e.history_command(w).unwrap_or(0),
         w if mzdraw::arrange::is_arrange(w) => e.arrange(w),
         w if w.starts_with("pathway-label:") => e.pathway_label_page(&w["pathway-label:".len()..]),
@@ -827,7 +844,7 @@ pub fn strings() -> Vec<String> {
     with(|p| p.scene.strings.clone())
 }
 
-/// What the page shows around the canvas: `{tool, style, outline: [{formula, atoms, bonds, anchor, data, ann: {level, known, identifier, evidence, note, entries} | null}], focus: {id, name, index, of, bonds, hydrogens, charge} | null, atoms, bonds, objects, undo, redo, selected, moveHere, clip, say: {key, what}, notice: {key, what}, error, check, std, proposal, values: {adducts, error, structures: [{anchor, atoms, formula, charge, composition, mass, average, ionMz, mz, error}], selection: {of, atoms, formula, ...} | null}}` (`check` is
+/// What the page shows around the canvas: `{tool, style, outline: [{formula, atoms, bonds, anchor, data, ann: {level, known, identifier, evidence, note, entries} | null}], focus: {id, name, index, of, bonds, hydrogens, charge, group} | null, atoms, bonds, objects, undo, redo, selected, moveHere, clip, say: {key, what}, notice: {key, what}, error, check, std, proposal, values: {adducts, error, structures: [{anchor, atoms, formula, charge, composition, mass, average, ionMz, mz, error}], selection: {of, atoms, formula, ...} | null}}` (`check` is
 /// the `check/1` document or null; `std` is `{none, lines}`: `lines` lists the drawing checks that have findings, `[{key, grade, n}]`, as `Editor::save("std")` reports them, and `none` is true when something is drawn and there are none).
 #[wasm_bindgen]
 pub fn state() -> String {
@@ -835,11 +852,12 @@ pub fn state() -> String {
         // a selection is not a change of the drawing: its numbers are asked for here
         p.editor.refresh_selection_values();
         let e = &p.editor;
-        // written by hand: building the state as a JSON value cost about 2 kB of module more
+        // written by hand: building the state as a JSON value cost more module
         let q = |s: &str| serde_json::Value::from(s).to_string();
         // the diff lens, one pass and only when it is on: the words of each product by its anchor, and the note when it skips arrows
         let lens = (e.style.lens != mzdraw::settings::LensMode::Off)
             .then(|| mzdraw::tp::LensState::of(e.doc()));
+        let error_params = error_params(e.error);
         let lens_note = lens
             .as_ref()
             .and_then(|l| l.note)
@@ -887,14 +905,15 @@ pub fn state() -> String {
             .collect();
         let focus = e.over.focus.and_then(|a| mzdraw::outline::focus(e.doc(), a)).map_or("null".into(), |f| {
             format!(
-                r#"{{"id":{},"name":{},"index":{},"of":{},"bonds":{},"hydrogens":{},"charge":{}}}"#,
+                r#"{{"id":{},"name":{},"index":{},"of":{},"bonds":{},"hydrogens":{},"charge":{},"group":{}}}"#,
                 f.id,
                 q(&f.name),
                 f.index,
                 f.of,
                 f.bonds,
                 f.hydrogens,
-                f.charge
+                f.charge,
+                q(&f.group)
             )
         });
         let selected = e.over.sel_atoms.len() + e.over.sel_bonds.len() + e.over.sel_objs.len();
@@ -903,7 +922,7 @@ pub fn state() -> String {
             format!("[{}]", l.iter().map(|k| q(k)).collect::<Vec<_>>().join(","))
         });
         format!(
-            r#"{{"tool":{},"outline":[{}],"focus":{focus},"style":{},"lens":{},"lensNote":{lens_note},"atoms":{},"bonds":{},"objects":{},"undo":{},"redo":{},"selected":{selected},"colour":{colour},"lines":{lines},"text":{},"moveHere":{},"clip":{},"say":{{"key":{},"what":{},"params":{{{}}}}},"notice":{{"key":{},"what":{}}},"error":{},"check":{},"std":{{"none":{},"lines":{}}},"proposal":{},"values":{},"labels":{},"dirty":{},"unsaved":{}}}"#,
+            r#"{{"tool":{},"outline":[{}],"focus":{focus},"style":{},"lens":{},"lensNote":{lens_note},"atoms":{},"bonds":{},"objects":{},"undo":{},"redo":{},"selected":{selected},"colour":{colour},"lines":{lines},"text":{},"moveHere":{},"clip":{},"say":{{"key":{},"what":{},"params":{{{}}}}},"notice":{{"key":{},"what":{}}},"error":{},"errorParams":{error_params},"check":{},"std":{{"none":{},"lines":{}}},"proposal":{},"values":{},"labels":{},"dirty":{},"unsaved":{}}}"#,
             q(&e.tool.name()),
             outline.join(","),
             q(&e.style.name),
@@ -1041,12 +1060,9 @@ pub fn replay_glue(request: &str) -> Result<String, JsValue> {
 /// Headless: `{"import", "log", "out"}` gives the output text, the same bytes as the native `mzdraw::replay::replay`.
 #[wasm_bindgen]
 pub fn replay(request: &str) -> Result<String, JsValue> {
-    mzdraw::replay::replay(request).map_err(|e| {
-        JsValue::from_str(&format!(
-            "{{\"error_key\":\"{}\",\"params\":{{\"id\":{}}}}}",
-            e.key, e.id
-        ))
-    })
+    mzdraw::replay::replay_at(request, 0)
+        .map(|r| r.text)
+        .map_err(|e| JsValue::from_str(&e.to_json()))
 }
 
 #[cfg(test)]

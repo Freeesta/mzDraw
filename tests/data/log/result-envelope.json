@@ -232,7 +232,7 @@
     },
     {
       "name": "a CXSMILES polymer S-group and atom labels are said (rule 13)",
-      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"dry_run\":true,\"created\":{},\"removed\":{},\"imported\":[{\"key\":\"draw2.import.sgroups\",\"n\":1},{\"key\":\"draw2.import.cxLabels\",\"n\":2}],\"dirty\":false}",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"dry_run\":true,\"created\":{},\"removed\":{},\"imported\":[{\"key\":\"draw2.import.sgroups\",\"n\":1},{\"key\":\"draw2.import.cxFields\",\"n\":1}],\"dirty\":false}",
       "request": {
         "dry_run": true,
         "import": "*CC(*)C |$star_e;;;star_e;$,Sg:n:1,2,4::ht|"
