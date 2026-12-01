@@ -984,6 +984,8 @@ impl Editor {
             (false, "l") => ASK_LABEL,
             (false, "t") => ASK_TEXT,
             (false, "a") if shift => self.set_tool("arrow"),
+            // the ring keys with nothing under the pointer and no focus: a ring of six is placed, benzene with Shift (`Editor::place_ring`)
+            (false, "r") => self.place_ring(shift),
             (false, "d") if shift => self.tp_derive(None),
             // every palette of the page hidden, or shown again: the whole canvas in one key
             (false, "\\") => {

@@ -34,6 +34,12 @@ pub enum Cmd {
     Chain(u8),
     /// A ring of this many atoms that shares the atom as one corner, a spiro or pendant ring (`ring`).
     Ring(u8),
+    /// A ring of this many atoms fused on the bond (`ring` with `bond`), with alternating double bonds when the flag is set
+    /// (benzene): the bond is one side of the new ring.
+    Fuse(u8, bool),
+    /// A ring of six atoms that shares the atom as one corner (`ring` with `atom`), with alternating double bonds when the flag
+    /// is set (benzene). The key R; the rings of other sizes on an atom are `Ring` (Shift+digit).
+    Six(bool),
     /// A new atom of this element sprouts from the atom on a bond of this order (`sprout`, at the sprout angle): a substituent in
     /// one key.
     Sprout(&'static str, u8),
@@ -107,6 +113,18 @@ pub const TABLE: &[Hot] = &[
     row(Atom, "6", true, false, Cmd::Ring(6)),
     row(Atom, "7", true, false, Cmd::Ring(7)),
     row(Atom, "8", true, false, Cmd::Ring(8)),
+    // rings on a bond: the same Shift+digit that adds a ring on an atom fuses one on the bond under the pointer; R is the ring
+    // of six and Shift+R benzene, on a bond (fused) or on an atom (a corner)
+    row(Bond, "3", true, false, Cmd::Fuse(3, false)),
+    row(Bond, "4", true, false, Cmd::Fuse(4, false)),
+    row(Bond, "5", true, false, Cmd::Fuse(5, false)),
+    row(Bond, "6", true, false, Cmd::Fuse(6, false)),
+    row(Bond, "7", true, false, Cmd::Fuse(7, false)),
+    row(Bond, "8", true, false, Cmd::Fuse(8, false)),
+    row(Bond, "r", false, false, Cmd::Fuse(6, false)),
+    row(Bond, "r", true, false, Cmd::Fuse(6, true)),
+    row(Atom, "r", false, false, Cmd::Six(false)),
+    row(Atom, "r", true, false, Cmd::Six(true)),
     // Alt + the letter of an element: that element as a new substituent (the plain letter sets the element of the atom itself)
     row(Atom, "c", false, true, Cmd::Sprout("C", 1)),
     row(Atom, "n", false, true, Cmd::Sprout("N", 1)),
@@ -127,7 +145,8 @@ pub const TABLE: &[Hot] = &[
 /// Whether a plain key of the table also picks a tool (or has another meaning) when it does not act on an object: those act on
 /// the object only with the select tool or the plain single-bond tool. `=` has no other meaning.
 fn contested(key: &str, shift: bool, alt: bool) -> bool {
-    !alt && key != "=" && !(shift && key.len() == 1 && key.as_bytes()[0].is_ascii_digit())
+    !alt && !matches!(key, "=" | "r")
+        && !(shift && key.len() == 1 && key.as_bytes()[0].is_ascii_digit())
 }
 
 /// The row for a key, if any (`key` lower case).
@@ -150,6 +169,10 @@ pub fn help_json() -> String {
                 Cmd::Group(l) => ("group", format!("\"label\":\"{l}\"")),
                 Cmd::Chain(n) => ("chain", format!("\"n\":{n}")),
                 Cmd::Ring(n) => ("ring", format!("\"n\":{n}")),
+                Cmd::Fuse(n, false) => ("fuse", format!("\"n\":{n}")),
+                Cmd::Fuse(n, true) => ("fuseBenzene", format!("\"n\":{n}")),
+                Cmd::Six(false) => ("six", "\"n\":6".to_string()),
+                Cmd::Six(true) => ("sixBenzene", "\"n\":6".to_string()),
                 Cmd::Sprout(el, o) => ("sprout", format!("\"el\":\"{el}\",\"n\":{o}")),
                 Cmd::Element(el) => ("element", format!("\"el\":\"{el}\"")),
             };
@@ -194,7 +217,12 @@ impl Editor {
             return None;
         }
         let bond = self.hot_bond();
+        // the ring keys R and Shift+R by the keyboard alone: with nothing under the pointer and a bond just walked, the ring is fused
+        // on that bond (ring systems grow bond by bond); with a focus that came from nowhere it shares the focused atom
+        let by_keys = self.over.hover_atom.is_none() && self.over.hover_bond.is_none();
+        let walked_first = by_keys && bond.is_some() && key == "r" && !alt;
         let (h, id) = match (find(Atom, key, shift, alt), find(Bond, key, shift, alt)) {
+            (_, Some(h)) if walked_first => (h, bond?),
             (Some(h), _) if self.hot_atom(h.focus).is_some() => (h, self.hot_atom(h.focus)?),
             (_, Some(h)) if bond.is_some() => (h, bond?),
             _ => return None,
@@ -205,6 +233,12 @@ impl Editor {
             0
         };
         Some(match self.hot_check(h.cmd, id) {
+            // a ring fused by the keyboard: the focus goes to the far side of the new ring, so the same key again fuses the next
+            Check::Go if by_keys && matches!(h.cmd, Cmd::Fuse(..)) => {
+                let first = self.doc().next;
+                let f = self.hot_run(h.cmd, id);
+                f | self.focus_far_side(first)
+            }
             Check::Go => self.hot_run(h.cmd, id) | focused,
             Check::Nothing => {
                 self.said = ("draw2.say.hotNoChange", String::new());
@@ -260,9 +294,21 @@ impl Editor {
                     Check::Go
                 }
             }
-            Cmd::Chain(_) | Cmd::Ring(_) | Cmd::Sprout(..) => {
+            // a fused ring adds one bond at each end of the bond (a ring of three adds one atom bonded to both)
+            Cmd::Fuse(..) => match d.bond(id) {
+                Some(b) => {
+                    let full = |a: u32| d.atom(a).is_none_or(|a| self.free_valence(a) < 1);
+                    if full(b.a) || full(b.b) {
+                        Check::Refuse("error.draw2.hotValence")
+                    } else {
+                        Check::Go
+                    }
+                }
+                None => Check::Nothing,
+            },
+            Cmd::Chain(_) | Cmd::Ring(_) | Cmd::Six(_) | Cmd::Sprout(..) => {
                 let new = match cmd {
-                    Cmd::Ring(_) => 2,
+                    Cmd::Ring(_) | Cmd::Six(_) => 2,
                     Cmd::Sprout(_, o) => u32::from(o),
                     _ => 1,
                 };
@@ -369,6 +415,28 @@ impl Editor {
                 };
                 (op, "draw2.say.ring", n.to_string())
             }
+            Cmd::Fuse(n, arom) => {
+                let op = Op::Ring {
+                    n,
+                    arom,
+                    atom: None,
+                    bond: Some(id),
+                    x: 0.0,
+                    y: 0.0,
+                };
+                (op, "draw2.say.ring", n.to_string())
+            }
+            Cmd::Six(arom) => {
+                let op = Op::Ring {
+                    n: 6,
+                    arom,
+                    atom: Some(id),
+                    bond: None,
+                    x: 0.0,
+                    y: 0.0,
+                };
+                (op, "draw2.say.ring", "6".to_string())
+            }
             Cmd::Sprout(el, o) => {
                 // the place is filled in here (the sprout point of the atom), as every sprout this editor makes carries it
                 let at = build::sprout_point(self.doc(), id);
@@ -415,6 +483,46 @@ impl Editor {
         f
     }
 
+    /// Puts the focus on the side of a ring just made that is farthest from where it started: the middle two of the atoms made
+    /// since the id `first` (a ring of three has one new atom: the focus goes to it and no bond counts as walked). Nothing new
+    /// (every corner fell on an atom that was there): the focus stays.
+    fn focus_far_side(&mut self, first: u32) -> u32 {
+        let new: Vec<u32> = (self.doc().atoms.iter())
+            .filter(|a| a.id >= first)
+            .map(|a| a.id)
+            .collect();
+        match new.len() {
+            0 => 0,
+            1 => self.focus_on(Some(new[0]), None),
+            k => self.focus_on(Some(new[k / 2]), Some(new[k / 2 - 1])),
+        }
+    }
+
+    /// The ring keys with nothing to act on (no pointer over the drawing, no focus): a ring of six is placed, benzene when
+    /// `arom`: at the origin on an empty canvas, else below what is drawn (where the Enter key places its first atom). The
+    /// focus goes to it with one of its bonds as the bond walked, so the same key again fuses the next ring.
+    pub(crate) fn place_ring(&mut self, arom: bool) -> u32 {
+        let (x, y) = match self.doc().bounds() {
+            Some(b) => ((b.0 + b.2) / 2.0, b.1 - 2.5),
+            None => (0.0, 0.0),
+        };
+        let first = self.doc().next;
+        let op = Op::Ring {
+            n: 6,
+            arom,
+            atom: None,
+            bond: None,
+            x,
+            y,
+        };
+        let f = self.run(&[op], "draw2.say.ring", "6");
+        if f & crate::editor::CHANGED == 0 {
+            return f;
+        }
+        self.last_hot = Some(Cmd::Fuse(6, arom));
+        f | self.focus_far_side(first)
+    }
+
     /// The repeat key: the last command of a hover key (or the last element set by a letter) again, on the object under the
     /// pointer; else on every selected atom (or bond, for a command of bonds) as one undo step; else on the focused atom or the
     /// bond just walked. All or nothing: one object the command would lose something on refuses it for all (the keyed note of
@@ -424,7 +532,7 @@ impl Editor {
             self.error = "error.draw2.repeatNone";
             return REPAINT;
         };
-        let on_bonds = matches!(cmd, Cmd::Order(_) | Cmd::Wedge(_));
+        let on_bonds = matches!(cmd, Cmd::Order(_) | Cmd::Wedge(_) | Cmd::Fuse(..));
         let d = self.doc();
         let (pointer, selected, focus) = if on_bonds {
             let sel: Vec<u32> = (self.over.sel_bonds.iter().copied())

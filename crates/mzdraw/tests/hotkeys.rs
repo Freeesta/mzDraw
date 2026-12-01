@@ -255,6 +255,18 @@ fn the_table_has_no_clash_and_every_row_is_valid() {
             Cmd::Ring(n) => assert!((3..=8).contains(&n) && h.shift && !h.alt),
             Cmd::Order(n) => assert!((1..=3).contains(&n) && h.target == Target::Bond),
             Cmd::Wedge(n) => assert!((1..=3).contains(&n) && h.target == Target::Bond),
+            // a ring fused on a bond: Shift + its size, or R for six (Shift+R benzene); R on an atom is the ring of six there
+            Cmd::Fuse(n, arom) => {
+                assert!((3..=8).contains(&n) && h.target == Target::Bond && !h.alt);
+                assert!(if h.key == "r" {
+                    n == 6 && arom == h.shift
+                } else {
+                    h.shift && !arom
+                });
+            }
+            Cmd::Six(arom) => {
+                assert!(h.target == Target::Atom && h.key == "r" && arom == h.shift && !h.alt)
+            }
             Cmd::Element(el) => {
                 panic!("{el}: an element is set by its letter, not by a row of the table")
             }
@@ -837,4 +849,122 @@ fn the_repeat_key_takes_the_focused_atom_when_nothing_is_pointed_at_or_selected(
     assert_eq!(f & (CHANGED | FOCUS), CHANGED | FOCUS);
     assert_eq!(e.doc().atom(ids[2]).unwrap().el, "S");
     assert_eq!(e.over.focus, Some(ids[2]));
+}
+
+/// The atoms and the bonds of the drawing.
+fn counts(e: &Editor) -> (usize, usize) {
+    (e.doc().atoms.len(), e.doc().bonds.len())
+}
+
+#[test]
+fn shift_and_a_size_fuses_a_ring_on_the_hovered_bond_and_r_is_the_ring_of_six() {
+    // on the bond of ethane: a ring of n atoms shares the bond, so it adds n - 2 atoms and n - 1 bonds, in one step
+    for n in 3..=8usize {
+        let mut e = from("CC");
+        let b = e.doc().bonds[0].id;
+        let said = one_step(&mut e, &n.to_string(), SHIFT, (false, b));
+        assert_eq!(said, ("draw2.say.ring", n.to_string()));
+        assert_eq!(counts(&e), (n, n), "a ring of {n} on the bond");
+        assert!(e.doc().bonds.iter().all(|x| x.o == 1));
+    }
+    // R: six, single bonds; Shift+R: benzene (alternating double bonds); both with any tool, they pick none
+    for (mods, doubles, tool) in [(0, 0, "select"), (SHIFT, 3, "ring:5"), (SHIFT, 3, "erase")] {
+        let mut e = from("CC");
+        e.set_tool(tool);
+        let b = e.doc().bonds[0].id;
+        one_step(&mut e, "r", mods, (false, b));
+        assert_eq!(counts(&e), (6, 6));
+        assert_eq!(e.doc().bonds.iter().filter(|x| x.o == 2).count(), doubles);
+        assert_eq!(e.tool.name(), tool);
+    }
+    // naphthalene from benzene: Shift+R over a bond of the ring; the new ring has its own three double bonds where it can
+    let mut e = from("c1ccccc1");
+    let b = e.doc().bonds[0].id;
+    one_step(&mut e, "r", SHIFT, (false, b));
+    assert_eq!(counts(&e), (10, 11));
+    assert_eq!(e.doc().bonds.iter().filter(|x| x.o == 2).count(), 5);
+    // R over an atom: the ring of six that shares it (as Shift+6), Shift+R a benzene ring there
+    let mut e = from("CC");
+    let a = e.doc().atoms[0].id;
+    one_step(&mut e, "r", 0, (true, a));
+    assert_eq!(counts(&e), (7, 7));
+    let mut e = from("CC");
+    one_step(&mut e, "r", SHIFT, (true, a));
+    assert_eq!(
+        (
+            counts(&e),
+            e.doc().bonds.iter().filter(|x| x.o == 2).count()
+        ),
+        ((7, 7), 3)
+    );
+    // refused where an end of the bond has no valence left; nothing changes
+    let mut e = from("CC(C)(C)C");
+    let quaternary = degree(&e, 4);
+    let b = (e.doc().bonds.iter())
+        .find(|b| b.a == quaternary || b.b == quaternary)
+        .unwrap()
+        .id;
+    refused(&mut e, "r", 0, (false, b), "error.draw2.hotValence");
+    refused(&mut e, "5", SHIFT, (false, b), "error.draw2.hotValence");
+}
+
+#[test]
+fn the_ring_keys_draw_ring_systems_by_the_keyboard_alone() {
+    // nothing drawn, no pointer, no focus: Shift+R places benzene and the focus is on it with one of its bonds as the bond walked
+    let mut e = Editor::default();
+    let f = e.key("r", SHIFT);
+    assert_eq!(f & (CHANGED | FOCUS), CHANGED | FOCUS);
+    assert_eq!(counts(&e), (6, 6));
+    assert!(e.over.focus.is_some());
+    // the same key again fuses the next ring on the far side: naphthalene, then anthracene (a line of three rings)
+    e.key("r", SHIFT);
+    assert_eq!(counts(&e), (10, 11));
+    e.key("r", SHIFT);
+    assert_eq!(counts(&e), (14, 16));
+    let smiles = mzdraw::replay::replay(
+        &serde_json::json!({"log": serde_json::from_str::<serde_json::Value>(&e.session.log_json()).unwrap(), "out": "smiles"}).to_string(),
+    )
+    .unwrap();
+    let can = |s: &str| mzlab_mol::Mol::from_smiles(s.trim()).unwrap().can();
+    assert_eq!(can(&smiles), can("c1ccc2cc3ccccc3cc2c1"), "{smiles}");
+    // each key is one undo step
+    assert!(e.undo() > 0);
+    assert_eq!(counts(&e), (10, 11));
+    // R: the saturated ring of six, placed below what is drawn when the focus is left
+    e.key("escape", 0);
+    let n = counts(&e);
+    e.key("r", 0);
+    assert_eq!(counts(&e), (n.0 + 6, n.1 + 6));
+    let lowest_before = 0.0_f64;
+    let new_y: Vec<f64> = e.doc().atoms.iter().rev().take(6).map(|a| a.y).collect();
+    assert!(
+        new_y.iter().all(|&y| y < lowest_before - 1.0),
+        "below the rings: {new_y:?}"
+    );
+    // the repeat key does a ring key again on the bond under the pointer (here a bond of the new ring, away from the first two atoms)
+    let mut e = from("CC");
+    let b0 = e.doc().bonds[0].id;
+    e.key_over("r", SHIFT, Some((false, b0)), None);
+    assert_eq!(counts(&e), (6, 6));
+    let far = (e.doc().bonds.iter())
+        .find(|b| b.a > b0 && b.b > b0)
+        .unwrap()
+        .id;
+    e.key_over("g", 0, Some((false, far)), None);
+    assert_eq!(counts(&e), (10, 11));
+    // with a focus that came from nowhere the ring shares the focused atom; Shift+6 keeps doing so whatever was walked
+    let mut e = from("CCC");
+    let ids: Vec<u32> = e.doc().atoms.iter().map(|a| a.id).collect();
+    e.key_over("r", 0, None, Some((ids[0], None)));
+    assert_eq!(counts(&e), (8, 8), "a ring that shares the focused atom");
+    let mut e = from("CCC");
+    e.key_over("6", SHIFT, None, Some((ids[2], Some(ids[1]))));
+    assert_eq!(counts(&e), (8, 8), "Shift+6 on the focused atom, as before");
+    let mut e = from("CCC");
+    e.key_over("r", 0, None, Some((ids[2], Some(ids[1]))));
+    assert_eq!(
+        counts(&e),
+        (7, 7),
+        "R on the bond just walked: fused (four new atoms, five new bonds)"
+    );
 }
