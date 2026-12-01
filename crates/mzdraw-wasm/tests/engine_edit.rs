@@ -123,3 +123,152 @@ fn the_engine_reads_stereo_group_as_this_repository_writes_it() {
         ("err.mol.draw.edit", "not_stereocentre")
     );
 }
+
+/// The atoms of an engine scene as (element, place in bond lengths).
+fn engine_atoms(s: &Value) -> Vec<(String, (f64, f64))> {
+    (s["atoms"].as_array().unwrap().iter().zip(engine_xy(s)))
+        .map(|(a, p)| (a["el"].as_str().unwrap_or_default().to_string(), p))
+        .collect()
+}
+
+#[test]
+fn the_engine_reads_sprout_with_a_place_as_this_repository_reads_it() {
+    // the editor: an oxygen sprouted from the second carbon of propane, with no place given (the editor chooses it)
+    let mut e = Editor::default();
+    e.import("CCC").unwrap();
+    let before = e.doc().to_json();
+    e.session
+        .replay(r#"[{"op":"sprout","atom":2,"el":"O","o":1}]"#)
+        .unwrap();
+    // the log of the editor writes the sprout as what it stands for, an `atom.add` with the place the editor chose and a
+    // `bond.add`: a reader needs no sprout rule of its own to replay it
+    let log: Value = serde_json::from_str(&e.session.log_json()).unwrap();
+    let tail: Vec<Value> = log
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .take(2)
+        .rev()
+        .cloned()
+        .collect();
+    assert_eq!(
+        (&tail[0]["op"], &tail[1]["op"]),
+        (&json!("atom.add"), &json!("bond.add"))
+    );
+    let new = e.doc().atoms.last().unwrap().clone();
+    assert_eq!(new.el, "O");
+    assert_eq!(
+        (
+            tail[0]["x"].as_f64().unwrap(),
+            tail[0]["y"].as_f64().unwrap()
+        ),
+        (new.x, new.y)
+    );
+    // the same sprout said as one operation with that place: read by the editor to the same document
+    let logged = json!({"op": "sprout", "atom": 2, "el": "O", "o": 1, "x": new.x, "y": new.y});
+    let mut again = Editor::default();
+    again.import("CCC").unwrap();
+    again.session.replay(&json!([logged]).to_string()).unwrap();
+    assert_eq!(again.doc().to_json(), e.doc().to_json());
+    // the engine: the same operation, the atom named by the engine's number (from 0)
+    let mut patch = logged.clone();
+    patch["atom"] = json!(1);
+    let s = scene("CCC", &json!([patch]).to_string()).unwrap();
+    let atoms = engine_atoms(&s);
+    // the same atom: one more, an oxygen, the next free number (3), bonded to the atom it sprouts from
+    assert_eq!(atoms.len(), 4);
+    assert_eq!(atoms[3].0, "O");
+    let bonded = (s["bonds"].as_array().unwrap().iter()).any(|b| {
+        let ends = (b["a"].as_u64(), b["b"].as_u64());
+        ends == (Some(1), Some(3)) || ends == (Some(3), Some(1))
+    });
+    assert!(bonded, "{}", s["bonds"]);
+    // the same place (bond lengths on both sides)
+    assert!(
+        (atoms[3].1 .0 - new.x).abs() < 1e-4 && (atoms[3].1 .1 - new.y).abs() < 1e-4,
+        "the engine {:?}, the editor {:?}",
+        atoms[3].1,
+        (new.x, new.y)
+    );
+    // the same inverse: the removal of the new atom gives the start back, there and here
+    let undone = json!([patch, {"op": "remove", "atoms": [3]}]).to_string();
+    let plain = scene("CCC", "[]").unwrap();
+    let back = scene("CCC", &undone).unwrap();
+    assert_eq!(engine_atoms(&back).len(), 3);
+    assert_eq!(back["bonds"], plain["bonds"]);
+    assert!(e.session.undo());
+    assert_eq!(e.doc().to_json(), before);
+    // a double bond sprouts the same way
+    let double =
+        json!([{"op": "sprout", "atom": 1, "el": "O", "o": 2, "x": 0.5, "y": 2.0}]).to_string();
+    let s = scene("CCC", &double).unwrap();
+    let order = (s["bonds"].as_array().unwrap().iter())
+        .find(|b| b["a"] == 3 || b["b"] == 3)
+        .map(|b| b["o"].clone())
+        .unwrap();
+    assert_eq!(order, json!(2), "{}", s["bonds"]);
+}
+
+#[test]
+fn both_sides_refuse_a_sprout_they_cannot_place_and_differ_where_the_note_says() {
+    let ours = |patch: &str| {
+        let mut e = Editor::default();
+        e.import("CCC").unwrap();
+        e.session.replay(patch).map_err(|x| x.key)
+    };
+    let theirs = |patch: &str| scene("CCC", patch).map(|_| ()).map_err(|e| e.1);
+    // an atom that is not there
+    let patch = r#"[{"op":"sprout","atom":99,"el":"O","o":1,"x":0,"y":0}]"#;
+    assert_eq!(ours(patch), Err("error.draw2.noAtom"));
+    assert_eq!(theirs(patch), Err("unknown_atom".to_string()));
+    // half a place: x without y
+    let patch = r#"[{"op":"sprout","atom":1,"el":"O","o":1,"x":0.5}]"#;
+    assert_eq!(ours(patch), Err("error.draw2.sproutPlace"));
+    assert!(theirs(patch).is_err(), "the engine refuses half a place");
+    // an order that is none
+    let patch = r#"[{"op":"sprout","atom":1,"el":"O","o":4,"x":0,"y":0}]"#;
+    assert!(ours(patch).is_err());
+    assert!(theirs(patch).is_err());
+    // where the two differ (docs/built/pin-bump-6.md): the element may be left out here (a carbon), the engine requires it;
+    // a wedge mark `s` is the editor's own field, which the engine does not read
+    let patch = r#"[{"op":"sprout","atom":1,"o":1,"x":0,"y":2}]"#;
+    assert_eq!(ours(patch), Ok(()));
+    assert_eq!(theirs(patch), Err("missing_field".to_string()));
+    let patch = r#"[{"op":"sprout","atom":1,"el":"O","o":1,"s":1,"x":0,"y":2}]"#;
+    assert_eq!(ours(patch), Ok(()));
+    assert!(
+        theirs(patch).is_err(),
+        "the engine has no wedge field on sprout"
+    );
+}
+
+#[test]
+fn the_list_forms_of_atom_set_and_bond_set_are_read_by_the_engine_only() {
+    // mzLab reads `ids` on `atom.set` and `bonds` (pairs of atoms) on `bond.set`: one operation for several targets. This
+    // editor does not read them yet (its own slice): a log that holds them is refused whole here, by the key of a field outside
+    // the row, never half applied. Recorded as a difference in docs/built/pin-bump-6.md
+    let atoms = r#"[{"op":"atom.set","ids":[0,2],"el":"N"}]"#;
+    let s = scene("CCC", atoms).unwrap();
+    let els: Vec<String> = engine_atoms(&s).into_iter().map(|a| a.0).collect();
+    assert_eq!(els, ["N", "C", "N"]);
+    let bonds = r#"[{"op":"bond.set","bonds":[[0,1],[1,2]],"o":2}]"#;
+    let s = scene("CCC", bonds).unwrap();
+    assert!(
+        s["bonds"].as_array().unwrap().iter().all(|b| b["o"] == 2),
+        "{}",
+        s["bonds"]
+    );
+    for patch in [
+        r#"[{"op":"atom.set","ids":[1,3],"el":"N"}]"#,
+        r#"[{"op":"bond.set","bonds":[[1,2],[2,3]],"o":2}]"#,
+    ] {
+        let mut e = Editor::default();
+        e.import("CCC").unwrap();
+        let before = e.doc().to_json();
+        let request = format!(r#"{{"import":"CCC","log":{patch}}}"#);
+        let err = mzdraw::replay::replay(&request).unwrap_err();
+        assert_eq!(err.key, "error.draw2.opField", "{patch}");
+        assert_eq!(e.doc().to_json(), before);
+    }
+}
