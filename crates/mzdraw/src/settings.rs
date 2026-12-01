@@ -240,31 +240,45 @@ pub const FIELDS: [Field; 14] = [
     },
 ];
 
+/// The keys of the `style` object of the settings file, other than the numbers of `FIELDS`: the one list `known` reads and the schema
+/// is held to (every key of it is a setting `Editor::set` takes and a row of `"out":"schema"`, see `set_name`).
+pub(crate) const KEYS: [&str; 20] = [
+    "preset",
+    "colour",
+    "carbon_labels",
+    "hydrogens",
+    "hash_style",
+    "either_double",
+    "maps",
+    "ids",
+    "stereo_labels",
+    "titles",
+    "cip",
+    "display.values",
+    "display.adducts",
+    "lens",
+    "pathway.dir",
+    "pathway.order",
+    "pathway.label",
+    "pathway.adduct",
+    "pathway.derive",
+    "pathway.number",
+];
+
 /// Whether `key` is a key of the `style` object this version reads and writes.
 fn known(key: &str) -> bool {
-    matches!(
-        key,
-        "preset"
-            | "colour"
-            | "carbon_labels"
-            | "hydrogens"
-            | "hash_style"
-            | "either_double"
-            | "maps"
-            | "ids"
-            | "stereo_labels"
-            | "titles"
-            | "cip"
-            | "display.values"
-            | "display.adducts"
-            | "lens"
-            | "pathway.dir"
-            | "pathway.order"
-            | "pathway.label"
-            | "pathway.adduct"
-            | "pathway.derive"
-            | "pathway.number"
-    ) || FIELDS.iter().any(|f| f.key == key)
+    KEYS.contains(&key) || FIELDS.iter().any(|f| f.key == key)
+}
+
+/// The name `Editor::set` takes for a key of the `style` object of the settings file (`maps` is `display.maps`, `hash_style` is
+/// `style.hash_style`, `pathway.dir` stays as it is).
+#[cfg(test)]
+pub(crate) fn set_name(key: &str) -> String {
+    match key {
+        "maps" | "ids" | "stereo_labels" | "titles" | "cip" | "lens" => format!("display.{key}"),
+        k if k.starts_with("display.") || k.starts_with("pathway.") => k.to_string(),
+        k => format!("style.{k}"),
+    }
 }
 
 /// The keys of the settings that take a word: the key, the words (the first is the default) as `--set` and the settings file read

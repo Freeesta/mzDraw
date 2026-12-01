@@ -48,10 +48,12 @@ const LIMIT: f64 = MAX_COORD;
 
 /// Whether `name` is written as an arrange command (it may still be refused by `parse`).
 pub fn is_arrange(name: &str) -> bool {
-    ["align:", "distribute:", "rotate:", "nudge:", "scale:"]
-        .iter()
-        .any(|p| name.starts_with(p))
+    HEADS.iter().any(|p| name.starts_with(p))
 }
+
+/// The heads of the arrange commands (`align:left`, `scale:1.5`): the schema has a row for each (`commands::TABLE`; a test holds the two
+/// together).
+pub const HEADS: [&str; 5] = ["align:", "distribute:", "rotate:", "nudge:", "scale:"];
 
 /// Parses `align:left`, `distribute:h`, `rotate:45`, `nudge:0.5,-1`. An edge or axis that is not known is `error.draw2.command`; an
 /// angle that is not a finite number within the limit is `error.draw2.arrangeAngle`; a shift that is not two such numbers

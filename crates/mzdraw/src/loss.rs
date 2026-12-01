@@ -37,6 +37,26 @@ pub const FORMATS: [&str; 10] = [
     crate::brand::SLUG,
 ];
 
+/// Formats a request may name beside the columns of `TABLE`, with the column that answers for them: a PDF written by the editor embeds the
+/// document as a file, as an SVG does, so the DOCUMENT it opens again as is the one that was drawn (`docs/built/arch-std-18-pdf-writer.md`,
+/// held by a test that writes a PDF and reads it back). What the page of the PDF shows is lossier: Helvetica, WinAnsi (a character
+/// outside it is `?`), no data and no annotation; that is a picture, not what `loss` lists.
+const ALIASES: [(&str, &str); 1] = [("pdf", "svg")];
+
+/// The column of `TABLE` that answers for `format`: itself, or the format it is an alias of; `None` for a name that is none.
+fn column_of(format: &str) -> Option<&'static str> {
+    FORMATS
+        .iter()
+        .find(|f| **f == format)
+        .or_else(|| ALIASES.iter().find(|a| a.0 == format).map(|a| &a.1))
+        .copied()
+}
+
+/// Whether `format` can be asked for in `loss:FORMAT` and `expect lossless`: a column of `TABLE` or an alias of one (`pdf`).
+pub fn is_format(format: &str) -> bool {
+    column_of(format).is_some()
+}
+
 /// The format field of the document `loss/1`.
 pub const FORMAT: &str = "loss/1";
 
@@ -135,6 +155,7 @@ pub const TABLE: &[(&str, [Carry; 10])] = &[
 
 /// The cell of a feature and a format; `None` for a name outside the table.
 pub fn carry(what: &str, format: &str) -> Option<Carry> {
+    let format = column_of(format)?;
     let col = FORMATS.iter().position(|f| *f == format)?;
     TABLE.iter().find(|r| r.0 == what).map(|r| r.1[col])
 }
@@ -470,7 +491,7 @@ fn write(d: &Document, format: &str) -> Result<String, &'static str> {
 /// `error.draw2.request`; a document above `MAX_THINGS` (or the limits of `formats::MAX_SMILES_ATOMS` (a piece), `MAX_SHAPE_ATOMS`, `MAX_BACK_ATOMS`, `MAX_WRITTEN_ATOMS`) is `error.draw2.lossSize`; a document the writer refuses gives the writer's
 /// key (there is no file, so no loss to list).
 pub fn loss(d: &Document, format: &str) -> Result<Vec<Loss>, &'static str> {
-    if !FORMATS.contains(&format) {
+    if !is_format(format) {
         return Err("error.draw2.request");
     }
     if d.atoms.len() + d.bonds.len() + d.objects.len() > MAX_THINGS {

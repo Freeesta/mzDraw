@@ -656,7 +656,7 @@ pub const REQUEST: &[RequestSpec] = &[
     r("expect", "std", "string", "`\"none\"`: the drawing has no `std/1` finding"),
     r("expect", "std_absent", "string[]", "none of these `std/1` keys is found"),
     r("expect", "pieces", "uint", "the atoms form exactly this many connected pieces"),
-    r("expect", "lossless", "string", "the format (`molfile`, `molfile-v3000`, `smiles`, `sdf`, `ket`, `cdxml`, `cml`, `rxn`, `svg` or `{slug}`) drops and changes nothing of the drawing (`out` `loss:FORMAT` lists what it would); `detail` names the kinds lost, and a drawing the format cannot write or is too large to check (`error.draw2.lossSize`) is false"),
+    r("expect", "lossless", "string", "the format (`molfile`, `molfile-v3000`, `smiles`, `sdf`, `ket`, `cdxml`, `cml`, `rxn`, `svg`, `pdf` or `{slug}`) drops and changes nothing of the drawing (`out` `loss:FORMAT` lists what it would); `detail` names the kinds lost, and a drawing the format cannot write or is too large to check (`error.draw2.lossSize`) is false"),
     r("expect", "smiles", "string", "the SMILES of the whole drawing equals this text; a drawing with a connected piece above 500 atoms has none (`error.draw2.smilesSize`), so the verdict is false"),
     r("expect", "anchored", "object", "`{\"arrow\":ID,\"from\":A,\"to\":B}`: the arrow is anchored to the structures of the atoms A and B (0 or left out: that end is free)"),
     r("expect", "stereo", "string", "`\"kept\"`: every stereocentre and double bond of the drawing after `import` is arranged as at the end; `detail` names the atoms"),
@@ -677,6 +677,142 @@ fn meaning(text: &str) -> String {
     text.replace("{doc}", DOCUMENT_ID)
         .replace("{name}", NAME)
         .replace("{slug}", SLUG)
+}
+
+/// Settings that `Editor::set` takes and the table of preferences (`prefs::all`, which the page builds its panel from) does not list:
+/// the name, the type and a sentence.
+const EXTRA_SETS: &[(&str, &str, &str)] = &[
+    ("style.carbon_labels", "none|terminal|all", "which carbon atoms are written as `C` (default `none`: the plain skeleton; `terminal`: the ends of a chain; `all`)"),
+    ("style.hydrogens", "hetero|all", "the hydrogens written on the atoms: those on hetero atoms only (default `hetero`) or on every atom"),
+    ("style.either_double", "plain|crossed", "how a double bond marked \"either\" (unknown geometry) is drawn: with its two lines plain (default `plain`) or crossed (`crossed`; key `either_double` of the settings file, written when not `plain`); in the canvas, the SVG, the PDF and the PNG; the drawing checks (`std`) follow it"),
+    ("style.hash_style", "wedge|lines", "how a hashed wedge is drawn: a tapering wedge (default `wedge`) or parallel lines"),
+    ("layout", "json", "the whole layout of the palettes as a JSON object (`layout={...}`); a text that is none is `error.draw2.layout`"),
+    ("layout.preset", "auto|desktop|tablet|phone", "the built-in layout of the palettes (default `auto`: by the width of the viewport)"),
+    ("layout.snap", "number", "the distance in pixels within which a floating palette docks to an edge, 0 to 64"),
+    ("layout.reset", "any", "any value: every change to the layout is forgotten and every palette is shown again"),
+    ("layout.heads.<group>", "string", "the face of a group of the tools palette, `layout.heads.bonds=bond:wavy` (the memory of the last member used)"),
+];
+
+/// What the unit of a field of `settings::FIELDS` means, in words (`of_bond` is a fraction of the bond length).
+fn unit_words(unit: &str) -> &str {
+    match unit {
+        "pt" => "points",
+        "of_bond" => "a fraction of the bond length",
+        "of_font" => "a fraction of the font size",
+        "deg" => "degrees",
+        other => other,
+    }
+}
+
+/// The rows of the section `set` that the table of the request fields does not write by hand: every option of `prefs::all()` and the
+/// `EXTRA_SETS`, so a setting the page or `set` takes is a row (a test reads each one back through `Editor::set`).
+fn set_rows() -> Vec<(String, String, String, String)> {
+    use crate::prefs::Kind;
+    let mut rows = Vec::new();
+    for r in crate::prefs::all() {
+        let def = crate::prefs::default_of(&r.setting).unwrap_or_default();
+        let (ty, what) = match r.kind {
+            Kind::Words(w) => (w.join("|"), format!("one of its words (default `{def}`)")),
+            Kind::Adducts => (
+                "[M+H]+,[M+Na]+,...".to_string(),
+                format!("a comma list of the adducts of `display.adducts` (default `{def}`)"),
+            ),
+            Kind::Number => {
+                let key = r.setting.strip_prefix("style.").unwrap_or(&r.setting);
+                let f = crate::settings::FIELDS.iter().find(|f| f.key == key);
+                (
+                    "number".to_string(),
+                    f.map_or_else(String::new, |f| {
+                        format!(
+                            "a number from {} to {} ({}, default `{def}`)",
+                            f.min,
+                            f.max,
+                            unit_words(f.unit)
+                        )
+                    }),
+                )
+            }
+        };
+        rows.push((
+            "set".to_string(),
+            r.setting.clone(),
+            ty,
+            format!(
+                "the setting `{}`: {what}{}; a value that is none is refused and changes nothing",
+                r.setting,
+                // a preset is not one key among the others: it replaces the whole style, so what was set before it is lost
+                if r.setting == "style.preset" {
+                    " (replaces the whole style: put it before the other `style.*` and `display.*` settings)"
+                } else {
+                    ""
+                }
+            ),
+        ));
+    }
+    for (key, ty, what) in EXTRA_SETS {
+        rows.push((
+            "set".to_string(),
+            (*key).to_string(),
+            (*ty).to_string(),
+            (*what).to_string(),
+        ));
+    }
+    rows
+}
+
+/// The rows of the section `command` that the table of the request fields does not write by hand: one per entry of
+/// `commands::TABLE`, the table `known` reads, so a command that runs is a row.
+fn command_rows() -> Vec<(String, String, String, String)> {
+    crate::commands::TABLE
+        .iter()
+        .map(|c| {
+            (
+                "command".to_string(),
+                c.name.to_string(),
+                "object".to_string(),
+                format!(
+                    "{}{}: {} (as `{}`)",
+                    if c.args.starts_with("no ") {
+                        ""
+                    } else {
+                        "`args` "
+                    },
+                    c.args,
+                    c.meaning,
+                    c.example
+                ),
+            )
+        })
+        .collect()
+}
+
+/// The rows of the request, as the schema writes them: the hand-written ones in their order, then, after the last of its section,
+/// every `command` of `commands::TABLE` and every setting of `prefs::all()` and `EXTRA_SETS` that has no hand-written row. The
+/// hand-written rows keep their place and their text, so a row added changes no other.
+pub(crate) fn request_rows() -> Vec<(String, String, String, String)> {
+    let mut rows: Vec<(String, String, String, String)> = REQUEST
+        .iter()
+        .map(|x| {
+            (
+                x.section.into(),
+                x.key.into(),
+                x.ty.into(),
+                x.meaning.into(),
+            )
+        })
+        .collect();
+    for (section, extra) in [("command", command_rows()), ("set", set_rows())] {
+        let at = rows
+            .iter()
+            .rposition(|x| x.0 == section)
+            .map_or(rows.len(), |i| i + 1);
+        let new: Vec<_> = extra
+            .into_iter()
+            .filter(|e| !rows.iter().any(|x| x.0 == section && x.1 == e.1))
+            .collect();
+        rows.splice(at..at, new);
+    }
+    rows
 }
 
 /// The table as `draw-edit-schema/1`, written by hand with the keys in a fixed order (the same bytes on every build).
@@ -713,18 +849,165 @@ pub fn json() -> String {
         out.push_str("]}");
     }
     out.push_str("],\"request\":[");
-    for (i, x) in REQUEST.iter().enumerate() {
+    for (i, x) in request_rows().iter().enumerate() {
         if i > 0 {
             out.push(',');
         }
         out.push_str(&format!(
             r#"{{"section":{},"key":{},"type":{},"meaning":{}}}"#,
-            q(x.section),
-            q(x.key),
-            q(x.ty),
-            q(&meaning(x.meaning))
+            q(&x.0),
+            q(&x.1),
+            q(&x.2),
+            q(&meaning(&x.3))
         ));
     }
     out.push_str("]}");
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::{known, TABLE};
+    use crate::editor::Editor;
+
+    fn rows(section: &str) -> Vec<String> {
+        request_rows()
+            .into_iter()
+            .filter(|x| x.0 == section)
+            .map(|x| x.1)
+            .collect()
+    }
+
+    #[test]
+    fn every_command_the_dispatcher_accepts_is_a_row_of_the_schema_and_every_row_is_a_command() {
+        let listed = rows("command");
+        for c in TABLE {
+            assert!(known(c.example), "{}: the example is not a command", c.name);
+            assert!(
+                listed.iter().any(|k| k == c.name),
+                "{} is not in the schema",
+                c.name
+            );
+        }
+        // every head of the arrange commands is a row of the table, so a head added to `arrange` cannot go unlisted
+        for head in crate::arrange::HEADS {
+            assert!(
+                TABLE.iter().any(|c| c.name.starts_with(head)),
+                "{head} has no row in commands::TABLE"
+            );
+        }
+        // a hand-written row names a command of the table: no row survives its command
+        for k in &listed {
+            assert!(
+                TABLE.iter().any(|c| c.name == k),
+                "{k} is a row and no command"
+            );
+        }
+        // the ones the audit found missing, by name
+        for name in [
+            "move",
+            "rotate",
+            "flip",
+            "scheme:row",
+            "grid",
+            "scheme:orient",
+            "lonepairs",
+            "align:<edge>",
+            "distribute:<axis>",
+            "rotate:<deg>",
+            "nudge:<dx>,<dy>",
+            "redo:N",
+            "jump:N",
+        ] {
+            assert!(
+                listed.iter().any(|k| k == name),
+                "{name} is not in the schema"
+            );
+        }
+        // names that are no command stay unknown
+        for no in ["nope", "undo", "undo:x", "group:nope", "pathway", ""] {
+            assert!(!known(no), "{no}");
+        }
+        // and the schema served by a request has the rows
+        let v: serde_json::Value = serde_json::from_str(&json()).unwrap();
+        let served: Vec<&str> = v["request"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|x| x["section"] == "command")
+            .map(|x| x["key"].as_str().unwrap())
+            .collect();
+        assert_eq!(served.len(), listed.len());
+    }
+
+    /// A value `set` takes for a setting of the schema: its default, or the one given for the settings that have none.
+    fn valid_value(key: &str) -> String {
+        crate::prefs::default_of(key).unwrap_or_else(|| {
+            match key {
+                "layout" => "{}",
+                "layout.preset" => "auto",
+                "layout.snap" => "8",
+                "layout.reset" => "1",
+                "style.carbon_labels" => "terminal",
+                "style.hydrogens" => "all",
+                "style.hash_style" => "lines",
+                _ => "",
+            }
+            .to_string()
+        })
+    }
+
+    #[test]
+    fn every_setting_of_the_preferences_and_every_extra_is_a_row_and_is_taken_by_set() {
+        let listed = rows("set");
+        for r in crate::prefs::all() {
+            assert!(
+                listed.contains(&r.setting),
+                "{} is not in the schema",
+                r.setting
+            );
+        }
+        for (key, _, _) in EXTRA_SETS {
+            assert!(
+                listed.iter().any(|k| k == key),
+                "{key} is not in the schema"
+            );
+        }
+        // every row that names one setting is taken by `Editor::set` with a value it can have
+        // the other way: every key of the style object of the settings file (`settings::KEYS`) and every number of `FIELDS` is a setting
+        // `Editor::set` takes, and a row. This is the list the settings file is read from, not the one the rows are made from
+        for key in crate::settings::KEYS
+            .iter()
+            .copied()
+            .chain(crate::settings::FIELDS.iter().map(|f| f.key))
+        {
+            let name = crate::settings::set_name(key);
+            assert!(
+                listed.contains(&name),
+                "{name} (the key `{key}` of the settings file) is not in the schema"
+            );
+            let mut e = Editor::default();
+            let value = crate::prefs::default_of(&name).unwrap_or_default();
+            e.set(&format!("{name}={value}"))
+                .unwrap_or_else(|err| panic!("{name}={value}: {err}"));
+        }
+        let mut taken = 0;
+        for key in listed
+            .iter()
+            .filter(|k| !k.contains('*') && !k.contains('<'))
+        {
+            let mut e = Editor::default();
+            let value = valid_value(key);
+            assert!(!value.is_empty(), "{key}: no example value");
+            e.set(&format!("{key}={value}"))
+                .unwrap_or_else(|err| panic!("{key}={value}: {err}"));
+            taken += 1;
+        }
+        assert!(taken >= 30, "{taken}");
+        let mut e = Editor::default();
+        e.set("layout.heads.bonds=bond:1").unwrap();
+        // a setting that is none is refused
+        assert!(e.set("style.nope=1").is_err() && e.set("display.nope=1").is_err());
+    }
 }
