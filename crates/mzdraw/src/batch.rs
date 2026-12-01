@@ -101,10 +101,16 @@ pub fn run(
             Ok(r) => (
                 r.exit_code(),
                 format!(
-                    ",\"ok\":{},\"exit\":{},\"out\":{}",
+                    ",\"ok\":{},\"exit\":{},\"out\":{}{}",
                     r.exit_code() == 0,
                     r.exit_code(),
-                    Value::from(r.text.as_str())
+                    Value::from(r.text.as_str()),
+                    // what the import or the output did not keep (`draw-notes/1`, the line the request alone leaves on stderr)
+                    if r.notes.is_empty() {
+                        String::new()
+                    } else {
+                        format!(",\"notes\":{}", r.notes)
+                    }
                 ),
             ),
             Err(e) => error_tail(e),

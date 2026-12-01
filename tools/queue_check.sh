@@ -17,6 +17,25 @@ for i in $ids; do
 done
 dup=$(printf '%s\n' "$ids" | uniq -d)
 [ -z "$dup" ] || { echo "queue_check: more than one row for: $dup" >&2; bad=1; }
+# Offline truth checks (no network): the header counts, no "this PR", and the built files a MERGED row cites.
+# Status is the third cell of a row in both tables; the prompt rows are the ones whose first cell is `id`.
+hdr=$(grep -m1 '^Checked against `main`' "$queue" || true)
+[ -n "$hdr" ] || { echo "queue_check: the header line 'Checked against `main` ...' is missing" >&2; bad=1; }
+if [ -n "$hdr" ]; then
+  for st in MERGED RUNNING QUEUED SUPERSEDED WITHDRAWN GATED; do
+    said=$(printf '%s\n' "$hdr" | sed -n "s/.*[ .]$st \([0-9][0-9]*\).*/\1/p")
+    real=$(awk -F' [|] ' -v st="$st" '/^\| `[^`]*` \|/ && $3==st {n++} END{print n+0}' "$queue")
+    [ "${said:-x}" = "$real" ] || { echo "queue_check: the header says $st ${said:-none}, the rows are $real" >&2; bad=1; }
+  done
+  said=$(printf '%s\n' "$hdr" | sed -n 's/.*Prompt files: \([0-9][0-9]*\).*/\1/p')
+  real=$(printf '%s\n' "$files" | wc -l | tr -d ' ')
+  [ "${said:-x}" = "$real" ] || { echo "queue_check: the header says ${said:-none} prompt files, there are $real" >&2; bad=1; }
+fi
+tp=$( { grep -nE '^\|.*this PR' "$queue" || true; } | cut -d: -f1 | tr '\n' ' ')
+[ -z "$tp" ] || { echo "queue_check: a row says \"this PR\" (a row must name a number): line(s) $tp" >&2; bad=1; }
+while IFS= read -r ref; do
+  [ -f "$root/docs/built/$ref" ] || { echo "queue_check: a MERGED row cites built/$ref, which does not exist" >&2; bad=1; }
+done < <(awk -F' [|] ' '/^\| / && $3=="MERGED"' "$queue" | { grep -oE 'built/[A-Za-z0-9._-]+\.md' || true; } | sed 's|^built/||' | sort -u)
 # Rule 8: no document or comment writes a size figure of the module (the build prints the real size and checks the cap).
 # docs/built/size.md is the frozen history of the old hand-written figures; the two queue_check scripts name the pattern.
 figs=$(cd "$root" && { grep -rnE '([0-9]{1,3}(,[0-9]{3})+ ?B\b|\b[0-9]{5,7} ?B\b|[0-9.]+ ?kB\b)' crates docs/built docs/mzdraw.md README.md tools --include='*.rs' --include='*.md' --include='*.sh' --include='*.mjs' 2>/dev/null || true; } | grep -vE '^(docs/built/size.md|tools/(test_)?queue_check.sh):' | grep -iE 'wasm|module|\bcap\b' || true)
