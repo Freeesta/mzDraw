@@ -29,3 +29,7 @@ The ratio a run prints is the one at the moment the rounds stop (the first round
 
 - `proposal` and `import_size` did not fail in the old code on this machine, so for those two the table shows no before and after, only that the new code holds under the same load and by how much. The rest of the file of `import_size` (`the_refusal_does_not_read_the_file`) and the other `best_of` callers have the same shape and were not changed here.
 - The numbers are of this machine and of busy-loop load, not of the CI runner.
+
+## Test of the helper
+
+`crates/mzdraw/tests/timing_set.rs` tests `best_of_set` itself on closures that only count, no wall clock and no bound on a time: a bound that never holds runs exactly `max_runs` rounds (and the warm-up runs), `ok` is asked only from `min_runs` on, what `ok` is shown never goes up from round to round and what comes back is the last of it (the least of each side); a bound that holds stops at `min_runs`; one that holds later stops at that round; `max_runs` below `min_runs` still runs `min_runs`.
