@@ -68,6 +68,19 @@ fn the_flag_is_written_on_only_when_every_centre_is_absolute() {
     assert_eq!(flag(&e.save("molfile").unwrap()), "  0");
     e.undo();
     assert_eq!(flag(&e.save("molfile").unwrap()), "  1");
+    // a title that holds the word "V2000" changes nothing: the version is read on the counts line (here a drawing of 1000 atoms
+    // is written as V3000, whose counts line has no flag field to set)
+    let mut big = drawn(&format!("C[C@H](N)C(=O)O.{} |a:1|", "C".repeat(1000)));
+    big.session
+        .replay(r#"[{"op":"atom.title","id":1,"title":"batch V2000 of 2026"}]"#)
+        .unwrap();
+    let text = big.save("molfile").unwrap();
+    assert!(text.lines().nth(3).unwrap().contains("V3000"));
+    assert_eq!(
+        text.lines().nth(3).unwrap(),
+        "  0  0  0     0  0            999 V3000"
+    );
+    assert!(text.contains("batch V2000 of 2026"));
     // V2000 still cannot hold the group itself: the loss manifest says so, flag or not
     assert!(e.save("loss:molfile").unwrap().contains("atom.stereoGroup"));
 }

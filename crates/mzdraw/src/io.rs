@@ -574,7 +574,10 @@ impl Document {
     /// say of the groups (an `and` or an `or` group, or a centre outside the groups, leaves the flag off, and the groups are
     /// listed as lost by the loss manifest). A reader of this repository assumes no group from the flag.
     fn mark_chiral(&self, molfile: String) -> String {
-        if !self.atoms.iter().any(|a| a.has_stg()) || !molfile.contains("V2000") {
+        // (the version is read on the counts line alone, as `chiral_flag` reads it: a title or a data field that holds the
+        // word must not be taken for it)
+        let v2000 = molfile.lines().nth(3).is_some_and(|l| l.contains("V2000"));
+        if !self.atoms.iter().any(|a| a.has_stg()) || !v2000 {
             return molfile;
         }
         let centres = self.stereocentres();
