@@ -4327,6 +4327,35 @@ try {
     eq(await groups(), ["", "abs", "", "abs", "", "", ""]); eq(await flag(), "  1");
     await fresh();
   });
+
+  await step("CXSMILES tail (arch-std-20): a SMILES whose extension holds radicals, coordinates or labels is added by keyboard, by touch and by pen; the note under the field says what was not read, with the counts of the command; a tail of stereo groups alone says nothing", async () => {
+    const file = JSON.parse(readFileSync(path.join(root, "tests/data/log/cxsmiles-tail.json"), "utf8")).results;
+    const cdp = await ctx.newCDPSession(pg);
+    const pen = (type, x, y) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+    const penTap = async (x, y) => { await pen("mouseMoved", x, y); await pen("mousePressed", x, y); await pen("mouseReleased", x, y); };
+    const fresh = async () => { await tool(pg, "clear"); await want(pg, { atoms: 0, objects: 0 }); };
+    const say = (key, n) => pg.evaluate(([k, c]) => /** @type {any} */ (window).I18N.t(k, { n: c }), [key, n]);
+    const said = async r => { const note = await pg.innerText("#d2-note"); for (const i of JSON.parse(r.out).imported || []) if (i.key.startsWith("draw2.import.cx")) assert(note.includes(await say(i.key, i.n)), `${i.key}: ${note}`); return note; };
+    const smiles = r => JSON.parse(r.out).out;
+    // the keyboard: groups, a radical and coordinates in one tail; the group is kept, the rest is said
+    await fresh(); await reveal(pg, "#d2-text"); await pg.fill("#d2-text", file[2].request.import);
+    await pg.focus("#d2-add"); await pg.keyboard.press("Enter"); await want(pg, { atoms: 4 });
+    const note = await said(file[2]);
+    assert(note.includes(await say("draw2.import.cxRadicals", 1)) && note.includes(await say("draw2.import.cxFields", 1)), note);
+    eq(await pg.evaluate("window.MZDRAW.save('smiles')"), smiles(file[2]));
+    await tool(pg, "fit"); await frames(pg); await shot(pg, "arch-std-20-cxsmiles-tail");
+    // a finger: coordinates and labels, two fields
+    await fresh(); await pg.fill("#d2-text", file[1].request.import); await pg.touchscreen.tap(...await pfAt("#d2-add")); await want(pg, { atoms: 3 });
+    assert((await said(file[1])).includes(await say("draw2.import.cxFields", 2)), "two fields said");
+    eq(await pg.evaluate("window.MZDRAW.save('smiles')"), smiles(file[1]));
+    // a pen: a radical; then a tail of stereo groups alone, which says nothing of the tail
+    await fresh(); await pg.fill("#d2-text", file[0].request.import); await penTap(...await pfAt("#d2-add")); await want(pg, { atoms: 2 });
+    assert((await said(file[0])).includes(await say("draw2.import.cxRadicals", 1)), "the radical said");
+    await fresh(); await pg.fill("#d2-text", file[3].request.import); await penTap(...await pfAt("#d2-add")); await want(pg, { atoms: 4 });
+    const quiet = await pg.innerText("#d2-note");
+    assert(!quiet.includes("CXSMILES"), quiet);
+    await fresh();
+  });
   await ctx.close();
 
   await step("preferences: a stored dark theme is on the page before the first paint and before the module loads; a corrupt stored theme drops only itself with a note; without storage the page still starts", async () => {

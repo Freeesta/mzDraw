@@ -66,6 +66,12 @@ pub struct Imported {
     pub names_cut: usize,
     /// Reaction SMILES lines whose CXSMILES tail (`|...|`) was not read: the reaction is drawn without it (`draw2.import.reactionTail`).
     pub reaction_tails: usize,
+    /// Atoms that a CXSMILES tail marks as radicals (`^1:0,2`): the tail's radicals are not read, the atoms are drawn without
+    /// them (`draw2.import.cxRadicals`).
+    pub cx_radicals: usize,
+    /// Other fields of a CXSMILES tail that are not read (coordinates, atom labels, anything but the stereo groups and the
+    /// radicals, which have their own count): the structure is drawn without them (`draw2.import.cxFields`).
+    pub cx_fields: usize,
     /// CDXML: bonds that carried a display (`Dash`, `Hash`) or the side of a double bond, in a file where the reader refused a bond
     /// (so the bonds of the file and of the drawing cannot be paired): the display of every bond is left out, counted.
     pub bond_display_left: usize,
@@ -137,6 +143,8 @@ impl Imported {
             ("draw2.import.smilesMore", more),
             ("draw2.import.nameCut", self.names_cut),
             ("draw2.import.reactionTail", self.reaction_tails),
+            ("draw2.import.cxRadicals", self.cx_radicals),
+            ("draw2.import.cxFields", self.cx_fields),
         ])
         .filter(|n| n.1 > 0)
         .collect()
@@ -1050,6 +1058,10 @@ fn smiles_molecule(smiles: &str, info: &mut Imported) -> Option<Document> {
     let (clean, labels) = formats::r_atoms(&plain);
     let m = Mol::from_smiles(&clean).ok()?;
     let (mut d, placeholder) = labelled(&m, labels, info);
+    // what the tail holds beyond the stereo groups is not read: said, never dropped without a word
+    let (radicals, fields) = cx_unread(tail);
+    info.cx_radicals += radicals;
+    info.cx_fields += fields;
     d.set_maps(crate::maps::of_smiles(&plain), info);
     info.placeholder |= placeholder;
     for (donor, acceptor) in pairs {
@@ -1062,6 +1074,62 @@ fn smiles_molecule(smiles: &str, info: &mut Imported) -> Option<Document> {
         crate::bonddisp::k_put(&mut b.more, "dative");
     }
     Some(d)
+}
+
+/// What a CXSMILES tail (the text after the SMILES: blanks, then `|...|`) holds that is not read, as (atoms marked as radicals,
+/// other fields). The fields are separated by commas outside the brackets of the coordinates (`(x,y,z;...)`) and the dollars of
+/// the labels (`$...$`); a field starts with `(`, `$` or a head that ends in `:` (`&1:`, `^1:`, `c:`), and a piece without one
+/// goes on with the list of the field before it. The stereo groups (`a:`, `&n:`, `on:`) are read and are not counted.
+fn cx_unread(tail: &str) -> (usize, usize) {
+    let Some(body) = tail.trim_start_matches([' ', '\t']).strip_prefix('|') else {
+        return (0, 0);
+    };
+    let body = body.find('|').map_or(body, |end| &body[..end]);
+    let (mut pieces, mut from, mut round, mut dollar) = (Vec::new(), 0, 0usize, false);
+    for (i, c) in body.char_indices() {
+        match c {
+            '$' => dollar = !dollar,
+            '(' if !dollar => round += 1,
+            ')' if !dollar => round = round.saturating_sub(1),
+            ',' if !dollar && round == 0 => {
+                pieces.push(&body[from..i]);
+                from = i + 1;
+            }
+            _ => {}
+        }
+    }
+    pieces.push(&body[from..]);
+    #[derive(PartialEq)]
+    enum Field {
+        Group,
+        Radical,
+        Other,
+    }
+    let number = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+    let (mut radicals, mut fields, mut last) = (0, 0, Field::Other);
+    for piece in pieces.into_iter().filter(|p| !p.trim().is_empty()) {
+        let head = match piece.chars().next() {
+            Some('(' | '$') => None,
+            _ => piece.split_once(':').map(|(head, _)| head),
+        };
+        let opens = piece.starts_with(['(', '$']) || head.is_some();
+        if !opens {
+            // one more atom of the list of the field before it
+            radicals += usize::from(last == Field::Radical);
+            continue;
+        }
+        last = match head {
+            Some("a") => Field::Group,
+            Some(h) if (h.starts_with('&') || h.starts_with('o')) && number(&h[1..]) => {
+                Field::Group
+            }
+            Some(h) if h.starts_with('^') && number(&h[1..]) => Field::Radical,
+            _ => Field::Other,
+        };
+        radicals += usize::from(last == Field::Radical);
+        fields += usize::from(last == Field::Other);
+    }
+    (radicals, fields)
 }
 
 /// A line of a SMILES file: the SMILES (with its CXSMILES tail, `|...|`, when the first word after it opens one), the name of the
@@ -1514,5 +1582,30 @@ mod size_tests {
         let mut free = Imported::default();
         free.atoms_read.limit = usize::MAX;
         assert_eq!(admit(&mut free, 10 * MAX_ATOMS), Ok(()));
+    }
+
+    #[test]
+    fn what_a_cxsmiles_tail_holds_and_is_not_read_is_counted() {
+        // nothing but stereo groups: read, nothing to say
+        assert_eq!(cx_unread(" |a:1,&1:3,5,o2:7|"), (0, 0));
+        assert_eq!(cx_unread(""), (0, 0));
+        assert_eq!(cx_unread(" a name, with: commas"), (0, 0));
+        // radicals: one per atom listed, over more than one field
+        assert_eq!(cx_unread(" |^1:0|"), (1, 0));
+        assert_eq!(cx_unread("\t|^1:0,2,^2:4|"), (3, 0));
+        // coordinates and labels are one field each, whatever commas and colons they hold
+        assert_eq!(cx_unread(" |(0,0,;1.5,0,;3,0,)|"), (0, 1));
+        assert_eq!(cx_unread(" |$;a,b:c;$|"), (0, 1));
+        assert_eq!(cx_unread(" |$_AV:;x;$,c:1,3,t:5|"), (0, 3));
+        // all together, the groups not counted
+        assert_eq!(cx_unread(" |&1:1,(0,0,;1,0,),^1:2,3,$;;R$,o1:0|"), (2, 2));
+        // on a structure: drawn without them, said
+        let (d, info) = import("C[CH2] |^1:1,(0,0,;1.5,0,)|").unwrap();
+        assert_eq!((d.atoms.len(), info.cx_radicals, info.cx_fields), (2, 1, 1));
+        let notes = info.notes();
+        assert!(notes.contains(&("draw2.import.cxRadicals", 1)));
+        assert!(notes.contains(&("draw2.import.cxFields", 1)));
+        let (_, info) = import("C[C@H](O)F |&1:1|").unwrap();
+        assert_eq!((info.cx_radicals, info.cx_fields), (0, 0));
     }
 }

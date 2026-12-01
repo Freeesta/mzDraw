@@ -1,0 +1,50 @@
+{
+  "cases": [],
+  "results": [
+    {
+      "name": "radicals of the tail are not read: said with the atoms (cxRadicals), the SMILES written without them",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"C[CH2]\",\"created\":{},\"removed\":{},\"imported\":[{\"key\":\"draw2.import.cxRadicals\",\"n\":1}],\"dirty\":false}",
+      "request": {
+        "import": "C[CH2] |^1:1|",
+        "out": "smiles",
+        "report": true
+      }
+    },
+    {
+      "name": "coordinates and atom labels of the tail are not read: said as two fields (cxFields)",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"CCO\",\"created\":{},\"removed\":{},\"imported\":[{\"key\":\"draw2.import.cxFields\",\"n\":2}],\"dirty\":false}",
+      "request": {
+        "import": "CCO |(0,0,;1.5,0,;3,0,),$;;OH$|",
+        "out": "smiles",
+        "report": true
+      }
+    },
+    {
+      "name": "groups read, the rest said: one group kept and written back, one radical atom and one field said",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"C[C@H](O)[CH2] |&1:1|\",\"created\":{},\"removed\":{},\"imported\":[{\"key\":\"draw2.import.cxRadicals\",\"n\":1},{\"key\":\"draw2.import.cxFields\",\"n\":1}],\"dirty\":false}",
+      "request": {
+        "import": "C[C@H](O)[CH2] |&1:1,^1:3,(0,0,;1,0,;2,0,;1,1,)|",
+        "out": "smiles",
+        "report": true
+      }
+    },
+    {
+      "name": "only stereo groups in the tail: nothing to say",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"C[C@H](O)F |o1:1|\",\"created\":{},\"removed\":{},\"dirty\":false}",
+      "request": {
+        "import": "C[C@H](O)F |o1:1|",
+        "out": "smiles",
+        "report": true
+      }
+    },
+    {
+      "name": "a SMILES file: the tails of two lines counted together, the names kept",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"C[CH2].CC.CO\",\"created\":{},\"removed\":{},\"imported\":[{\"key\":\"draw2.import.records\",\"n\":3},{\"key\":\"draw2.import.cxRadicals\",\"n\":1},{\"key\":\"draw2.import.cxFields\",\"n\":1}],\"dirty\":false}",
+      "request": {
+        "import": "C[CH2] |^1:1| ethyl\nCC |(0,0,;1.5,0,)| ethane\nCO methanol",
+        "out": "smiles",
+        "report": true
+      }
+    }
+  ]
+}
