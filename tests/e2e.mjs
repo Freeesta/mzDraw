@@ -6000,6 +6000,57 @@ try {
       eq(await rel(), delta(want_c));
       await pg.keyboard.press("Control+z"); await want(pg, { atoms: 7, bonds: 7 });
     });
+    // speed-02: ring keys: R a ring of six, Shift+R benzene, Shift+3..8 a ring of that size, fused on the bond under the pointer or sharing the atom
+    await step("ring keys by mouse: over the bond of ethane Shift+R fuses a benzene ring, over a bond of that ring R fuses a ring of six and Shift+5 a ring of five; over an atom R shares it; one undo step each; with a ring tool active the keys act and the tool stays; the help lists them", async () => {
+      await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "bond:1");
+      await pg.mouse.click(cx, cy); await want(pg, { atoms: 2, bonds: 1 }); await tool(pg, "select");
+      const mid = async (a, b) => { const [p, q] = [await atomPx(a), await atomPx(b)]; return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; };
+      const first = await doc();
+      await pg.mouse.move(...await mid(first.bonds[0].a, first.bonds[0].b), { steps: 3 }); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Shift+R"); await want(pg, { atoms: 6, bonds: 6 });
+      eq((await doc()).bonds.filter(b => b.o === 2).length, 3);
+      eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.ring', { what: '6' })"));
+      // a bond of the new ring, between two of its new atoms: a ring of six fused there (naphthalene skeleton, the new ring saturated)
+      const ring = await doc(), far = ring.bonds.find(b => b.a > first.next - 1 && b.b > first.next - 1);
+      await pg.mouse.move(...await mid(far.a, far.b), { steps: 3 });
+      await pg.keyboard.press("r"); await want(pg, { atoms: 10, bonds: 11 });
+      await shot(pg, "ring-keys");
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 6, bonds: 6 });                    // one undo step per key
+      await tool(pg, "ring:6a"); await pg.mouse.move(...await mid(far.a, far.b), { steps: 3 }); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Shift+5"); await want(pg, { atoms: 9, bonds: 10, tool: "ring:6a" });  // a ring of five on the bond, the ring tool stays
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 6, bonds: 6 });
+      // over an atom: R shares it; benzene has one valence left on a corner, so the key is refused there and says so
+      await pg.mouse.move(...await atomPx(far.a), { steps: 3 });
+      await pg.keyboard.press("r"); await until(pg, "JSON.parse(window.MZDRAW.state()).error === 'error.draw2.hotValence'"); await want(pg, { atoms: 6 });
+      const rows = await pg.locator("#d2-hotkeys tr").evaluateAll(r => r.map(x => x.textContent));
+      assert(rows.some(t => t.startsWith("Shift+R")) && rows.some(t => t.startsWith("R")) && rows.filter(t => t.startsWith("Shift+5")).length === 2, "the ring keys are in the help (Shift+5 for an atom and for a bond)");
+    });
+    await step("ring keys by keyboard alone: on an empty canvas Shift+R places a benzene ring with the focus on it, the same key twice more fuses two rings in a line (anthracene); R after leaving the focus places a ring of six below", async () => {
+      await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "select");
+      await pg.mouse.move(5, 5); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Shift+R"); await want(pg, { atoms: 6, bonds: 6 });
+      assert((await state(pg)).focus > 0, "the focus is on the ring");
+      await pg.keyboard.press("Shift+R"); await want(pg, { atoms: 10, bonds: 11 });
+      await pg.keyboard.press("Shift+R"); await want(pg, { atoms: 14, bonds: 16 });
+      const smiles = (await pg.evaluate("window.MZDRAW.save('smiles')")).trim();
+      eq([(smiles.match(/=/g) || []).length, (smiles.match(/[0-9]/g) || []).length], [7, 6], "three fused rings, seven double bonds: " + smiles);
+      await pg.keyboard.press("Escape"); await want(pg, { focus: 0 });
+      await pg.keyboard.press("r"); await want(pg, { atoms: 20, bonds: 22 });
+    });
+    await step("ring keys by touch and pen: a tap is no hover, so Shift+R after a tap on a bond places a ring of its own instead of fusing; a pen that hovers over the bond is a pointer over it, so Shift+R fuses there", async () => {
+      await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "bond:1");
+      await palmOver(pg, penAt);                            // the pen of a step before
+      await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 2, bonds: 1 }); await tool(pg, "select");
+      const d = await doc(), [p, q] = [await atomPx(d.bonds[0].a), await atomPx(d.bonds[0].b)], [mx, my] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      await pg.touchscreen.tap(mx, my); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Shift+R"); await want(pg, { atoms: 8, bonds: 7 });                    // placed, not fused: 2 + 6 atoms
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 2, bonds: 1 });
+      const cdp = await ctx.newCDPSession(pg);
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: mx, y: my, pointerType: "pen", button: "none", buttons: 0 });
+      penAt = await pg.evaluate("performance.now()");
+      await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Shift+R"); await want(pg, { atoms: 6, bonds: 6 });                    // fused on the bond
+    });
     // speed-03: the repeat key G does the last key command again, on the object under the pointer or on the whole selection (one step)
     await step("repeat key by mouse: N over an atom, G over another sets it too; with every atom selected and the pointer over nothing G sets them all in one undo step; 2 over a bond then G over another; the help names the key", async () => {
       await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "chain");
