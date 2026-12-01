@@ -479,6 +479,21 @@ pub(crate) fn assemble(
     info: &mut Imported,
     key: &'static str,
 ) -> Result<Document, &'static str> {
+    assemble_grouped(atoms, bonds, &[], objects, far, info, key)
+}
+
+/// `assemble`, with the enhanced-stereo groups the file gives atom by atom (`groups`: the index of the atom in `atoms` and its
+/// group, `abs`, `andN` or `orN`): put on the atoms and settled as every reader does (`io::settle_read_groups`: only on a
+/// stereocentre of the drawing, a group that loses an atom said, the numbers compacted).
+pub(crate) fn assemble_grouped(
+    atoms: &[String],
+    bonds: &[String],
+    groups: &[(usize, String)],
+    objects: Vec<Placed>,
+    far: (f64, usize, bool),
+    info: &mut Imported,
+    key: &'static str,
+) -> Result<Document, &'static str> {
     let mut d = Document::default();
     let mut k = 1.0;
     if !atoms.is_empty() {
@@ -498,6 +513,14 @@ pub(crate) fn assemble(
         let (clean, labels) = prepare(&text, info);
         let m = Mol::from_molfile(&clean).map_err(|_| key)?;
         d = crate::io::labelled(&m, labels, info).0;
+        if !groups.is_empty() {
+            for (i, g) in groups {
+                if let Some(a) = d.atoms.get_mut(*i) {
+                    a.set_stg(g);
+                }
+            }
+            crate::io::settle_read_groups(&mut d, info);
+        }
         d.set_maps(crate::maps::of_molfile(&clean), info);
         if let Some(a) = d.atoms.get(far.1).filter(|_| far.0.abs() > 1e-9) {
             k = if far.2 { a.y } else { a.x } / far.0;

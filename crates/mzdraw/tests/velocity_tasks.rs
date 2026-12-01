@@ -121,6 +121,8 @@ fn every_task_has_a_page_path_and_a_patch_that_replays_to_the_target() {
     let tasks = read("tasks.json");
     let paths = read("mzdraw.json");
     let agent = read("agent.json");
+    let short = read("agent-short.json");
+    let mut shorts = 0;
     for t in tasks["tasks"].as_array().unwrap() {
         let id = t["id"].as_str().unwrap();
         assert!(
@@ -158,5 +160,25 @@ fn every_task_has_a_page_path_and_a_patch_that_replays_to_the_target() {
         let got = identity_of(serde_json::json!({"log": patch, "out": "smiles"}));
         assert_eq!(got.0, want.0, "{id}: the patch draws another structure");
         assert_eq!(got.1, want_objects, "{id}: the patch has other objects");
+        // the patch with the shorthand operations (`agent-short.json`), where there is one: the same target in fewer operations
+        let short = &short["tasks"][id];
+        if let Some(ops) = short.as_array() {
+            shorts += 1;
+            let got = identity_of(serde_json::json!({"log": short, "out": "smiles"}));
+            assert_eq!(
+                got.0, want.0,
+                "{id}: the short patch draws another structure"
+            );
+            assert_eq!(
+                got.1, want_objects,
+                "{id}: the short patch has other objects"
+            );
+            assert!(
+                ops.len() < patch.as_array().unwrap().len(),
+                "{id}: the short patch is not shorter"
+            );
+        }
     }
+    // every short patch belongs to a task
+    assert_eq!(shorts, short["tasks"].as_object().unwrap().len());
 }

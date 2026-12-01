@@ -112,12 +112,14 @@ pub fn run(
             ),
             Err(e) => error_tail(e),
         };
-        // a refused request and a dry run leave the document as it was
+        // a request that does not end with 0 and a dry run leave the document as it was
         let dry = answer.as_ref().is_ok_and(|_| {
             serde_json::from_str::<Value>(&request)
                 .is_ok_and(|v| v.get("dry_run") == Some(&Value::Bool(true)))
         });
-        if opts.carry && answer.is_ok() && !dry && left.is_some() {
+        // only a request that ended with 0 hands its document on: a verdict that failed holds a half-applied one
+        let clean = answer.as_ref().is_ok_and(|r| r.exit_code() == 0);
+        if opts.carry && clean && !dry && left.is_some() {
             doc = left;
         }
         writeln!(out, "{head}{tail}}}")?;

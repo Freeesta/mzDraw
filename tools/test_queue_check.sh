@@ -20,4 +20,7 @@ cp "$q" "$q.keep"; printf '| `zzz-gone-prompt` | t | QUEUED | - | - | - |\n' >> 
 echo "ok 3: a row without a prompt file is found"
 first=$(sed -n 's/^| `\([^`]*\)` |.*/\1/p' "$q" | head -1); printf '| `%s` | t | QUEUED | - | - | - |\n' "$first" >> "$q"; expect_fail "$first"; cp "$q.keep" "$q"
 echo "ok 4: a duplicate row is found"
+mkdir -p "$tmp/crates/x"; printf '// the module is 600,000 B with it\n' > "$tmp/crates/x/a.rs"; expect_fail "a size figure is written"; rm -r "$tmp/crates"
+mkdir -p "$tmp/docs/built"; printf 'the cap stays 512000 B in the wasm\n' > "$tmp/docs/built/zzz-size.md"; expect_fail zzz-size; rm "$tmp/docs/built/zzz-size.md"
+echo "ok 8: a size figure of the module is found (comment or note)"
 "$here/queue_check.sh" "$tmp" >/dev/null || fail "the restored copy does not pass"

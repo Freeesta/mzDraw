@@ -224,3 +224,28 @@ fn input_that_cannot_be_read_is_exit_2_after_the_lines_before_it() {
     );
     assert_eq!(String::from_utf8(out).unwrap().lines().count(), 1);
 }
+
+#[test]
+fn a_failed_verdict_does_not_hand_on_its_half_applied_document() {
+    let carry = Options {
+        carry: true,
+        ..Options::default()
+    };
+    // the first op of the second line runs, the second is refused: the verdict has `failed`, and its drawing has one atom more
+    let half = r#"{"log":[{"op":"atom.add","el":"S","x":9,"y":9},{"op":"remove","atoms":[99]}],"report":true}"#;
+    let out = r#"{"out":"smiles"}"#;
+    let (rows, _) = batch(&[r#"{"import":"CC"}"#, half, out], carry);
+    assert_eq!(rows[1]["exit"], 1);
+    assert_eq!(rows[2]["out"], "CC", "{}", rows[2]);
+    // a failed expect (exit 5) does not carry either
+    let (rows, _) = batch(
+        &[
+            r#"{"import":"CC"}"#,
+            r#"{"log":[{"op":"atom.add","el":"S","x":9,"y":9}],"expect":[{"pieces":5}]}"#,
+            out,
+        ],
+        carry,
+    );
+    assert_eq!(rows[1]["exit"], 5);
+    assert_eq!(rows[2]["out"], "CC");
+}

@@ -116,7 +116,7 @@ for (const c of fx.values) {
   check(onPage.stdout === onCli.stdout, `${c.name}: wasm == native`);
   check(onPage.stdout === c.out, `${c.name}: the recorded bytes`);
   // the engine was there: `values/1` says so, a table has masses with four decimals, a drawing has the mass text
-  if (!c.plain) check(c.refusal ? /note\W+error\.(grafo|draw2)\.\w+/.test(c.out) && !/\d+\.\d{4}/.test(c.out) : c.request.props ? (c.request.props.text ? /\d+\.\d{4}/.test(c.out) : /"engine":true/.test(c.out)) : c.request.values ? /"engine":true/.test(c.out) : String(c.request.out).startsWith("tptable") ? /\d+\.\d{4}/.test(c.out) : c.request.out === "pathway-check" ? /"engine":true/.test(c.out) : c.request.out === "cdxml" ? /Exact mass \d+\.\d{4}/.test(c.out) : /<text/.test(c.out), `${c.name}: the engine was there`);
+  if (!c.plain) check((c.request.commands || []).some(x => x.command === "tp:table") ? /\d+\.\d{4}/.test(c.out) : c.refusal ? /note\W+error\.(grafo|draw2)\.\w+/.test(c.out) && !/\d+\.\d{4}/.test(c.out) : c.request.props ? (c.request.props.text ? /\d+\.\d{4}/.test(c.out) : /"engine":true/.test(c.out)) : c.request.values ? /"engine":true/.test(c.out) : String(c.request.out).startsWith("tptable") ? /\d+\.\d{4}/.test(c.out) : c.request.out === "pathway-check" ? /"engine":true/.test(c.out) : c.request.out === "cdxml" ? /Exact mass \d+\.\d{4}/.test(c.out) : /<text/.test(c.out), `${c.name}: the engine was there`);
 }
 // the report of a bug or an improvement (`feedback/1`): the same bytes from the page and from the replay, and the recorded ones; the URL
 // stays under 6000 bytes and the log is in it only when the request ticked it and it fits
@@ -169,6 +169,12 @@ for (const c of fx.batches) {
       else if (row.index === 0 || !String(row.out).startsWith('{"format":"draw-result/1"') || /"id"\s*:/.test(requests[i])) check(page.status === 0 && page.stdout === row.out, `${c.name}: line ${i}: the page answers the same bytes`);
     });
   }
+}
+// a flag that is none: exit 4 and one diagnostic line naming it, nothing read
+{
+  const bad = spawnSync(path.join(root, "target/debug/examples/replay"), ["--bogus"], { input: '{"out":"smiles"}\n', encoding: "utf8" });
+  const e = JSON.parse(bad.stderr || "{}");
+  check(bad.status === 4 && bad.stdout === "" && bad.stderr.endsWith("\n") && e.error_key === "error.draw2.request" && e.params.field === "--bogus" && e.exit === 4, "an unknown flag of the example: exit 4, one line naming the flag");
 }
 for (const c of fx.refused) {
   const request = JSON.stringify(c.request), a = site(request), b = native(request);
