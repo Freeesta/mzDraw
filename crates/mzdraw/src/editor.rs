@@ -906,7 +906,7 @@ impl Editor {
                 self.style.values,
                 &self.style.adducts,
                 &self.measured,
-                self.style.titles,
+                crate::values::Legend::of(&self.style),
             )),
             "cml" => self.doc().to_cml(),
             "rxn" => self.doc().to_rxn()?,
@@ -1559,7 +1559,7 @@ impl Editor {
                 self.style.values,
                 &self.style.adducts,
                 &self.measured,
-                self.style.titles,
+                crate::values::Legend::of(&self.style),
             ),
             cip: self.cip_labels(),
             ..self.over.clone()
