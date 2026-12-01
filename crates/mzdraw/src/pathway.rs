@@ -1467,7 +1467,7 @@ pub fn findings(lay: &Layout) -> Vec<Finding> {
 
 /// The report `std/1` of a drawing with the findings of its pathway layout (none when the drawing has no pathway to lay out).
 pub fn report_with(doc: &Document, style: &Style) -> Report {
-    let mut r = crate::conform::report_with(doc, style.hash_lines);
+    let mut r = crate::conform::report_styled(doc, style.hash_lines, style.either_crossed);
     if let Ok(lay) = layout(doc, style) {
         r.checks.extend(findings(&lay));
     }
