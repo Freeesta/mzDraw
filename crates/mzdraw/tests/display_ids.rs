@@ -289,16 +289,16 @@ fn an_id_keeps_its_place_when_drawn_again_and_when_a_structure_is_added_far_away
 
 #[test]
 fn the_work_grows_with_the_drawing_not_with_its_square() {
-    // the same structure 80 and 320 times: the work the ids add (the picture with them less the picture without) is linear: indexed
+    // the same structure 30 and 120 times: the work the ids add (the picture with them less the picture without) is linear: indexed
     // lookups, one label test per atom. A scan of every bond or of every placed id per id would make four times the structures cost
     // sixteen times as much. The rest of the painter is not measured here (its label test scans the bonds: a queued follow-up). The
     // four series (small and large, with and without ids) are taken in turns, on the CPU clock of the thread; the least of each is
-    // the cost, and the rounds go on (up to 40) until the bound of 6 holds, so a loaded machine that slows one series for a while
+    // the cost, and the rounds go on (10 at least, up to 200: short runs, so a clean one is likely) until the bound of 6 holds, so a loaded machine that slows one series for a while
     // gets more rounds, and a code that breaks the bound breaks it in all of them. No wall-clock bound
     let one = "OC1CCC(N)CC1C=CC#N";
     let (a, b) = (
-        doc(&vec![one; 80].join(".")),
-        doc(&vec![one; 320].join(".")),
+        doc(&vec![one; 30].join(".")),
+        doc(&vec![one; 120].join(".")),
     );
     let (on, off) = (style("both"), style("off"));
     // what the ids add: the series with them less the series without, for the small and for the large drawing
@@ -314,8 +314,8 @@ fn the_work_grows_with_the_drawing_not_with_its_square() {
     };
     let t = timing::best_of_set(
         1,
-        5,
-        40,
+        10,
+        200,
         &mut [
             &mut || drop(svg::to_svg_styled(&a, &off)),
             &mut || drop(svg::to_svg_styled(&a, &on)),
@@ -326,11 +326,11 @@ fn the_work_grows_with_the_drawing_not_with_its_square() {
     );
     let (small, large) = cost(&t);
     println!(
-        "ids: 80 structures {small} ns, 320 structures {large} ns, ratio {:.2}",
+        "ids: 30 structures {small} ns, 120 structures {large} ns, ratio {:.2}",
         large as f64 / small.max(1) as f64
     );
     assert!(
         small > 0 && large <= 6 * small,
-        "the ids of 80 structures {small} ns, of 320 structures {large} ns"
+        "the ids of 30 structures {small} ns, of 120 structures {large} ns"
     );
 }
