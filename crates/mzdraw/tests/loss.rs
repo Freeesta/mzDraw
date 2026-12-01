@@ -819,11 +819,30 @@ fn lossless_and_loss_name_pdf_as_they_name_svg() {
 #[test]
 fn the_document_a_pdf_carries_is_the_one_that_was_drawn() {
     // not the table (`loss(pdf) == loss(svg)` would be circular): a PDF is written and read back, and the documents are compared. The
-    // page of the PDF is lossier (Helvetica, WinAnsi), the document it embeds is not; SAMPLE has data, an annotation, an abbreviation,
-    // a wavy bond and an arrow with a text, none of which the page of a PDF shows
-    let d = parse(SAMPLE);
+    // page of the PDF is lossier (Helvetica, WinAnsi), the document it embeds is not. The drawing holds what the page of a PDF does not
+    // show: data, an annotation, an abbreviation, a wavy bond, an arrow with a text; the test says so before it compares
+    let doc = r#"{"format":"mzdraw/1","next":9,"atoms":[
+      {"id":1,"el":"C","x":0.0,"y":0.0,"map":3,"ann":[{"evidence":[{"kind":"formula"}],"level":"2b"}],"data":[["name","v1"]]},
+      {"id":2,"el":"C","x":1.0,"y":0.0},{"id":3,"el":"O","x":1.5,"y":0.866},{"id":4,"el":"C","x":0.0,"y":1.0,"lab":"Boc"}],
+     "bonds":[{"id":5,"a":1,"b":2,"o":1},{"id":6,"a":2,"b":3,"o":1,"s":3},{"id":7,"a":1,"b":4,"o":1}],
+     "objects":[{"id":8,"t":"arrow","x":4.0,"y":0.0,"x2":6.0,"y2":0.0,"text":"+O"}]}"#;
+    let d = parse(doc);
+    let json = d.to_json();
+    for held in [
+        "\"data\"",
+        "\"ann\"",
+        "\"lab\":\"Boc\"",
+        "\"s\":3",
+        "\"text\":\"+O\"",
+        "\"map\":3",
+    ] {
+        assert!(
+            json.contains(held),
+            "the drawing of the test lost {held}: {json}"
+        );
+    }
     let pdf = mzdraw::pdf::to_pdf(&d, &mzdraw::settings::Style::default());
     let (back, _) =
         mzdraw::io::import_bytes(&pdf).expect("a PDF written by the editor opens again");
-    assert_eq!(back.to_json(), d.to_json());
+    assert_eq!(back.to_json(), json);
 }
