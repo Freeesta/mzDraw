@@ -6,6 +6,8 @@
 
 **Rule 2.** The page forwards the press and the words of its language; the columns, the cells, the layout and every refusal are Rust's. The list of the 14 column names in `web/mzdraw.js` exists only to look the headers up in the catalog; a test holds it equal to `tpcanvas::COLUMNS`.
 
+**Follow-ups of the review of tp-table-canvas, done here.** `tests/parity.mjs`: the check "the engine was there" asks a `tp:table` case for a number only when it is not a refusal. `tpcanvas::plan`: a row of the table with no structure in the drawing is the refusal `error.draw2.tpCanvasStructure` (it was skipped, and a missing box was a made-up one; neither is reached, both are read from one document). Undo, redo and the log replay are tested on four more argument sets. The queue rows of tp-scheme-captions, tp-reaction-type and tp-table-canvas say MERGED with their PR.
+
 ## Proof
 
 - `crates/mzdraw/tests/tp_canvas.rs`: the button gives the drawing of the command with those titles, the line, one undo step, the refusal of a second press, titles that are not JSON, no engine; the catalog has the default header of every column and the page the same list.
@@ -16,4 +18,5 @@
 - No choice of columns on the page (the button draws the default ones; the CLI route has `columns`).
 - No entry in the context menu and no key.
 - Fit (the zoom button) frames the atoms and the starts of the texts, not the width of a text: on a narrow canvas the last column of the table runs under the side panel (`docs/shots/tp-table-canvas.png` shows it); the pictures (SVG, PDF) hold the whole table.
+- The command does not say at run time which free objects (a typed text, a free arrow) it left where they were, under the table; `grid` does (`grid.left`). Not cheap here: it is a new key of `draw-result/1` and of its key table. A row of `docs/plan/queue.md`.
 - What tp-table-canvas lists: no rules, the scheme and the table not in one drawing.

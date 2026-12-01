@@ -310,7 +310,8 @@ fn a_table_with_reactions_is_read_back_as_the_same_table() {
         {"from": "P", "to": "A", "reaction": "hydroxylation"},
         {"from": "A", "to": "B", "reaction": "alcohol oxidation"},
         {"from": "P", "to": "B"},
-        {"from": "A", "to": "C", "reaction": "=odd, \"quoted\""}]));
+        {"from": "A", "to": "C", "reaction": "=odd, \"quoted\""},
+        {"from": "P", "to": "C", "reaction": "β-oxidation"}]));
     let e = built(&m);
     let csv = e.save("tptable-csv").unwrap();
     assert!(
@@ -328,7 +329,8 @@ fn a_table_with_reactions_is_read_back_as_the_same_table() {
             "+O-H2",
             "=odd, \"quoted\" isomer",
             "alcohol oxidation -H2",
-            "hydroxylation +O"
+            "hydroxylation +O",
+            "β-oxidation +O"
         ]
     );
     // and a third time
@@ -354,4 +356,62 @@ fn a_table_row_with_a_reaction_that_cannot_stand_before_a_label_fails_as_a_row()
             .to_string()
     )
     .is_err());
+}
+
+#[test]
+fn the_isomer_word_after_a_term_is_not_an_isomer_label() {
+    // `ring walk isomer` is an isomer with its reaction; a text with a signed term before the word is not (it stays unreadable)
+    let m = model(json!([{"from": "A", "to": "C", "label": "ring walk isomer"}]));
+    assert_eq!(check(&built(&m))["edges"][0]["result"], "ok");
+    for bad in ["loss of -CH2 isomer", "x \u{2212}H2 isomer", "+O isomer"] {
+        let m = model(json!([{"from": "A", "to": "C", "label": bad}]));
+        let c = check(&built(&m));
+        assert_eq!(c["edges"][0]["result"], "unreadable", "{bad}: {c}");
+    }
+}
+
+/// A TP table written before the column `reaction` existed (15 columns, the header ends in `identifier`): the recorded golden of
+/// tp-09 at that time.
+const BEFORE: &str = include_str!("../../../tests/data/tp-table/tptable-1-before-reaction.csv");
+
+#[test]
+fn a_table_written_before_the_reaction_column_is_read_as_before_and_every_reaction_is_empty() {
+    assert!(BEFORE
+        .lines()
+        .next()
+        .unwrap()
+        .ends_with(",level,identifier"));
+    let mut old = Editor::default();
+    old.import(BEFORE).unwrap();
+    // the same file with the column, every cell of it empty, is the same drawing
+    let with: String = BEFORE
+        .lines()
+        .enumerate()
+        .map(|(i, l)| format!("{l},{}\n", if i == 0 { "reaction" } else { "" }))
+        .collect();
+    let mut new = Editor::default();
+    new.import(&with).unwrap();
+    assert_eq!(old.save("mzdraw").unwrap(), new.save("mzdraw").unwrap());
+    // 12 structures, 12 parent links (one product has two parents), a formula delta on each arrow and no reaction anywhere
+    let arrows = texts(&old);
+    assert_eq!(arrows.len(), 12);
+    assert!(
+        arrows.iter().all(|t| reaction_of(t).is_empty()),
+        "{arrows:?}"
+    );
+    let t = table(&old);
+    assert_eq!(t["rows"].as_array().unwrap().len(), 13);
+    assert!(t["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|r| r["reaction"] == ""));
+    // written again (no engine here, so the mass cells are empty): the old header and one more name, one more empty cell a line
+    let csv = old.save("tptable-csv").unwrap();
+    assert_eq!(
+        csv.lines().next().unwrap(),
+        format!("{},reaction", BEFORE.lines().next().unwrap())
+    );
+    assert!(csv.lines().skip(1).all(|l| l.ends_with(',')));
+    assert_eq!(csv.lines().count(), BEFORE.lines().count());
 }

@@ -288,6 +288,29 @@ fn it_is_one_undo_step_and_its_log_replays_to_the_same_bytes() {
     );
     e.redo();
     assert_eq!(e.save("mzdraw").unwrap(), after);
+    // the same for the other argument sets: undo returns the identical document, redo the identical table, the log replays
+    for args in [
+        json!({"gap": 0.4, "row_gap": 0.2}),
+        json!({"columns": ["structure", "name", "reaction", "formula", "level", "rt", "mz_obs", "adduct", "ppm", "parent", "mass", "mz", "delta", "shift"]}),
+        json!({"header": false, "columns": ["structure", "name"]}),
+        json!({"columns": ["name", "structure", "mass"], "titles": {"name": "Nome", "mass": "Massa monoisotopica"}}),
+    ] {
+        let mut x = built();
+        let start = x.save("mzdraw").unwrap();
+        x.run_command("tp:table", &args).unwrap();
+        let made = x.save("mzdraw").unwrap();
+        assert_ne!(made, start, "{args}");
+        let log: Value = serde_json::from_str(&x.save("log").unwrap()).unwrap();
+        assert_eq!(
+            replay(&json!({"log": log, "out": "mzdraw"}).to_string()).unwrap(),
+            made,
+            "{args}: the log"
+        );
+        x.undo();
+        assert_eq!(x.save("mzdraw").unwrap(), start, "{args}: undo");
+        x.redo();
+        assert_eq!(x.save("mzdraw").unwrap(), made, "{args}: redo");
+    }
     // and the same request gives the same bytes every time
     let twice: Vec<String> = (0..2)
         .map(|_| {

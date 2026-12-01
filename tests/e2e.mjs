@@ -255,7 +255,7 @@ async function tidy(pg, w, h) {
 }
 // the keys the module binds today (Editor::key): a tooltip names no other key
 const BUILT = new Set(["V", "E", "1", "2", "3", "W", "Shift+W", "Y", "C", "N", "O", "S", "P", "F", "H", "B", "I", "Shift+C", "Shift+B", "Shift+S", "+", "-", "L", "Shift+A", "T", "M", "U", "Shift+U", "K", "Shift+K",
-  "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z", "Ctrl+X", "Ctrl+C", "Ctrl+V", "Ctrl+D", "Ctrl+A", "\\"]);
+  "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z", "Ctrl+X", "Ctrl+C", "Ctrl+V", "Ctrl+D", "Ctrl+A", "Ctrl+L", "\\"]);
 // WCAG 2 contrast of the theme tokens: a colour with alpha is laid over its background first
 const rgba = c => { if (c[0] === "#") return [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)).concat(1); const m = c.match(/rgba?\(([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+))?\)/); return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]]; };
 const over = (f, b) => f.slice(0, 3).map((v, i) => v * f[3] + b[i] * (1 - f[3]));
@@ -1247,6 +1247,34 @@ try {
     await tool(pg, "undo"); eq(await save(), start);
   });
 
+  await step("clean up (arch-std-15): Ctrl+L, the button Clean up by keyboard and by mouse lay a drawing out of shape out again; one undo step each, the bytes of the command clean, a clean drawing says so", async () => {
+    const gold = JSON.parse(readFileSync(path.join(root, "tests/data/log/clean-up.json"), "utf8")).cases.find(c => c.name === "page: a drawing out of shape, cleaned whole");
+    const save = () => pg.evaluate("window.MZDRAW.save('mzdraw')"), live = () => pg.innerText("#d2-live");
+    const say = (key, what) => pg.evaluate(([k, w]) => /** @type {any} */ (window).I18N.t(k, { what: w }), [key, what]);
+    await pg.evaluate(text => /** @type {any} */ (window).MZDRAW.open(text), gold.request.import); await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 12 });
+    const start = await save(), BT = '[data-testid="d2-clean"]';
+    await shot(pg, "arch-std-15-clean-up-before");
+    // keyboard: Ctrl+L on the canvas, nothing selected, so every structure
+    await pg.focus("#d2-canvas"); await pg.keyboard.press("Control+l"); await frames(pg);
+    eq(await save(), gold.out.mzdraw); eq(await live(), await say("draw2.say.cleaned", "12"));
+    await shot(pg, "arch-std-15-clean-up");
+    // clean already: the line says so and no step is added (one undo gives the start back)
+    await pg.keyboard.press("Control+l"); await frames(pg);
+    eq(await save(), gold.out.mzdraw); eq(await live(), await say("draw2.say.cleanSame", ""));
+    await tool(pg, "undo"); eq(await save(), start);
+    // keyboard: the button reached by its focus, Enter
+    await reveal(pg, BT); await pg.focus(BT); await pg.keyboard.press("Enter"); await frames(pg);
+    eq(await save(), gold.out.mzdraw);
+    await pg.keyboard.press("Escape"); await tool(pg, "undo"); eq(await save(), start);
+    // mouse: a click on the button
+    await tool(pg, "clean"); await frames(pg);
+    eq(await save(), gold.out.mzdraw);
+    // the log of the page ends with the one operation of the command: the places of the atoms that moved
+    const log = JSON.parse(await pg.evaluate("window.MZDRAW.save('log')"));
+    eq(log[log.length - 1].op, "atoms.xy"); eq(log[log.length - 1].atoms.length, 12);
+    await tool(pg, "undo"); eq(await save(), start);
+  });
+
   // tp-06: "Arrange pathway", the button of the objects palette and the item of the canvas menu, on the messy star of tp-05 and the others of tests/data/log/pathway-page.json
   const pgold = JSON.parse(readFileSync(path.join(root, "tests/data/log/pathway-page.json"), "utf8")).cases;       // the page's golden: bytes of the command `pathway:tree`
   const cycle = JSON.parse(readFileSync(path.join(root, "tests/data/log/pathway.json"), "utf8")).refused[0].request.import;
@@ -2185,6 +2213,26 @@ try {
     await tool(pg, "undo"); eq(await save(), start);
   });
 
+  await step("tablet with touch and a pen: the button Clean up cleans the drawing by a tap and by a pen, the bytes of the command clean, each undone", async () => {
+    const gold = JSON.parse(readFileSync(path.join(root, "tests/data/log/clean-up.json"), "utf8")).cases.find(c => c.name === "page: a drawing out of shape, cleaned whole");
+    await pg.evaluate(text => /** @type {any} */ (window).MZDRAW.open(text), gold.request.import); await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 12 });
+    const save = () => pg.evaluate("window.MZDRAW.save('mzdraw')"), start = await save(), BT = '[data-testid="d2-clean"]';
+    await reveal(pg, BT); await pg.tap(BT); await frames(pg);
+    eq(await save(), gold.out.mzdraw);
+    await shot(pg, "arch-std-15-clean-up-touch");
+    await tool(pg, "undo"); eq(await save(), start);
+    // a pen presses the button
+    const cdp = await pg.context().newCDPSession(pg);
+    await reveal(pg, BT);
+    const b = await pg.locator(BT).boundingBox(), px = b.x + b.width / 2, py = b.y + b.height / 2;
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: px, y: py, pointerType: "pen", button: "none", buttons: 0 });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: px, y: py, pointerType: "pen", button: "left", buttons: 1, clickCount: 1 });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: px, y: py, pointerType: "pen", button: "left", buttons: 0, clickCount: 1 });
+    await frames(pg);
+    eq(await save(), gold.out.mzdraw);
+    await tool(pg, "undo"); eq(await save(), start);
+  });
+
   await step("tablet with touch and a pen: on a reloaded page the button Arrange pathway lays the messy star out by a tap and by a pen; a cycle is refused with its text; each press is undone", async () => {
     const g = JSON.parse(readFileSync(path.join(root, "tests/data/log/pathway-page.json"), "utf8")).cases[0];
     const cyc = JSON.parse(readFileSync(path.join(root, "tests/data/log/pathway.json"), "utf8")).refused[0].request.import;
@@ -2666,6 +2714,27 @@ try {
     const d = await pg.evaluate("window.MZDRAW.scene().slice(0, 5)"), b = await pg.locator("#d2-canvas").boundingBox();
     return { atom: [b.x + d[1], b.y + d[2]], end: [b.x + d[3], b.y + d[4]], bond: [b.x + (d[1] + d[3]) / 2, b.y + (d[2] + d[4]) / 2] };
   };
+  /** the pixel of a stereocentre of the drawing and of an atom that is none: every end of a line of the display list is asked for its
+   * menu (a right-click, then Escape); the centre is the atom whose menu has the group Stereo group */
+  const centreAndOther = async pg => {
+    const d = await pg.evaluate("window.MZDRAW.scene()"), b = await pg.locator("#d2-canvas").boundingBox(), ends = [];
+    for (let i = 0; i < d.length;) {
+      const op = d[i];
+      if (op === 1) { ends.push([b.x + d[i + 1], b.y + d[i + 2]], [b.x + d[i + 3], b.y + d[i + 4]]); i += 7; }
+      else i += op === 2 ? 7 : op === 3 ? 6 : op === 6 ? 8 : 5;
+    }
+    let centre = null, other = null;
+    for (const p of ends) {
+      if (centre && other) break;
+      await pg.mouse.click(...p, { button: "right" }); await shown(pg);
+      const m = await menuNow(pg);
+      if (m.target === "atom" && m.ids.includes("atom.stg")) centre = centre || p;
+      else if (m.target === "atom") other = other || p;
+      await pg.keyboard.press("Escape"); await shown(pg, false);
+    }
+    assert(centre && other, "a centre and another atom are found");
+    return { centre, other };
+  };
   /** the pixel of the right-most end of a line of the display list, an atom on the right of the drawing: a menu opened there leaves the structure in view */
   const rightmost = async pg => {
     const d = await pg.evaluate("window.MZDRAW.scene()"), b = await pg.locator("#d2-canvas").boundingBox(); let best = null;
@@ -2816,6 +2885,47 @@ try {
     assert(["canvas", "atom", "bond"].includes(c.target), c.target);
     await pg.keyboard.press("Escape");
   });
+  await step("stereo group menu (arch-std-12): the menu of a stereocentre has Stereo group, by mouse and by keyboard; an item is stereo.group, one undo step, the live line and the focus line say the group; an atom that is no centre has none", async () => {
+    const stg = async () => JSON.parse(await doc()).atoms.map(a => a.stg || "");
+    await tool(pg, "clear");
+    await pg.evaluate(text => { const m = /** @type {any} */ (window).MZDRAW; m.open(m.replay(JSON.stringify({ import: text, out: "mzdraw" }))); }, "C[C@H](N)C(=O)O");
+    await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 6 });
+    const start = await doc(), at = await centreAndOther(pg);
+    eq(await doc(), start);                                       // looking at the menus changed nothing
+    // mouse: an atom that is no centre has no such group, the centre has it
+    await pg.mouse.click(...at.other, { button: "right" }); await shown(pg);
+    let m0 = await menuNow(pg); eq(m0.target, "atom"); assert(!m0.ids.includes("atom.stg"), "no Stereo group on an atom that is no centre");
+    await pg.keyboard.press("Escape"); await shown(pg, false);
+    await pg.mouse.click(...at.centre, { button: "right" }); await shown(pg);
+    let m = await menuNow(pg); eq(m.target, "atom"); assert(m.ids.includes("atom.stg"), "Stereo group on the centre");
+    await pg.click(item("atom.stg"));
+    eq(await pg.getAttribute(item("atom.stg.none"), "aria-checked"), "true");
+    await shot(pg, "arch-std-12-stereo-menu");
+    await pg.click(item("atom.stg.and1")); await shown(pg, false);
+    eq(await stg(), ["", "and1", "", "", "", ""]);
+    eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.stereoGroup', { what: 'and1' })"));
+    const log = JSON.parse(await pg.evaluate("window.MZDRAW.save('log')"));
+    eq(log[log.length - 1], { op: "stereo.group", atoms: [2], g: "and1" });
+    assert((await pg.evaluate("window.MZDRAW.save('smiles')")).includes("|&1:1|"), "the group is written to the SMILES");
+    await shot(pg, "arch-std-12-stereo-menu-set");
+    await pg.keyboard.press("Control+z"); eq(await doc(), start);                   // one undo step
+    // keyboard: the focus walks to the centre, the Menu key opens its menu, the letter S reaches the group, Right opens it, Enter runs
+    await pg.focus("#d2-canvas"); await pg.keyboard.press("Escape"); await pg.keyboard.press("Home"); await until(pg, `${STATE}.focus === 1`);
+    for (const k of ["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown"]) { if ((await state(pg)).focus === 2) break; await pg.keyboard.press(k); await frames(pg); }
+    await until(pg, `${STATE}.focus === 2`);
+    await pg.keyboard.press("ContextMenu"); await shown(pg);
+    for (let i = 0; i < 12 && (await menuNow(pg)).active !== "atom.stg"; i++) await pg.keyboard.press("ArrowDown");
+    eq((await menuNow(pg)).active, "atom.stg");
+    await pg.keyboard.press("ArrowRight"); eq((await menuNow(pg)).active, "atom.stg.abs", "Right opens the group");
+    await pg.keyboard.press("ArrowDown"); await pg.keyboard.press("ArrowDown"); eq((await menuNow(pg)).active, "atom.stg.or1");
+    await pg.keyboard.press("Enter"); await shown(pg, false);
+    eq(await stg(), ["", "or1", "", "", "", ""]);
+    // the focus line says the group of the atom
+    await pg.keyboard.press("ArrowLeft"); await frames(pg); await pg.keyboard.press("Home"); await frames(pg);
+    for (const k of ["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown"]) { if ((await state(pg)).focus === 2) break; await pg.keyboard.press(k); await frames(pg); }
+    assert((await pg.innerText("#d2-live")).includes(await pg.evaluate("I18N.t('draw2.focus.atom.group', { what: 'or1' })")), await pg.innerText("#d2-live"));
+    await pg.keyboard.press("Escape"); await pg.keyboard.press("Control+z"); eq(await doc(), start);
+  });
   await ctx.close();
 
   ({ ctx, pg, cx, cy } = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, colorScheme: "dark" }));
@@ -2930,6 +3040,36 @@ try {
     await pg.focus("#d2-canvas"); await pg.keyboard.press("ContextMenu"); await shown(pg); eq((await menuNow(pg)).kind, "key");
     eq(await pg.evaluate("[...document.querySelectorAll('#d2-menu .ctx button')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 44).length"), 0);
     await pg.keyboard.press("Escape"); await shown(pg, false);
+  });
+  await step("stereo group menu (arch-std-12) by pen and touch: with everything selected a pen held still opens the menu of the selection and sets the group of the centre it holds; a finger held still opens it again and takes the group away", async () => {
+    const cdp = await ctx.newCDPSession(pg);
+    const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ id: 1, x, y })) });
+    const pen = (type, x, y) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+    const penTap = async (x, y) => { await pen("mouseMoved", x, y); await pen("mousePressed", x, y); await pen("mouseReleased", x, y); };
+    const stg = async () => JSON.parse(await doc()).atoms.map(a => a.stg || "");
+    await tool(pg, "clear");
+    await pg.evaluate(text => { const m = /** @type {any} */ (window).MZDRAW; m.open(m.replay(JSON.stringify({ import: text, out: "mzdraw" }))); }, "C[C@H](N)C(=O)O");
+    await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 6 });
+    // everything selected (6 atoms, 5 bonds): a press held still on an atom of the selection opens the menu of the selection
+    await tool(pg, "all"); await want(pg, { selected: 11 });
+    const at = await rightmost(pg);
+    // the pen first (a finger that lands right after a pen is a resting palm, so the finger comes later)
+    await pen("mouseMoved", ...at); await pen("mousePressed", ...at); await hold(pg); await pen("mouseReleased", ...at);
+    await shown(pg); let m = await menuNow(pg); eq(m.target, "selection");
+    assert(m.ids.includes("atom.stg"), "Stereo group in the menu of a selection that holds a centre");
+    await penTap(...await center(pg, item("atom.stg"))); await frames(pg);
+    await penTap(...await center(pg, item("atom.stg.or1"))); await shown(pg, false);
+    eq(await stg(), ["", "or1", "", "", "", ""]);                 // the centre alone: the other selected atoms are left as they were
+    assert((await pg.evaluate("window.MZDRAW.save('smiles')")).includes("|o1:1|"), "the group is written to the SMILES");
+    // a finger, once the pen is away: the menu shows the group ticked, a tap on "No group" takes it away
+    await hold(pg, 800);
+    await touch("touchStart", [at]); await hold(pg); await touch("touchEnd", []);
+    await shown(pg); eq((await menuNow(pg)).kind, "touch");
+    await pg.touchscreen.tap(...await center(pg, item("atom.stg"))); await frames(pg);
+    eq(await pg.getAttribute(item("atom.stg.or1"), "aria-checked"), "true");
+    await shot(pg, "arch-std-12-stereo-menu-touch");
+    await pg.touchscreen.tap(...await center(pg, item("atom.stg.none"))); await shown(pg, false);
+    eq(await stg(), ["", "", "", "", "", ""]);
   });
   await step("smart paste by pen: Paste in the context menu, opened by the barrel button, lands apart and the view does not move", async () => {
     const cdp = await ctx.newCDPSession(pg), spot = [cx - 300, cy - 300];
@@ -3843,6 +3983,40 @@ try {
     await pg.keyboard.press("Escape"); await pfShown(false);
   });
 
+  await step("stereo words (arch-std-12): the Preferences say an enhanced-stereo group in words under its structure (the default), as group labels or not at all, by keyboard, by touch and by pen; the page equals the goldens of stereo-words.json and Reset gives the words back", async () => {
+    const wGold = JSON.parse(readFileSync(path.join(root, "tests/data/log/stereo-words.json"), "utf8")).cases;
+    const cdp = await ctx.newCDPSession(pg);
+    const pen = (type, x, y) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+    const penTap = async (x, y) => { await pen("mouseMoved", x, y); await pen("mousePressed", x, y); await pen("mouseReleased", x, y); };
+    const SL = "display.stereo_labels";
+    await pg.evaluate("window.MZDRAW.set_style('mzlab')");
+    await pg.evaluate(text => { const m = /** @type {any} */ (window).MZDRAW; m.open(m.replay(JSON.stringify({ import: text, out: "mzdraw" }))); }, wGold[0].request.import);
+    await tool(pg, "fit"); await tool(pg, "select"); await frames(pg);
+    // the default: the words under the structure, no label at the centre
+    eq(await pg.evaluate(`window.MZDRAW.get('${SL}')`), "words");
+    await pfSame(wGold[0].out.svg, "words by default");
+    assert((await pfSvg()).includes(">and enantiomer<"), "the words are drawn");
+    await shot(pg, "arch-std-12-stereo-words");
+    await pg.focus('[data-testid="d2-prefs"]'); await pg.keyboard.press("Enter"); await pfShown(true);
+    eq(await pg.locator(pfSel(SL) + " option").allInnerTexts(), await pg.evaluate("['words', 'groups', 'off'].map(w => I18N.t('draw2.prefs.display.stereo_labels.' + w))"));
+    eq(await pg.inputValue(pfSel(SL)), "words");
+    // the keyboard: one step down from words is groups
+    await pg.focus(pfSel(SL)); await pg.keyboard.press("ArrowDown"); await frames(pg);
+    eq(await pg.evaluate(`window.MZDRAW.get('${SL}')`), "groups");
+    await pfSame(wGold[1].out.svg, "groups by keyboard");
+    await shot(pg, "arch-std-12-stereo-words-prefs");
+    // a finger: a tap on the row and the choice off draws nothing; the group is still in the SMILES
+    await pg.touchscreen.tap(...await pfAt(pfSel(SL))); await pg.selectOption(pfSel(SL), "off"); await frames(pg);
+    await pfSame(wGold[2].out.svg, "off by touch");
+    eq(await pg.evaluate("window.MZDRAW.save('smiles')"), wGold[2].out.smiles);
+    assert(wGold[2].out.smiles.includes("&1:1"), "the group is written whatever the style");
+    // a pen: Reset of the group Display gives the words back
+    await penTap(...await pfAt('#d2-fly-prefs [data-reset="display"]')); await frames(pg);
+    eq(await pg.evaluate(`window.MZDRAW.get('${SL}')`), "words");
+    await pfSame(wGold[0].out.svg, "words after the reset by pen");
+    await pg.keyboard.press("Escape"); await pfShown(false);
+  });
+
   await step("display cip (rdkit-compare 6): the Preferences draw the CIP labels of the engine cip by keyboard, by touch and by pen; the page equals the golden of cip.json (the glue door) and Reset hides them", async () => {
     const cGold = JSON.parse(readFileSync(path.join(root, "tests/data/log/cip.json"), "utf8")).values[0];
     const cdp = await ctx.newCDPSession(pg);
@@ -3870,6 +4044,27 @@ try {
     // a pen: the reset by a pen tap
     await penTap(...await pfAt('#d2-fly-prefs [data-reset="display"]')); await frames(pg);
     eq(await pg.evaluate("window.MZDRAW.get('display.cip')"), "off");
+    await pg.keyboard.press("Escape"); await pfShown(false);
+  });
+
+  await step("cip refused (pin-bump-4): a structure past the work limit of the engine cip gets no label, and the live line says so once display.cip is on (keyboard); off again, the note is gone", async () => {
+    // eight joined copies of an amide with two drawn centres and two drawn double bonds: refused by the engine at its stage `sites`
+    const chain = "CC(C)/C=C/C(=O)N[C@H]1CC[C@H](CC1)/C=C/C".repeat(8);
+    await pg.evaluate("window.MZDRAW.set_style('mzlab')");
+    await pg.evaluate(text => { const m = /** @type {any} */ (window).MZDRAW; m.open(m.replay(JSON.stringify({ import: text, out: "mzdraw" }))); }, chain);
+    await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 136 });
+    eq(await pg.evaluate("window.MZDRAW.cip_notes()"), "[]");                 // off: nothing is asked, nothing is said
+    await pg.focus('[data-testid="d2-prefs"]'); await pg.keyboard.press("Enter"); await pfShown(true);
+    await pg.focus(pfSel("display.cip")); await pg.keyboard.press("ArrowDown"); await frames(pg);
+    eq(await pg.evaluate("window.MZDRAW.get('display.cip')"), "on");
+    const note = await pg.evaluate("I18N.t('draw2.export.cipTooComplex', { n: 1 })");
+    await until(pg, `document.getElementById("d2-live").textContent === ${JSON.stringify(note)}`);
+    eq(JSON.parse(await pg.evaluate("window.MZDRAW.cip_notes()")), [["draw2.export.cipTooComplex", 1]]);
+    assert(!/>\((R|S|E|Z)\)</.test(await pfSvg()), "a refused structure has no label");
+    // off again by the keyboard: no note is left
+    await pg.focus(pfSel("display.cip")); await pg.keyboard.press("ArrowUp"); await frames(pg);
+    eq(await pg.evaluate("window.MZDRAW.get('display.cip')"), "off");
+    eq(await pg.evaluate("window.MZDRAW.cip_notes()"), "[]");
     await pg.keyboard.press("Escape"); await pfShown(false);
   });
 
@@ -4189,6 +4384,90 @@ try {
           // (the cap is on the palette, the scroll on its disclosure: the disclosure keeps a height of its own and scrolls, the palette itself does not overflow)
           eq(await c.pg.evaluate("[...document.querySelectorAll('.pal.side:not([hidden])')].filter(e => e.style.maxHeight).filter(e => { const d = e.querySelector(':scope > details'); return !(getComputedStyle(d).overflowY === 'auto' && d.clientHeight >= 20 && e.scrollHeight <= e.clientHeight + 1 && e.getBoundingClientRect().height <= parseFloat(e.style.maxHeight) + 0.5); }).map(e => e.dataset.pal)"), [], `${w}x${h}: a cut panel keeps a usable scroll inside`);
           if (!collapsed) await shot(c.pg, `panels-${w}x${h}`);
+        } finally { await c.ctx.close(); }
+      }
+    }
+  });
+  // short pages (a phone in landscape): the general tools palette takes fewer places along its column and more columns, so it stays under the top bar
+  await step("panels on a short page: at 844x390, 700x320 and 568x320 (finger and mouse), in the band 900x400, 900x430, 900x440 and at 650x320 the tools palette has the rows the module answers, no two panels or palettes overlap and each stays inside the page; Tab reaches the palette and the arrows its last place; a tool is picked by a tap, a click, the keyboard and a pen, and a bond is drawn on the canvas left; 1280x800 keeps eight rows", async () => {
+    // a tall page keeps the two columns of eight
+    {
+      const c = await context(browser, { viewport: { width: 1280, height: 800 } });
+      try {
+        eq(JSON.parse(await c.pg.evaluate("window.MZDRAW.palettes(innerWidth, innerHeight, '')")).rows, 8);
+        eq(await c.pg.evaluate("getComputedStyle(document.querySelector('.items.general')).getPropertyValue('--rows').trim()"), "8");
+        const tall = await c.pg.evaluate("[...document.querySelectorAll('.items.general > button')].map(b => { const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; })");
+        eq([tall.length, tall.every(Boolean)], [16, true], "1280x800: the sixteen places are in view");
+      } finally { await c.ctx.close(); }
+    }
+    // each page with the rows the module must answer: the three short pages with a finger and with a mouse; the band where the column
+    // of eight stops fitting (on a finger the top row is 62 px, so eight places need a page of 434 px: 400 and 430 get 6, 440 gets 8);
+    // a page just wider than the 600 px under which the palette lies along the top (650 wide: it stands, 4 rows)
+    for (const [w, h, touch, expect] of [[844, 390, true, 6], [844, 390, false, 6], [700, 320, true, 4], [700, 320, false, 4], [568, 320, true, 8], [568, 320, false, 8],
+      [900, 400, true, 6], [900, 430, true, 6], [900, 440, true, 8], [650, 320, true, 4]]) {
+      for (const collapsed of [false, true]) {
+        const c = await context(browser, { viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: touch });
+        try {
+          const { pg } = c;
+          await pg.click('[data-testid="d2-palettes"]');
+          for (const id of ["structure", "style", "data", "annotation", "check", "keys"]) {
+            const shown = `[data-testid="d2-menu-hidden-${id}"]`, fold = `[data-testid="d2-menu-collapsed-${id}"]`;
+            if (!(await pg.isChecked(shown))) await pg.check(shown);
+            if ((await pg.isChecked(fold)) !== collapsed) await pg.setChecked(fold, collapsed);
+          }
+          await pg.keyboard.press("Escape"); await frames(pg);
+          const boxes = await pg.evaluate("[...document.querySelectorAll('.pal')].filter(e => !e.hidden).map(e => { const r = e.getBoundingClientRect(); return [e.dataset.pal, r.left, r.top, r.right, r.bottom]; })");
+          eq(boxes.length, await pg.evaluate("document.querySelectorAll('.pal').length"), `${w}x${h}: every palette is in view`);
+          const over = [];
+          for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+            const [a, b] = [boxes[i], boxes[j]];
+            if (a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5 && a[2] < b[4] - 0.5 && b[2] < a[4] - 0.5) over.push(`${a[0]} x ${b[0]}`);
+          }
+          eq(over, [], `${w}x${h} touch=${touch} collapsed=${collapsed}: panels overlap`);
+          eq(boxes.filter(b => b[1] < -0.5 || b[2] < -0.5 || b[3] > w + 0.5 || b[4] > h + 0.5).map(b => b[0]), [], `${w}x${h}: a panel leaves the page`);
+          // the rows are the module's: fewer than the eight of a tall page, every place still a 44 px target, all sixteen in view
+          const arranged = JSON.parse(await pg.evaluate("window.MZDRAW.palettes(innerWidth, innerHeight, '')")), rows = arranged.rows;
+          // (on a page too narrow for the side column the module lays the palette along the top: there the places follow the width,
+          // so 568x320 keeps 8 along and two lines; a drawer or one scrolling strip for such pages is a row of docs/plan/queue.md, not built)
+          const lies = arranged.palettes.find(p => p.id === "tools").horizontal;
+          eq(rows, expect, `${w}x${h} touch=${touch}: rows`);
+          eq(lies, w < 600, `${w}x${h}: the palette lies only on the narrow page`);
+          eq(await pg.evaluate("getComputedStyle(document.querySelector('.items.general')).getPropertyValue('--rows').trim()"), String(rows));
+          const places = await pg.evaluate("[...document.querySelectorAll('.items.general > button')].map(b => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth]; })");
+          eq(places.length, 16); eq(places.filter(p => p[0] < 44 || p[1] < 44 || !p[2]), [], `${w}x${h}: a place is small or out of view`);
+          // the keyboard walks the palette to its last place (the arrow the module names for this palette), which takes the focus in view
+          // (a palette is one tab stop: Tab goes from the top of the page to the palette, then the arrows walk its places)
+          {
+            const next = await pg.evaluate("document.querySelector('.pal[data-pal=tools]').dataset.next");
+            await pg.evaluate("document.activeElement && document.activeElement.blur()");
+            let tabs = 0;
+            for (; tabs < 80 && !(await pg.evaluate("!!document.activeElement.closest('.items.general')")); tabs++) await pg.keyboard.press("Tab");
+            assert(tabs > 0 && tabs < 80, `${w}x${h}: Tab reaches the tools palette (${tabs} presses)`);
+            const from = await pg.evaluate("[...document.querySelectorAll('.items.general > button')].indexOf(document.activeElement)");
+            for (let i = from; i < 15; i++) await pg.keyboard.press(next);
+            eq(await pg.evaluate("(() => { const all = [...document.querySelectorAll('.items.general > button')], a = document.activeElement, r = a.getBoundingClientRect(); return [all.indexOf(a), a.getAttribute('tabindex'), r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth]; })()"), [15, "0", true], `${w}x${h}: the last place has the focus, in view`);
+          }
+          if (collapsed) {
+            // the last place of the palette (the text group is before it; plus is a tool on its own) is picked, then a bond tool by the keyboard, and a bond is drawn
+            const last = '.items.general > button[data-testid="d2-plus"]', box = await pg.locator(last).boundingBox();
+            if (touch) await pg.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); else await pg.click(last);
+            await want(pg, { tool: "plus" });
+            await pg.focus('.items.general > button[data-testid="d2-bond:2"]'); await pg.keyboard.press("Enter"); await want(pg, { tool: "bond:2" });
+            // the canvas is the area the module leaves free
+            const cv = await pg.locator("#d2-canvas").boundingBox(), area = JSON.parse(await pg.evaluate("window.MZDRAW.palettes(innerWidth, innerHeight, '')")).area;
+            eq([cv.x, cv.y, cv.width, cv.height].map(Math.round), area.map(Math.round));
+            assert(area[2] >= 100 && area[3] >= 100, `${w}x${h}: the canvas keeps room (${area})`);
+            const [x, y] = [cv.x + cv.width / 2, cv.y + cv.height / 2];
+            if (touch) await pg.touchscreen.tap(x, y); else await pg.mouse.click(x, y);
+            await want(pg, { atoms: 2, bonds: 1 });
+            // a pen picks a tool of the palette as a finger does (after the tap on the canvas: a finger right after a pen is a palm)
+            if (touch) {
+              const cdp = await c.ctx.newCDPSession(pg), eb = await pg.locator('.items.general > button[data-testid="d2-erase"]').boundingBox(), [px, py] = [eb.x + eb.width / 2, eb.y + eb.height / 2];
+              const pen = (type, buttons) => cdp.send("Input.dispatchMouseEvent", { type, x: px, y: py, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+              await pen("mouseMoved", 0); await pen("mousePressed", 1); await pen("mouseReleased", 0);
+              await want(pg, { tool: "erase" });
+            }
+          } else if (touch && h < 400 && w !== 650) await shot(pg, `panels-short-${w}x${h}`);
         } finally { await c.ctx.close(); }
       }
     }
@@ -4619,6 +4898,52 @@ try {
     for (const [type, buttons] of [["mouseMoved", 0], ["mousePressed", 1], ["mouseReleased", 0]]) await cdp.send("Input.dispatchMouseEvent", { type, x: px, y: py, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
     await want(pg, { atoms: 32 }); await frames(pg);
     await pdSame("pen");
+  });
+  // tp-scheme-captions: the lines under a structure (its name, the m/z lines) take room in the pathway layout and the arrows are clipped at them; the page
+  // equals the replay of the golden requests of tests/data/log/pathway-captions.json (with the page's words for the status), by keyboard, by touch and by a pen
+  await step("pathway captions: with the m/z lines shown, the model added by keyboard is laid out with every caption clear; the page equals the replay of the golden; Arrange pathway down the page by a tap and by a pen equals the replay of the command, one undo step; the check counts no line on anything", async () => {
+    const capGold = JSON.parse(readFileSync(path.join(root, "tests/data/log/pathway-captions.json"), "utf8")).cases;
+    const PT = '[data-testid="d2-pathway-tree"]', SEL = '[id="d2-style-display.values"]';
+    const saved = what => pg.evaluate(`window.MZDRAW.save(${JSON.stringify(what)})`);
+    const words = await pg.evaluate("({ tentative: I18N.t('draw2.status.tentative'), not_detected: I18N.t('draw2.status.notDetected') })");
+    const replayed = (gold, out) => { const r = JSON.parse(JSON.stringify(gold.request)); r.commands[0].args.words = words; r.out = out; return pg.evaluate(q => window.MZDRAW.replay_glue(JSON.stringify(q)), r); };
+    const clear = async what => { const c = JSON.parse(await saved("pathway-check")); eq([c.engine, c.counts.under_box_overlaps, c.counts.arrow_box_crossings], [true, 0, 0], what + ": no line under a structure on anything"); };
+    // a new page: the ids of the drawing start at 1, as in the replay of the golden request
+    await ctx.close(); ({ ctx, pg, cx, cy } = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, hasTouch: true }));
+    await want(pg, { atoms: 0 });
+    // by keyboard: the select of the calculated values reached with the focus, then the model in the Add field and Enter
+    if (!(await pg.evaluate("document.querySelector('#d2-style-more').open"))) await pg.click("#d2-style-more summary");
+    await pg.focus(SEL); await pg.keyboard.press("End"); eq(await pg.inputValue(SEL), "mz");
+    await pg.fill("#d2-text", pdModel); await pg.focus("#d2-add"); await pg.keyboard.press("Enter");
+    await want(pg, { atoms: 32 }); await tool(pg, "fit"); await frames(pg);
+    const built = await saved("mzdraw"), svg = await saved("svg");
+    eq(built, await replayed(capGold[0], "mzdraw"), "keyboard: the document is the replay of the golden request");
+    eq(svg, await replayed(capGold[0], "svg"), "keyboard: the SVG is the replay of the golden request");
+    assert(svg.includes(">[M+H]+ 93.0699</text>") && svg.includes(">[M-H]- 121.0295</text>"), "the m/z lines of the engine are under the structures");
+    await clear("as built"); await shot(pg, "tp-scheme-captions");                                          // deviceScaleFactor 2
+    // by touch: the pathway is already laid out with its captions, so a tap on Arrange pathway changes nothing
+    await reveal(pg, PT); await pg.tap(PT); await frames(pg);
+    eq(await saved("mzdraw"), built, "tap: already laid out");
+    // down the page, by touch: the layout the same command gives natively for the same drawing, the arrows clipped at the captions
+    await pg.selectOption('[id="d2-style-pathway.dir"]', "down"); await until(pg, "JSON.parse(window.MZDRAW.style()).style['pathway.dir'] === 'down'");
+    const down = out => pg.evaluate(q => window.MZDRAW.replay_glue(JSON.stringify(q)), { import: built, set: ["pathway.dir=down", "display.values=mz"], commands: [{ command: "pathway:tree" }], out });
+    await reveal(pg, PT); await pg.tap(PT); await frames(pg);
+    const turned = await saved("mzdraw");
+    assert(turned !== built, "the layout moved the structures");
+    eq(turned, await down("mzdraw"), "tap: the document is the replay of the command"); eq(await saved("svg"), await down("svg"), "tap: the SVG is the replay of the command");
+    await clear("tap, down"); await tool(pg, "fit"); await shot(pg, "tp-scheme-captions-down");
+    await tool(pg, "undo"); eq(await saved("mzdraw"), built, "one undo step");
+    // by a pen: the same button, the same drawing; a second press changes nothing
+    const cdp = await pg.context().newCDPSession(pg);
+    const press = async () => {
+      await reveal(pg, PT);
+      const b = await pg.locator(PT).boundingBox(), px = b.x + b.width / 2, py = b.y + b.height / 2;
+      for (const [type, buttons] of [["mouseMoved", 0], ["mousePressed", 1], ["mouseReleased", 0]]) await cdp.send("Input.dispatchMouseEvent", { type, x: px, y: py, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+      await frames(pg);
+    };
+    await press(); eq(await saved("mzdraw"), turned, "pen: the same layout"); await clear("pen");
+    await press(); eq(await saved("mzdraw"), turned, "a second layout changes nothing");
+    await pg.selectOption('[id="d2-style-pathway.dir"]', "right"); await pg.selectOption(SEL, "off");
   });
   await ctx.close();
 
@@ -5170,8 +5495,63 @@ try {
       await draw();
       const cdp = await ctx.newCDPSession(pg), [x, y] = await atomPx((await doc()).bonds[0].b);
       await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, pointerType: "pen", button: "none", buttons: 0 });
+      penAt = await pg.evaluate("performance.now()");      // the last pen event of this step: a finger within half a second of it is a palm
       await pg.focus("#d2-canvas");
       await pg.keyboard.press("m"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms[1].lab === 'Me'");
+    });
+    // speed-01: sprout keys: Alt + an element letter sprouts that element from the atom under the pointer (or in focus), `=` a carbonyl oxygen
+    const els = async () => (await doc()).atoms.map(a => a.el).join("");
+    const bondOf = async (a, b) => (await doc()).bonds.find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+    await step("sprout keys by mouse: what a click draws is under the pointer at once, Alt+O sprouts an oxygen from it; over the other atom = adds a carbonyl oxygen and Alt+O a hydroxyl; a key with no valence left is refused; one undo step each; the help lists the keys", async () => {
+      await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "bond:1");
+      await pg.mouse.click(cx, cy); await want(pg, { atoms: 2, bonds: 1 });
+      const first = await doc();
+      await pg.keyboard.press("Alt+o"); await want(pg, { atoms: 3, bonds: 2 });                    // no pointer move since the click
+      eq(await els(), "CCO");
+      assert(await bondOf(first.atoms[0].id, (await doc()).atoms[2].id), "the oxygen is on the atom under the pointer");
+      eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.sprout', { what: 'O' })"));
+      const [x, y] = await atomPx(first.atoms[1].id); await pg.mouse.move(x, y, { steps: 3 });
+      await pg.keyboard.press("="); await want(pg, { atoms: 4, bonds: 3 });
+      eq((await bondOf(first.atoms[1].id, (await doc()).atoms[3].id)).o, 2);
+      eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.sproutDouble', { what: 'O' })"));
+      await pg.keyboard.press("Alt+o"); await want(pg, { atoms: 5, bonds: 4 });
+      eq(await els(), "CCOOO");
+      await shot(pg, "sprout-keys");
+      await pg.keyboard.press("="); await until(pg, "JSON.parse(window.MZDRAW.state()).error === 'error.draw2.hotValence'"); await want(pg, { atoms: 5 });
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 4, bonds: 3 });                 // one undo step per key
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 3, bonds: 2 });
+      // with a ring tool active the keys still act (they pick no tool), and the tool stays
+      await pg.keyboard.press("Alt+Shift+C"); await want(pg, { atoms: 4, bonds: 3 });
+      eq(await els(), "CCOCl");
+      await tool(pg, "ring:6"); await pg.mouse.move(x, y, { steps: 3 }); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Alt+n"); await want(pg, { atoms: 5, bonds: 4, tool: "ring:6" });
+      const rows = await pg.locator("#d2-hotkeys tr").evaluateAll(r => r.map(x => x.textContent));
+      assert(rows.some(t => t.startsWith("=")) && rows.some(t => t.startsWith("Alt+O")) && rows.some(t => t.startsWith("Alt+Shift+C")), "the sprout keys are in the help");
+    });
+    await step("sprout keys by keyboard alone: Enter twice draws a bond, Alt+O and = decorate the focused atom and the focus stays on it; ethanol in four keys, acetic acid in five", async () => {
+      await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "select");
+      await pg.mouse.move(5, 5); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Enter"); await pg.keyboard.press("Enter"); await want(pg, { atoms: 2, bonds: 1, focus: 2 });
+      await pg.keyboard.press("Alt+o"); await want(pg, { atoms: 3, bonds: 2, focus: 2 });
+      eq((await pg.evaluate("window.MZDRAW.save('smiles')")).trim(), "CCO");
+      await pg.keyboard.press("="); await want(pg, { atoms: 4, bonds: 3, focus: 2 });
+      eq((await pg.evaluate("window.MZDRAW.save('smiles')")).trim(), "CC(O)=O");
+      await pg.keyboard.press("Alt+f"); await until(pg, "JSON.parse(window.MZDRAW.state()).error === 'error.draw2.hotValence'"); await want(pg, { atoms: 4 });
+    });
+    await step("sprout keys by touch and pen: a tap is no hover, so Alt+O after a tap adds nothing; a pen that hovers over an atom is a pointer over it, so = adds the carbonyl oxygen", async () => {
+      await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "bond:1");
+      // the pen of "hover keys by pen" hovered two short steps ago (about half a second on a quick machine): a finger inside the palm
+      // window of that pen event is ignored by the module, so the tap waits, on the page's clock, until the window is over
+      await palmOver(pg, penAt);
+      await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 2, bonds: 1 }); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Alt+o"); await pg.keyboard.press("=");
+      eq(await els(), "CC");
+      const cdp = await ctx.newCDPSession(pg), [x, y] = await atomPx((await doc()).bonds[0].b);
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, pointerType: "pen", button: "none", buttons: 0 });
+      penAt = await pg.evaluate("performance.now()");      // for a step after this one that starts with a finger
+      await pg.focus("#d2-canvas");
+      await pg.keyboard.press("="); await want(pg, { atoms: 3, bonds: 2 });
+      eq(await els(), "CCO");
     });
   }
 

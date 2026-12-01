@@ -32,14 +32,16 @@ async function load() {
   return mod;
 }
 
-/** the CIP notes of the drawing as it is (the module counts what it left without labels); a new one is said once on the live line */
+/** the CIP notes of the drawing as it is (the module counts what it left without labels); a new one is said once on the live line,
+ * after the handler that caused the paint has said its own line (a setting says "set": the note of what was left without labels
+ * is the last word, or turning the labels on in the Preferences would hide it) */
 let cipSaid = "[]";
 function cipNote() {
   const n = ed.cip_notes();
   if (n === cipSaid) return;
   cipSaid = n;
   const said = JSON.parse(n).map((/** @type {[string, number]} */ [key, k]) => t(key, { n: k })).join(" ");
-  if (said) $("d2-live").textContent = said;
+  if (said) queueMicrotask(() => { $("d2-live").textContent = said; });
 }
 
 function paint() {
@@ -457,7 +459,9 @@ function stepEvents() {
 function focusText(f) {
   // one whole sentence per case: nothing is glued together
   const key = f.charge > 0 ? "draw2.focus.atom.plus" : f.charge < 0 ? "draw2.focus.atom.minus" : "draw2.focus.atom";
-  return t(key, { name: f.name, index: f.index, of: f.of, bonds: f.bonds, hydrogens: f.hydrogens, n: Math.abs(f.charge) });
+  const said = t(key, { name: f.name, index: f.index, of: f.of, bonds: f.bonds, hydrogens: f.hydrogens, n: Math.abs(f.charge) });
+  // the enhanced-stereo group of the atom is a sentence of its own, after the first
+  return f.group ? said + " " + t("draw2.focus.atom.group", { what: f.group }) : said;
 }
 
 /** acts on the flags an editor call returned @param {number} f */
@@ -701,6 +705,8 @@ function events() {
     ask(f, e);                                                // a finger or a pen held still, the secondary button released in place
   });
   cv.addEventListener("pointercancel", e => { after(send(3, e)); });       // taken away by the system: nothing is committed
+  // the pointer is off the canvas: the module forgets what was under it; only the highlight can change, so only a repaint follows
+  cv.addEventListener("pointerleave", e => { if (send(4, e) & REPAINT) paint(); });
   // no menu of the browser on the canvas or on our menu: the event is cancelled and nothing else is decided here
   cv.addEventListener("contextmenu", e => e.preventDefault());
   cv.addEventListener("wheel", e => { e.preventDefault(); const [x, y] = at(e); after(ed.zoom(x, y, e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });

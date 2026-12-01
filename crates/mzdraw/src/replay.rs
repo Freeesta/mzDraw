@@ -826,6 +826,7 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
         removed: before.minus(&after),
         imported,
         lost: Vec::new(),
+        refused: Vec::new(),
         failed,
         changed: before_commands.map(|b| b != e.doc().to_json()),
         dirty: e.dirty(),
@@ -838,7 +839,11 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
         expect,
     };
     if outcome.ok() {
-        outcome.lost = e.lost_on_save(r.out.as_deref().unwrap_or(crate::brand::SLUG));
+        let kind = r.out.as_deref().unwrap_or(crate::brand::SLUG);
+        outcome.lost = e.lost_on_save(kind);
+        if matches!(kind, "svg" | "pdf" | "png") {
+            outcome.refused = e.cip_labelled().refused;
+        }
         let text = written.map_err(fail_out)?;
         outcome.out = (!r.dry_run).then_some(text);
     }

@@ -103,3 +103,26 @@ fn a_table_with_reactions_written_and_read_again_is_the_same_bytes() {
     assert_eq!(again, first);
     assert!(first.contains(",alcohol oxidation\n") && first.contains(",hydroxylation\n"));
 }
+
+#[test]
+fn a_table_written_before_the_reaction_column_is_written_again_as_the_old_bytes_plus_an_empty_cell()
+{
+    // the recorded CSV of tp-09 before the column existed (15 columns), with the masses of the engine
+    let before = include_str!("../../../tests/data/tp-table/tptable-1-before-reaction.csv");
+    assert!(before
+        .lines()
+        .next()
+        .unwrap()
+        .ends_with(",level,identifier"));
+    let again = glue::replay(
+        &json!({"commands": [{"command": "tp:import", "args": {"csv": before}}], "out": "tptable-csv"})
+            .to_string(),
+    )
+    .unwrap();
+    let want: String = before
+        .lines()
+        .enumerate()
+        .map(|(i, l)| format!("{l},{}\n", if i == 0 { "reaction" } else { "" }))
+        .collect();
+    assert_eq!(again, want);
+}

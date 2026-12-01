@@ -160,8 +160,13 @@ pub(crate) fn laid_out_with(
     let scale = style.bond_length;
     let m = style.metrics(scale, false);
     // the calculated values under the structures take room: the page grows to hold them
-    let captions =
-        crate::values::captions_titled(doc, style.values, &style.adducts, measured, style.titles);
+    let captions = crate::values::captions_titled(
+        doc,
+        style.values,
+        &style.adducts,
+        measured,
+        crate::values::Legend::of(style),
+    );
     let cf = crate::values::caption_font(m.font);
     for c in &captions {
         let depth = crate::values::caption_first(scale, cf, c.below)
