@@ -926,6 +926,7 @@ impl Editor {
             "lens" => crate::tp::lenses(self.doc())?.to_json(),
             "digest" => crate::digest::json(self.doc(), &self.style)?,
             "schema" => crate::schema::json(),
+            "save-plans" => self.save_plans_json(),
             "steps" => crate::tp::steps_json(),
             // the TP table of the pathway (tp-09): `tptable/1` and the same rows as CSV; the notes of the last one are kept for `lost_on_save`
             "tptable" | "tptable-csv" => {

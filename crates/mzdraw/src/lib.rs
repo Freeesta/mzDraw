@@ -64,6 +64,7 @@ pub mod route;
 pub(crate) mod rsmiles;
 pub mod runs;
 pub mod rxn;
+pub mod saveplan;
 pub mod scene;
 pub mod schema;
 pub mod scheme;

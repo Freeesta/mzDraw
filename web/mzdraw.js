@@ -12,10 +12,6 @@ import { unsavedDialog, unsavedOpen } from "./unsaved.js";
 const I = /** @type {any} */ (window).I18N, t = (k, p = {}) => I.t(k, p);
 const $ = id => /** @type {HTMLElement} */ (document.getElementById(id));
 const REPAINT = 1, CHANGED = 2, TOOL = 4, HANDLED = 8, ASK_LABEL = 16, ASK_TEXT = 32, FOCUS = 64, MENU = 512, PROPOSAL = 1024, STEP = 2048;
-// what each save format is called when downloaded: file name and media type (png is drawn by the page, savePng; pdf is bytes, savePdf)
-const FILES = /** @type {Record<string, [string, string]>} */ ({ molfile: ["drawing.mol", "chemical/x-mdl-molfile"], "molfile-v3000": ["drawing-v3000.mol", "chemical/x-mdl-molfile"],
-  sdf: ["drawing.sdf", "chemical/x-mdl-sdfile"], smiles: ["drawing.smi", "chemical/x-daylight-smiles"], ket: ["drawing.ket", "application/json"], cdxml: ["drawing.cdxml", "chemical/x-cdxml"],
-  cml: ["drawing.cml", "chemical/x-cml"], rxn: ["drawing.rxn", "chemical/x-mdl-rxnfile"], trasf: ["drawing.trasf.json", "application/json"], tptable: ["drawing.tptable.json", "application/json"], "tptable-csv": ["drawing.tptable.csv", "text/csv"], svg: ["drawing.svg", "image/svg+xml"], [NAMES.slug]: [NAMES.doc, "application/json"], log: ["drawing.log.json", "application/json"] });
 /** the columns a TP table can have (`tpcanvas::COLUMNS` in Rust, held equal by a test): only to look up the header of each in the catalog */
 const TABLE_COLUMNS = ["name", "structure", "formula", "mass", "adduct", "mz", "mz_obs", "ppm", "rt", "parent", "delta", "shift", "reaction", "level"];
 const COLOURS = ["--d2-ink", "--d2-select", "--d2-hover", "--d2-warn", "--d2-preview", "--d2-n", "--d2-o", "--d2-s", "--d2-x", "--d2-p", "--d2-focus", "--d2-accent", "--d2-muted"];
@@ -600,10 +596,10 @@ function run(c) {
   else if (c === "pathway-label") after(ed.command("pathway-label:" + t("draw2.label.isomer")) | CHANGED);
   else if (c === "tp-table") after(ed.command("tp-table:" + JSON.stringify(Object.fromEntries(TABLE_COLUMNS.map(k => [k, t("draw2.table.col." + k)])))) | CHANGED);   // the headers in the words of the page; the columns are Rust's
   else after(ed.command(c) | CHANGED);
-  if (c === "copy" || c === "cut") navigator.clipboard?.writeText(ed.clipboard("molfile")).catch(() => { });       // best effort: the editor keeps its own copy
+  if (c === "copy" || c === "cut") navigator.clipboard?.writeText(ed.clipboard("text")).catch(() => { });       // best effort: the editor keeps its own copy
 }
 
-// The system clipboard: plain text is a molfile (for other programs), our own type is the document (nothing lost between two pages of the editor).
+// The system clipboard: plain text is the format the module chooses for other programs (`clipboard("text")`), our own type is the document (nothing lost between two pages of the editor).
 const CLIP = NAMES.clip;
 function clipboardEvents() {
   const here = () => document.activeElement === cv || document.activeElement === $("d2-text-input");
@@ -617,7 +613,7 @@ function clipboardEvents() {
     }
     const f = ed.command(c);
     if (!ed.clipboard(NAMES.slug)) return;
-    e.clipboardData.setData("text/plain", ed.clipboard("molfile")); e.clipboardData.setData(CLIP, ed.clipboard(NAMES.slug));
+    e.clipboardData.setData("text/plain", ed.clipboard("text")); e.clipboardData.setData(CLIP, ed.clipboard(NAMES.slug));
     e.preventDefault(); after(f | CHANGED);
   };
   document.addEventListener("copy", e => put(e, "copy"));
@@ -750,26 +746,23 @@ function add(text) {
   } catch (e) { note.textContent = I.err(JSON.parse(String(e))).message; }
 }
 
-/** one click on Save: the default format of the settings (`export.default`) @returns {boolean | Promise<boolean>} whether the file was written */
-function saveDefault() {
-  const what = JSON.parse(ed.export_settings()).default;
-  return what === "png" ? savePng() : what === "pdf" ? savePdf() : save(what, ...FILES[what]);
+/** saves the drawing as the module says `what` is saved (`save_plan`: the file name, the media type and how the file is made: a text
+ * of the module, the bytes of a PDF, or a PNG drawn here from the module's plan). The empty text is one click on Save: the module
+ * resolves it to the default format of the settings. @param {string} [what] @returns {boolean | Promise<boolean>} whether the file was written */
+function saveAs(what = "") {
+  let plan;
+  try { plan = JSON.parse(ed.save_plan(what)); } catch (e) { $("d2-ex-note").textContent = I.err(JSON.parse(String(e))).message; return false; }
+  return { text: save, pdf: savePdf, png: savePng }[plan.how](plan);
 }
+const saveDefault = () => saveAs();
 
-/** downloads a text as a file; the module is told the drawing was saved @param {string} what @param {string} name @param {string} type @returns {boolean} whether it was written */
-function save(what, name, type) {
-  const note = $("d2-ex-note"); note.textContent = "";
+/** downloads a text as a file; the module is told the drawing was saved @param {{format: string, name: string, type: string}} plan @returns {boolean} whether it was written */
+function save(plan) {
+  const what = plan.format, note = $("d2-ex-note"); note.textContent = "";
   try {
-    download(ed.save(what), name, type); after(ed.mark_saved(what));
-    const lost = ed.maps_lost(what);   // the module says what the format cannot hold; nothing is dropped in silence
-    // the TP table says what it left empty (cells with no engine, no adduct, no name...), each with its text
-    const left = what.startsWith("tptable") ? JSON.parse(ed.save_notes()).map((/** @type {[string, number]} */ [key, n]) => t(key, { n })) : [];
-    const dim = ed.colours_lost(what);
-    if (dim) left.unshift(t("draw2.export.coloursLost", { n: dim }));
-    const caps = ed.captions_lost(what);
-    if (caps) left.unshift(t("draw2.export.captionsLost", { n: caps }));
-    if (what === "svg") left.push(...JSON.parse(ed.cip_notes()).map((/** @type {[string, number]} */ [key, n]) => t(key, { n })));
-    if (lost) left.unshift(t("draw2.export.mapsLost", { n: lost }));
+    download(ed.save(what), plan.name, plan.type); after(ed.mark_saved(what));
+    // the module says what the format cannot hold and what the file left empty, in the order to say it; nothing is dropped in silence
+    const left = JSON.parse(ed.export_notes(what)).map((/** @type {[string, number]} */ [key, n]) => t(key, { n }));
     if (left.length) { note.textContent = left.join(" "); $("d2-live").textContent = note.textContent; } else open("saveas", false);
     return true;
   } catch (e) { note.textContent = I.err(JSON.parse(String(e))).message; return false; }
@@ -793,18 +786,18 @@ async function drawPng(plan) {
   return /** @type {Blob} */ (await new Promise(ok => c.toBlob(ok, "image/png")));
 }
 
-/** downloads the PDF the module writes (bytes, not text) @returns {boolean} whether it was written */
-function savePdf() {
+/** downloads the PDF the module writes (bytes, not text) @param {{format: string, name: string, type: string}} plan @returns {boolean} whether it was written */
+function savePdf(plan) {
   const note = $("d2-ex-note"); note.textContent = "";
-  try { download(ed.save_pdf(), "drawing.pdf", "application/pdf"); after(ed.mark_saved("pdf")); open("saveas", false); return true; } catch (e) { note.textContent = I.err(JSON.parse(String(e))).message; return false; }
+  try { download(ed.save_pdf(), plan.name, plan.type); after(ed.mark_saved(plan.format)); open("saveas", false); return true; } catch (e) { note.textContent = I.err(JSON.parse(String(e))).message; return false; }
 }
 
-/** saves a PNG: the SVG the module writes is drawn on a canvas of the size the module asks for; the module finishes the file @returns {Promise<boolean>} whether it was written */
-async function savePng() {
+/** saves a PNG: the SVG the module writes is drawn on a canvas of the size the module asks for; the module finishes the file @param {{format: string, name: string, type: string}} plan @returns {Promise<boolean>} whether it was written */
+async function savePng(plan) {
   const note = $("d2-ex-note"); note.textContent = "";
   try {
     const blob = await drawPng(JSON.parse(ed.png_plan()));
-    download(ed.png_finish(new Uint8Array(await blob.arrayBuffer())), "drawing.png", "image/png"); after(ed.mark_saved("png")); open("saveas", false);
+    download(ed.png_finish(new Uint8Array(await blob.arrayBuffer())), plan.name, plan.type); after(ed.mark_saved(plan.format)); open("saveas", false);
     return true;
   } catch (e) { note.textContent = I.err(JSON.parse(String(e))).message; return false; }
 }
@@ -819,7 +812,7 @@ async function guarded(go) {
   const does = ed.unsaved_choice(answer);
   if (does === "stop") { $("d2-live").textContent = t("draw2.unsaved.cancelled"); return; }
   // Save writes the native document (the module names it): the only file that holds everything, so the only one that is a saved point
-  if (does === "save") { const kind = ed.unsaved_format(); if (!save(kind, ...FILES[kind])) return; }   // a refused save keeps the drawing and says why in the export note
+  if (does === "save" && !(await saveAs(ed.unsaved_format()))) return;   // a refused save keeps the drawing and says why in the export note
   go(does === "go");
 }
 
@@ -961,10 +954,8 @@ function panels() {
   $("d2-add").addEventListener("click", () => add(/** @type {HTMLTextAreaElement} */ ($("d2-text")).value));
   $("d2-open").addEventListener("click", () => $("d2-file").click());
   $("d2-file").addEventListener("change", async e => { const f = /** @type {HTMLInputElement} */ (e.target).files?.[0]; if (f) add(new Uint8Array(await f.arrayBuffer())); });
-  for (const [id, what] of [["molfile", "molfile"], ["v3000", "molfile-v3000"], ["sdf", "sdf"], ["smiles", "smiles"], ["ket", "ket"], ["cdxml", "cdxml"], ["cml", "cml"], ["rxn", "rxn"], ["trasf", "trasf"], ["tptable", "tptable"], ["tptable-csv", "tptable-csv"], ["svg", "svg"], ["doc", NAMES.slug]])
-    $(`d2-ex-${id}`).addEventListener("click", () => save(what, ...FILES[what]));
-  $("d2-ex-png").addEventListener("click", savePng);
-  $("d2-ex-pdf").addEventListener("click", savePdf);
+  // the export list: the module says which button saves which format (`save_plans`); a format with no button has none here
+  for (const plan of JSON.parse(ed.save_plans())) if (plan.button) $(`d2-ex-${plan.button}`).addEventListener("click", () => saveAs(plan.format));
 }
 
 I.apply(document);

@@ -733,6 +733,42 @@ try {
     await smilesFile(pg, async () => { await pg.focus("#d2-add"); await pg.keyboard.press("Enter"); });
   });
 
+  // js-5a: what a save writes is the module's answer (`save_plan`, `save_plans`): the page holds no table of formats
+  await step("save routes from the module: every export button saves the file the module names (text, PDF bytes, a PNG drawn by the page); one click on Save follows export.default (SVG, then PDF, PNG and the document) by the keyboard; a finger and a pen save too; a format the drawing cannot be saved in says why and writes nothing", async () => {
+    const c = await context(browser, { viewport: { width: 1280, height: 800 }, hasTouch: true });
+    try {
+      const p = c.pg;
+      await p.fill("#d2-text", "CCO"); await p.click("#d2-add"); await want(p, { atoms: 3 });
+      const plans = JSON.parse(await p.evaluate("window.MZDRAW.save_plans()")), by = Object.fromEntries(plans.map(x => [x.button, x]));
+      eq(plans.filter(x => x.button).length, await p.locator('[id^="d2-ex-"]:not(#d2-ex-note)').count(), "a plan for every button of the export list");
+      const saved = async press => { const [d] = await Promise.all([p.waitForEvent("download"), press()]); return d.suggestedFilename(); };
+      // the mouse: each button of a format this drawing can be saved in
+      for (const b of ["molfile", "v3000", "sdf", "smiles", "ket", "cdxml", "cml", "svg", "png", "pdf", "doc"]) {
+        eq(await saved(() => saveAs(p, `#d2-ex-${b}`)), by[b].name, b);
+      }
+      // a reaction file needs an arrow: the module refuses, the page says why in the note and writes no file
+      let none = true; p.once("download", () => { none = false; });
+      await saveAs(p, "#d2-ex-rxn"); await until(p, "document.getElementById('d2-ex-note').textContent.length > 0");
+      assert(none, "no file for a refused format");
+      // the keyboard: one click on Save writes the default of the settings, whatever kind of file it is
+      const SAVE = '[data-testid="d2-save"]';
+      for (const [set, name] of [["", "drawing.svg"], ["export.default=pdf", "drawing.pdf"], ["export.default=png", "drawing.png"], ["export.default=smiles", "drawing.smi"], [`export.default=${by.doc.format}`, by.doc.name]]) {
+        if (set) await p.evaluate(x => window.MZDRAW.set(x), set);
+        eq(JSON.parse(await p.evaluate("window.MZDRAW.save_plan('')")).name, name);
+        await reveal(p, SAVE); await p.focus(SAVE);
+        eq(await saved(() => p.keyboard.press("Enter")), name, set || "the default");
+      }
+      // a finger and a pen on a button of the list
+      await reveal(p, "#d2-ex-smiles");
+      const tb = await p.locator("#d2-ex-smiles").boundingBox();
+      eq(await saved(() => p.touchscreen.tap(tb.x + tb.width / 2, tb.y + tb.height / 2)), "drawing.smi");
+      await reveal(p, "#d2-ex-molfile");
+      const pb = await p.locator("#d2-ex-molfile").boundingBox(), cdp = await c.ctx.newCDPSession(p), [px, py] = [pb.x + pb.width / 2, pb.y + pb.height / 2];
+      const pen = (type, buttons) => cdp.send("Input.dispatchMouseEvent", { type, x: px, y: py, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+      eq(await saved(async () => { await pen("mouseMoved", 0); await pen("mousePressed", 1); await pen("mouseReleased", 0); }), "drawing.mol");
+    } finally { await c.ctx.close(); }
+  });
+
   await step("molfile (V2000 and V3000), SMILES, SVG, PNG and the mzdraw/1 document are saved as the module writes them; the pictures open again", async () => {
     const got = {};
     for (const [button, kind, name] of [["molfile", "molfile", "drawing.mol"], ["v3000", "molfile-v3000", "drawing-v3000.mol"], ["smiles", "smiles", "drawing.smi"], ["ket", "ket", "drawing.ket"], ["cdxml", "cdxml", "drawing.cdxml"], ["cml", "cml", "drawing.cml"],
