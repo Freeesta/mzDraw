@@ -42,7 +42,12 @@ fn the_data_fields_of_an_sdf_are_read_onto_their_structures() {
     assert_eq!((info.records, info.data_left), (3, 1));
     assert_eq!(
         info.notes(),
-        [("draw2.import.records", 3), ("draw2.import.dataLeft", 1)]
+        // (one record has a wedged centre and its chiral flag is off: said, no group assumed, arch-std-19)
+        [
+            ("draw2.import.records", 3),
+            ("draw2.import.chiralFlagOff", 1),
+            ("draw2.import.dataLeft", 1)
+        ]
     );
     // the data of a record is kept on its first atom
     assert_eq!(

@@ -4198,6 +4198,35 @@ try {
     s = await svg(); eq([s.includes(">abs<"), s.includes(">and1<")], [false, false]);
     await fresh();
   });
+
+  await step("chiral flag (arch-std-19): a V2000 molfile with wedged centres is added by keyboard, by touch and by pen; the note under the field says what its chiral flag means and that no group is assumed; an absolute drawing is written with the flag on", async () => {
+    const file = JSON.parse(readFileSync(path.join(root, "tests/data/log/chiral-flag.json"), "utf8"));
+    const cdp = await ctx.newCDPSession(pg);
+    const pen = (type, x, y) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+    const penTap = async (x, y) => { await pen("mouseMoved", x, y); await pen("mousePressed", x, y); await pen("mouseReleased", x, y); };
+    const fresh = async () => { await tool(pg, "clear"); await want(pg, { atoms: 0, objects: 0 }); };
+    const groups = async () => JSON.parse(await pg.evaluate("window.MZDRAW.save('mzdraw')")).atoms.map(a => a.stg || "");
+    const flag = async () => (await pg.evaluate("window.MZDRAW.save('molfile')")).split("\n")[3].slice(12, 15);
+    const say = (key, n) => pg.evaluate(([k, c]) => /** @type {any} */ (window).I18N.t(k, { n: c }), [key, n]);
+    // the keyboard: a file whose flag is on and that has two wedged centres
+    const on = file.results[0].request.import;
+    await fresh(); await reveal(pg, "#d2-text"); await pg.fill("#d2-text", on);
+    await pg.focus("#d2-add"); await pg.keyboard.press("Enter"); await want(pg, { atoms: 7 });
+    eq(await groups(), ["", "", "", "", "", "", ""]);                       // no group is assumed from the flag
+    assert((await pg.innerText("#d2-note")).includes(await say("draw2.import.chiralFlagOn", 2)), await pg.innerText("#d2-note"));
+    eq(await flag(), "  0");                                                // and none is written back
+    await tool(pg, "fit"); await frames(pg); await shot(pg, "arch-std-19-chiral-flag");
+    // a finger: a file whose flag is off
+    const off = file.results[1].request.import;
+    await fresh(); await pg.fill("#d2-text", off); await pg.touchscreen.tap(...await pfAt("#d2-add")); await want(pg, { atoms: 6 });
+    eq(await groups(), ["", "", "", "", "", ""]);
+    assert((await pg.innerText("#d2-note")).includes(await say("draw2.import.chiralFlagOff", 1)), await pg.innerText("#d2-note"));
+    // a pen: a drawing whose centres are all absolute is written with the flag on, as the golden of the command
+    const abs = file.cases[0];
+    await fresh(); await pg.fill("#d2-text", abs.request.import); await penTap(...await pfAt("#d2-add")); await want(pg, { atoms: 7 });
+    eq(await groups(), ["", "abs", "", "abs", "", "", ""]); eq(await flag(), "  1");
+    await fresh();
+  });
   await ctx.close();
 
   await step("preferences: a stored dark theme is on the page before the first paint and before the module loads; a corrupt stored theme drops only itself with a note; without storage the page still starts", async () => {
