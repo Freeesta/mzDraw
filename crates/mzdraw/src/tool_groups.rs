@@ -156,7 +156,8 @@ const CHROME: f64 = 20.0;
 const MIN_ROWS: usize = 2;
 
 /// The places along the palette (a column of it, or a row when it lies) that fit `room` pixels: `ROWS` where they fit; else the
-/// fewest columns that hold every place within the room, evened out (16 places in 138 to 329 px: 3 columns of 6, 4 of 4, 6 of 3, 8 of 2).
+/// fewest columns that hold every place within the room, evened out: 8 along from 372 px of room, 6 (three columns) from 284 to 371 px,
+/// 4 (four columns) from 196 to 283, 3 (six columns) from 152 to 195, 2 (eight columns) below 152.
 pub fn rows_for(room: f64) -> usize {
     let fit = ((room - CHROME) / PLACE).floor();
     // a room that is not a number, or too small for anything, gets the least

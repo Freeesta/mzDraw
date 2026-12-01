@@ -4194,16 +4194,22 @@ try {
     }
   });
   // short pages (a phone in landscape): the general tools palette takes fewer places along its column and more columns, so it stays under the top bar
-  await step("panels on a short page: at 844x390, 700x320 and 568x320 the tools palette has fewer rows, no two panels or palettes overlap and each stays inside the page, with a finger and with a mouse; a tool of the last column is picked by a tap, by a click and by the keyboard, and a bond is drawn on the canvas left", async () => {
+  await step("panels on a short page: at 844x390, 700x320 and 568x320 (finger and mouse), in the band 900x400, 900x430, 900x440 and at 650x320 the tools palette has the rows the module answers, no two panels or palettes overlap and each stays inside the page; Tab reaches the palette and the arrows its last place; a tool is picked by a tap, a click, the keyboard and a pen, and a bond is drawn on the canvas left; 1280x800 keeps eight rows", async () => {
     // a tall page keeps the two columns of eight
     {
       const c = await context(browser, { viewport: { width: 1280, height: 800 } });
       try {
         eq(JSON.parse(await c.pg.evaluate("window.MZDRAW.palettes(innerWidth, innerHeight, '')")).rows, 8);
         eq(await c.pg.evaluate("getComputedStyle(document.querySelector('.items.general')).getPropertyValue('--rows').trim()"), "8");
+        const tall = await c.pg.evaluate("[...document.querySelectorAll('.items.general > button')].map(b => { const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; })");
+        eq([tall.length, tall.every(Boolean)], [16, true], "1280x800: the sixteen places are in view");
       } finally { await c.ctx.close(); }
     }
-    for (const [w, h, touch] of [[844, 390, true], [844, 390, false], [700, 320, true], [568, 320, true]]) {
+    // each page with the rows the module must answer: the three short pages with a finger and with a mouse; the band where the column
+    // of eight stops fitting (on a finger the top row is 62 px, so eight places need a page of 434 px: 400 and 430 get 6, 440 gets 8);
+    // a page just wider than the 600 px under which the palette lies along the top (650 wide: it stands, 4 rows)
+    for (const [w, h, touch, expect] of [[844, 390, true, 6], [844, 390, false, 6], [700, 320, true, 4], [700, 320, false, 4], [568, 320, true, 8], [568, 320, false, 8],
+      [900, 400, true, 6], [900, 430, true, 6], [900, 440, true, 8], [650, 320, true, 4]]) {
       for (const collapsed of [false, true]) {
         const c = await context(browser, { viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: touch });
         try {
@@ -4229,16 +4235,21 @@ try {
           // (on a page too narrow for the side column the module lays the palette along the top: there the places follow the width,
           // so 568x320 keeps 8 along and two lines; a drawer or one scrolling strip for such pages is a row of docs/plan/queue.md, not built)
           const lies = arranged.palettes.find(p => p.id === "tools").horizontal;
-          assert(lies ? rows === 8 : rows < 8 && rows >= 2, `${w}x${h}: ${rows} rows`);
+          eq(rows, expect, `${w}x${h} touch=${touch}: rows`);
           eq(lies, w < 600, `${w}x${h}: the palette lies only on the narrow page`);
           eq(await pg.evaluate("getComputedStyle(document.querySelector('.items.general')).getPropertyValue('--rows').trim()"), String(rows));
           const places = await pg.evaluate("[...document.querySelectorAll('.items.general > button')].map(b => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth]; })");
           eq(places.length, 16); eq(places.filter(p => p[0] < 44 || p[1] < 44 || !p[2]), [], `${w}x${h}: a place is small or out of view`);
           // the keyboard walks the palette to its last place (the arrow the module names for this palette), which takes the focus in view
+          // (a palette is one tab stop: Tab goes from the top of the page to the palette, then the arrows walk its places)
           {
             const next = await pg.evaluate("document.querySelector('.pal[data-pal=tools]').dataset.next");
-            await pg.focus(".items.general > button:first-child");
-            for (let i = 0; i < 15; i++) await pg.keyboard.press(next);
+            await pg.evaluate("document.activeElement && document.activeElement.blur()");
+            let tabs = 0;
+            for (; tabs < 80 && !(await pg.evaluate("!!document.activeElement.closest('.items.general')")); tabs++) await pg.keyboard.press("Tab");
+            assert(tabs > 0 && tabs < 80, `${w}x${h}: Tab reaches the tools palette (${tabs} presses)`);
+            const from = await pg.evaluate("[...document.querySelectorAll('.items.general > button')].indexOf(document.activeElement)");
+            for (let i = from; i < 15; i++) await pg.keyboard.press(next);
             eq(await pg.evaluate("(() => { const all = [...document.querySelectorAll('.items.general > button')], a = document.activeElement, r = a.getBoundingClientRect(); return [all.indexOf(a), a.getAttribute('tabindex'), r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth]; })()"), [15, "0", true], `${w}x${h}: the last place has the focus, in view`);
           }
           if (collapsed) {
@@ -4254,7 +4265,14 @@ try {
             const [x, y] = [cv.x + cv.width / 2, cv.y + cv.height / 2];
             if (touch) await pg.touchscreen.tap(x, y); else await pg.mouse.click(x, y);
             await want(pg, { atoms: 2, bonds: 1 });
-          } else if (touch) await shot(pg, `panels-short-${w}x${h}`);
+            // a pen picks a tool of the palette as a finger does (after the tap on the canvas: a finger right after a pen is a palm)
+            if (touch) {
+              const cdp = await c.ctx.newCDPSession(pg), eb = await pg.locator('.items.general > button[data-testid="d2-erase"]').boundingBox(), [px, py] = [eb.x + eb.width / 2, eb.y + eb.height / 2];
+              const pen = (type, buttons) => cdp.send("Input.dispatchMouseEvent", { type, x: px, y: py, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+              await pen("mouseMoved", 0); await pen("mousePressed", 1); await pen("mouseReleased", 0);
+              await want(pg, { tool: "erase" });
+            }
+          } else if (touch && h < 400 && w !== 650) await shot(pg, `panels-short-${w}x${h}`);
         } finally { await c.ctx.close(); }
       }
     }

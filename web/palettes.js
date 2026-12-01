@@ -314,7 +314,8 @@ function measure() {
 export function layout() {
   const w = innerWidth, h = innerHeight;
   let a = JSON.parse(ed().palettes(w, h, ""));
-  // the places along the general tools palette are the module's (fewer on a short page): set before the sizes are measured
+  // the places along the general tools palette are the module's (fewer on a short page). Set twice: from the first answer, so that the
+  // sizes measured next are those of the palette with its rows, and from the answer to those sizes, which is the one painted
   const rows = (/** @type {any} */ x) => { for (const p of Object.values(pals)) if (p.general) p.items.style.setProperty("--rows", x.rows); };
   rows(a);
   for (const r of a.palettes) shape(r);

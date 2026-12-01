@@ -1348,6 +1348,42 @@ fn the_places_along_the_tools_palette_follow_the_room() {
         // the palette of that many rows (44 px a place, 18 px around on a finger) ends inside the page
         assert!(62.0 + rows as f64 * 44.0 + 18.0 <= h, "{w}x{h}");
     }
+    // a palette that lies (a page narrower than 600 px puts it along the top; so does a floating row palette) follows the width
+    assert_eq!(rows_for(360.0), 6);
+    let mut narrow = Layout::default();
+    let a: serde_json::Value =
+        serde_json::from_str(&narrow.arranged_json(360.0, 640.0, &measured((282.0, 150.0))))
+            .unwrap();
+    let tools = a["palettes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "tools")
+        .unwrap();
+    assert_eq!(
+        (tools["horizontal"].clone(), a["rows"].clone()),
+        (true.into(), 6.into())
+    );
+    assert_eq!(
+        rows_at(&mut narrow, 568.0, 320.0, &measured((370.0, 106.0))),
+        8
+    );
+    // a floating palette that stands has the whole height of the page, whatever the rows of palettes at the top
+    let float = |orient: &str| {
+        Layout::read(&serde_json::json!({"palettes": [{"id": "tools", "dock": "float", "x": 200, "y": 0, "orient": orient}]})).unwrap()
+    };
+    let mut f = float("v");
+    assert_eq!(
+        rows_at(&mut f, 844.0, 390.0, &measured((106.0, 370.0))),
+        8,
+        "390 px hold the eight places (372 needed)"
+    );
+    assert_eq!(rows_at(&mut f, 844.0, 371.0, &measured((106.0, 370.0))), 6);
+    assert_eq!(rows_at(&mut f, 844.0, 250.0, &measured((106.0, 370.0))), 4);
+    // a floating palette that lies follows the width of the page
+    let mut f = float("h");
+    assert_eq!(rows_at(&mut f, 844.0, 250.0, &measured((370.0, 106.0))), 8);
+    assert_eq!(rows_at(&mut f, 300.0, 600.0, &measured((370.0, 106.0))), 6);
     // and the palette of that many rows stands clear of the top row and inside the page
     let (rects, area) = l.arrange(700.0, 320.0, &measured((194.0, 194.0)));
     let tools = rects.iter().find(|r| r.id == "tools").unwrap();
