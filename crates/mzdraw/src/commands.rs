@@ -51,6 +51,7 @@ pub(crate) fn known(name: &str) -> bool {
                 | "tp:derive"
                 | "tp:import"
                 | "tp:number"
+                | "tp:table"
                 | "pathway:build"
                 | "new"
                 | "open"
@@ -120,6 +121,9 @@ pub(crate) fn check(name: &str, args: &Value) -> Result<(), &'static str> {
     }
     if name == "pathway:label" {
         return crate::steplabel::Opts::parse(args).map(|_| ());
+    }
+    if name == "tp:table" {
+        return crate::tpcanvas::Opts::parse(args).map(|_| ());
     }
     if name == "pathway:tree" {
         return (args.as_object().is_some_and(|o| o.is_empty()))
@@ -503,6 +507,11 @@ pub(crate) fn run(e: &mut Editor, name: &str, args: &Value) -> Result<(), OpErro
     if name == "pathway:label" {
         let opts = crate::steplabel::Opts::parse(args).map_err(bad)?;
         return e.pathway_label(&opts).map(|_| ());
+    }
+    if name == "tp:table" {
+        let opts = crate::tpcanvas::Opts::parse(args).map_err(bad)?;
+        let ops = crate::tpcanvas::plan(e.doc(), &e.style, e.measurer, &opts).map_err(bad)?;
+        return e.run_guarded(&ops);
     }
     if let Some(g) = group_of(name) {
         e.group_click(g);

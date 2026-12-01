@@ -961,6 +961,7 @@ I18N.add("en", {
   "error.draw2.pathEdgeEnd": "This edge joins an id that no node has.",
   "error.draw2.pathEdgeLoop": "This edge leaves and reaches the same node.",
   "error.draw2.pathEdgeDup": "This edge repeats an earlier edge between the same two nodes.",
+  "error.draw2.tpCanvasEngine": "The table asks for masses or m/z and there is no mass engine here: leave those columns out, or run it where the engine is.",
   "error.draw2.tpRowReaction": "The reaction of this row is not a word that can stand before the label of an arrow (1 to 64 characters, no parenthesis, no sign before a capital or a digit).",
   "error.draw2.pathEdgeReaction": "The reaction of this edge is not a word that can stand before the label of an arrow (1 to 64 characters, no parenthesis, no sign before a capital or a digit).",
   "draw2.ctx.edit.colour": "Colour",
