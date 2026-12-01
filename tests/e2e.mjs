@@ -194,14 +194,21 @@ async function crossingGap(pg, cx, cy, how, put, tag) {
   const drag = async (a, b) => { await how.down(...a); await how.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); await how.move(...b); await how.up(...b); };
   await tool(pg, "clear"); await want(pg, { atoms: 0 });
   await tool(pg, "bond:1");
-  // the bond tool draws a bond of one length at a snapped angle: the first one rises at 30 degrees, the second one starts just under its
-  // middle and rises straight up through it
-  const [x0, y0] = [cx - 90, cy - 60], [mx, my] = [x0 + 17.3, y0 - 10];
+  // the bond tool draws a bond of one length at a snapped angle, whatever the direction of the drag: the first bond rises at 30 degrees, the
+  // second one is drawn above it, parallel; its first atom is then dragged under the middle of the first bond, so that the two cross
+  const [x0, y0] = [cx - 90, cy - 60];
   await drag([x0, y0], [x0 + 60, y0 - 35]); await want(pg, { atoms: 2, bonds: 1 });
-  await drag([mx, my + 18], [mx, my - 60]); await want(pg, { atoms: 4, bonds: 2 });
+  await drag([x0 + 20, y0 - 120], [x0 + 80, y0 - 150]); await want(pg, { atoms: 4, bonds: 2 });
   await tool(pg, "select");
+  const bb = await pg.locator("#d2-canvas").boundingBox();
+  const scene = await pg.evaluate("Array.from(window.MZDRAW.scene())");
+  eq(scene[0], 1);                                                          // the first primitive is the line of the first bond: [1, x1, y1, x2, y2, width, colour]
+  const [sx, sy, ex, ey] = [bb.x + scene[1], bb.y + scene[2], bb.x + scene[3], bb.y + scene[4]], unit = Math.hypot(ex - sx, ey - sy);
+  const doc = JSON.parse(await pg.evaluate("window.MZDRAW.save('mzdraw')")), [a1, , a3] = doc.atoms;
+  const at = (x, y) => [sx + unit * (x - a1.x), sy - unit * (y - a1.y)];
+  await drag(at(a3.x, a3.y), [sx + 0.2 * unit, sy + 0.375 * unit]);
+  await until(pg, `Math.abs(JSON.parse(window.MZDRAW.save('mzdraw')).atoms[2].y - ${a1.y - 0.375}) < 0.2`);
   const bare = await pg.evaluate("window.MZDRAW.save('svg')"), inkBare = await ink();
-  console.error("DBG", await pg.evaluate("window.MZDRAW.save('mzdraw')"));
   eq(lines(bare), 2);
   eq(JSON.parse(await pg.evaluate("window.MZDRAW.style()")).style.crossing_gap, 0);          // off by default
   await pg.locator("#d2-style-more summary").click();
@@ -210,7 +217,7 @@ async function crossingGap(pg, cx, cy, how, put, tag) {
   await until(pg, "JSON.parse(window.MZDRAW.style()).style.crossing_gap === 3");
   eq(lines(await pg.evaluate("window.MZDRAW.save('svg')")), 3);          // the rear bond is cut in two, the front one is whole
   assert((await ink()) !== inkBare, "the canvas paints the cut");
-  await shot(pg, "crossing-gap-" + tag);
+  await shot(pg, "arch-std-13-crossing-gap-" + tag);
   await put("1");                                                          // under twice the line width (1.35 pt): refused in words, nothing changes
   await until(pg, "document.querySelector('#d2-style-crossing_gap').getAttribute('aria-invalid') === 'true'");
   eq(await pg.innerText("#d2-style-note"), await pg.evaluate("I18N.t('error.draw2.styleValue')"));
