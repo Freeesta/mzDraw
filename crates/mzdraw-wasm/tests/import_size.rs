@@ -53,6 +53,8 @@ fn a_paste_above_the_cap_gives_the_page_its_error_params_and_its_text() {
     // another refusal after it has none of them
     paste("C(C");
     let st: Value = serde_json::from_str(&state()).unwrap();
+    // a refusal that is another one, not none
+    assert!(st["error"].as_str().is_some_and(|e| !e.is_empty()), "{st}");
     assert_ne!(st["error"], IMPORT_SIZE);
     assert_eq!(st["errorParams"], json!({}));
 }
