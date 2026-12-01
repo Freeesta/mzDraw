@@ -257,7 +257,8 @@ R = read, W = write. "Slice" is when it lands; "who" names the code that owns it
 | MOL V3000 | yes | yes | as V2000; enhanced stereo groups kept | 1 / `mzlab-mol` |
 | SDF | yes (every record, data fields into `meta`) | yes | as MOL; one record per structure | 3 / `sdf/1` |
 | SMILES, CXSMILES | yes (laid out by D1) | yes | coordinates, wedge choice, arrows, text; `unknown` stereo not writable | 1 read with stub layout, 3 full |
-| RXN, RDF | yes (RXN V2000 and V3000, RD) | RXN V2000 | text and styles; arrow shape (always one straight arrow) | 3 / `rxn.rs` (`built/slice-3e-reaction-files.md`) |
+| RXN | yes (V2000 and V3000) | V2000 | text and styles; arrow shape (always one straight arrow) | 3 / `rxn.rs` (`built/slice-3e-reaction-files.md`) |
+| RDF | yes (64 records at a time, the rest listed) | no | reactions and molecules one under the other; data fields are not read | 3 / `rxn.rs` |
 | KET | yes | yes | macromolecule and query parts refused; our annotations not written | 3 / D4 writer, reader in `mzdraw` |
 | CDXML | yes | yes | R: only structure, arrows, text, basic style (the open schema; no fidelity claim, `drawing-menu.md`); W: annotations as plain text | 3 / DRAW-CDXML reader, D4 writer |
 | CDX (binary) | yes | no | same subset as CDXML; never written | `cdx.rs` (`built/std-22-cdx-read.md`) |
