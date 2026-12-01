@@ -9,38 +9,81 @@ use std::f64::consts::{PI, TAU};
 /// Atoms closer than this are the same atom when a template lands on existing ones.
 const MERGE: f64 = 0.25;
 
+/// Free angles as wide as the widest within this (radians, about 0.06 degrees: the noise of places kept to four decimals) are
+/// equally wide.
+const TIE: f64 = 1e-3;
+
 /// The direction (radians, y up) a new bond takes from an atom: 30° on a bare atom, a zigzag after one bond, otherwise the middle of
-/// the widest free angle.
+/// the widest free angle. Of free angles that are equally wide (three bonds at 120 degrees), one that lies inside a ring (between
+/// two bonds of one ring) gives way to one that does not: a substituent goes outside the ring. With no such difference the first
+/// widest one is taken, counted from 0 degrees.
 pub fn sprout_angle(doc: &Document, id: u32) -> f64 {
     let Some(a) = doc.atom(id) else {
         return PI / 6.0;
     };
-    let mut ang: Vec<f64> = doc
+    let mut ang: Vec<(f64, u32)> = doc
         .neighbours(id)
         .iter()
         .filter_map(|&n| doc.atom(n))
-        .map(|n| m::atan2(n.y - a.y, n.x - a.x).rem_euclid(TAU))
+        .map(|n| (m::atan2(n.y - a.y, n.x - a.x).rem_euclid(TAU), n.id))
         .collect();
-    m::sort_by(&mut ang, |a, b| a.total_cmp(b).is_lt());
+    m::sort_by(&mut ang, |a, b| a.0.total_cmp(&b.0).is_lt());
     match ang.len() {
         0 => PI / 6.0,
-        1 => (ang[0] + TAU / 3.0).rem_euclid(TAU),
-        _ => {
-            let (mut best, mut gap) = (0.0, -1.0);
-            for i in 0..ang.len() {
-                let next = if i + 1 < ang.len() {
-                    ang[i + 1]
-                } else {
-                    ang[0] + TAU
-                };
-                if next - ang[i] > gap {
-                    gap = next - ang[i];
-                    best = ang[i] + gap / 2.0;
+        1 => (ang[0].0 + TAU / 3.0).rem_euclid(TAU),
+        n => {
+            // each free angle: where it starts, how wide it is, the two neighbours it lies between
+            let gaps: Vec<(f64, f64, u32, u32)> = (0..n)
+                .map(|i| {
+                    let next = ang[(i + 1) % n];
+                    let to = if i + 1 < n { next.0 } else { next.0 + TAU };
+                    (ang[i].0, to - ang[i].0, ang[i].1, next.1)
+                })
+                .collect();
+            let (mut best, mut gap) = (0, -1.0);
+            for (i, g) in gaps.iter().enumerate() {
+                if g.1 > gap {
+                    (best, gap) = (i, g.1);
                 }
             }
-            best.rem_euclid(TAU)
+            let tied: Vec<usize> = (0..n).filter(|&i| gaps[i].1 > gap - TIE).collect();
+            if tied.len() > 1 {
+                let inside: Vec<bool> = (tied.iter())
+                    .map(|&i| same_ring(doc, id, gaps[i].2, gaps[i].3))
+                    .collect();
+                if inside.contains(&true) && inside.contains(&false) {
+                    best = tied[inside.iter().position(|x| !x).unwrap_or(0)];
+                }
+            }
+            (gaps[best].0 + gaps[best].1 / 2.0).rem_euclid(TAU)
         }
     }
+}
+
+/// Whether the bonds from `atom` to its neighbours `p` and `q` are two bonds of one ring: `q` is reached from `p` along the bonds
+/// without passing through `atom`. Linear in the bonds; asked only on a tie of free angles.
+fn same_ring(doc: &Document, atom: u32, p: u32, q: u32) -> bool {
+    if p == q {
+        return false;
+    }
+    let mut next: std::collections::HashMap<u32, Vec<u32>> = std::collections::HashMap::new();
+    for b in doc.bonds.iter().filter(|b| b.a != atom && b.b != atom) {
+        next.entry(b.a).or_default().push(b.b);
+        next.entry(b.b).or_default().push(b.a);
+    }
+    let mut seen = std::collections::HashSet::from([p]);
+    let mut walk = vec![p];
+    while let Some(k) = walk.pop() {
+        if k == q {
+            return true;
+        }
+        for &n in next.get(&k).map_or(&[][..], Vec::as_slice) {
+            if seen.insert(n) {
+                walk.push(n);
+            }
+        }
+    }
+    false
 }
 
 /// Corner positions of the ring, first to last, and whether the first corners are existing atoms (their ids).
