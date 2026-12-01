@@ -141,6 +141,10 @@ impl Document {
                     };
                     format!(r#"{{"type":1,"atoms":[{narrow},{wide}],"stereo":{stereo}}}"#)
                 }
+                // a double bond whose E/Z is unknown: `stereo` 3 (a value of the schema's enum; the molfile code of "either" on a double bond)
+                None if b.o == 2 && self.bonds.get(k).is_some_and(|d| d.either()) => {
+                    format!(r#"{{"type":2,"atoms":[{},{}],"stereo":3}}"#, b.a, b.b)
+                }
                 None => format!(r#"{{"type":{},"atoms":[{},{}]}}"#, b.o, b.a, b.b),
             });
         }
@@ -334,6 +338,7 @@ pub(crate) fn from_ket(v: &Value, info: &mut Imported) -> Result<Document, &'sta
                     .filter(|t| (1..=10).contains(t))
                     .unwrap_or(8);
                 let cfg = match b["stereo"].as_u64() {
+                    Some(3) if order == 2 => " CFG=2",
                     Some(1) => " CFG=1",
                     Some(6) => " CFG=3",
                     Some(4) => " CFG=2",

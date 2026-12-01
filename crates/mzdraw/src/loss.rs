@@ -105,7 +105,7 @@ pub const TABLE: &[(&str, [Carry; 10])] = &[
     ("bond.bold", [N, N, N, N, N, Y, N, N, Y, Y]),
     ("bond.dash", [N, N, N, N, N, Y, N, N, Y, Y]),
     ("bond.dative", [N, Y, N, N, Y, Y, N, N, Y, Y]),
-    ("bond.either", [P, P, P, P, N, P, N, P, Y, Y]),
+    ("bond.either", [P, P, P, P, P, P, N, P, Y, Y]),
     ("bond.hbond", [N, Y, N, N, Y, Y, N, N, Y, Y]),
     ("bond.hash", [N, N, N, N, N, Y, N, N, Y, Y]),
     ("bond.pos", [N, N, N, N, N, Y, N, N, Y, Y]),

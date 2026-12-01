@@ -185,6 +185,42 @@ async function displayModes(pg, pick, tapAt) {
   await until(pg, "!/carbon_labels|hash_style|hydrogens/.test(window.MZDRAW.style())");
   await pg.locator("#d2-style-more summary").click();
 }
+/** the crossed form of a double bond of unknown geometry (`style.either_double`): a SMILES without E/Z is added (its double bond is marked
+ * "either"), the word is picked with `pick` (keyboard, finger or pen), the two lines of the double bond cross in the SVG and the canvas, the
+ * check says it, and going back to the plain word gives the first bytes */
+async function eitherCrossed(pg, pick) {
+  const svg = () => pg.evaluate("window.MZDRAW.save('svg')");
+  const crossings = text => {
+    const l = [...text.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)"/g)].map(m => m.slice(1).map(Number));
+    const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    let n = 0;
+    for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
+      const [a, b] = [l[i], l[j]], a1 = [a[0], a[1]], a2 = [a[2], a[3]], b1 = [b[0], b[1]], b2 = [b[2], b[3]];
+      if (side(b1, b2, a1) * side(b1, b2, a2) < -1e-12 && side(a1, a2, b1) * side(a1, a2, b2) < -1e-12) n++;
+    }
+    return n;
+  };
+  const ink = () => pg.evaluate("(() => { const c = document.querySelector('#d2-canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; })()");
+  await tool(pg, "clear"); await want(pg, { atoms: 0 });
+  await pg.evaluate(() => { /** @type {HTMLTextAreaElement} */ (document.getElementById("d2-text")).value = "CC=CC"; document.getElementById("d2-add")?.click(); }); await want(pg, { atoms: 4 });
+  await pg.locator("#d2-style-more summary").click();
+  const schema = JSON.parse(await pg.evaluate("window.MZDRAW.settings_schema()")), c = schema.choices.find(x => x.key === "style.either_double");
+  eq(c.values, ["plain", "crossed"]);
+  eq(await pg.inputValue('[id="d2-style-style.either_double"]'), "plain");
+  const plain = await svg(), inkPlain = await ink();
+  eq(crossings(plain), 0);
+  assert(!(await pg.evaluate("window.MZDRAW.style()")).includes("either_double"), "the default is not written");
+  await pick("style.either_double", "crossed");
+  await until(pg, "JSON.parse(window.MZDRAW.style()).style.either_double === 'crossed'");
+  eq(crossings(await svg()), 1);
+  assert((await ink()) !== inkPlain, "the canvas paints the crossed lines");
+  assert(JSON.parse(await pg.evaluate("window.MZDRAW.save('std')")).checks.some(k => k.key === "std.stereo.crossedDouble"), "the check says the crossed form");
+  await shot(pg, "arch-std-11-either-crossed-" + pick.how);
+  await pick("style.either_double", "plain");
+  await until(pg, "!/either_double/.test(window.MZDRAW.style())");
+  eq(await svg(), plain);
+  await pg.locator("#d2-style-more summary").click();
+}
 /** a screenshot of one element at deviceScaleFactor 2 (the drawing checks panel, light, dark and tablet: docs/shots/) */
 const shotEl = async (pg, sel, name) => { if (shots) { await frames(pg); await pg.locator(sel).screenshot({ path: path.join(shots, name + ".png") }); } };
 // the palettes: where each one is drawn, as the page shows it
@@ -1487,6 +1523,7 @@ try {
     };
     pick.how = "keyboard";
     await displayModes(pg, pick, () => pg.mouse.click(cx, cy));
+    await eitherCrossed(pg, pick);
   });
 
   await step("keyboard alone: a molecule is drawn, walked and edited without the pointer; the outline and the focus are said in words", async () => {
@@ -1588,6 +1625,7 @@ try {
     pick.how = "touch";
     await pg.locator("#d2-style-more summary").tap(); await pg.locator("#d2-style-more summary").tap();       // a tap on the summary: open, shut
     await displayModes(pg, pick, () => pg.touchscreen.tap(cx, cy));
+    await eitherCrossed(pg, pick);
   });
   await step("display modes by pen: the hashed bond is drawn with the pen and shown as parallel lines of one length", async () => {
     const cdp = await pg.context().newCDPSession(pg);
@@ -1595,6 +1633,7 @@ try {
     const pick = async (id, word) => { await pg.locator(`[id="d2-style-${id}"]`).selectOption(word); };
     pick.how = "pen";
     await displayModes(pg, pick, async () => { await pen("mouseMoved", cx, cy); await pen("mousePressed", cx, cy); await pen("mouseReleased", cx, cy); });
+    await eitherCrossed(pg, pick);
   });
   await step("the unsaved-changes guard: New asks \"Save changes?\" when the drawing holds unsaved work, by mouse, keyboard, finger and pen; an empty or saved drawing does not ask", async () => {
     const NEW = '[data-testid="d2-clear"]', dlg = () => pg.isVisible("#d2-unsaved"), focused = () => pg.evaluate("document.activeElement.id");

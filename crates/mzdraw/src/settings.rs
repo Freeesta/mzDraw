@@ -55,6 +55,8 @@ pub struct Style {
     pub hydrogens_all: bool,
     /// `style.hash_style`: `true` for `lines` (a hashed wedge is a row of parallel lines of one length), `false` for `wedge`.
     pub hash_lines: bool,
+    /// `style.either_double`: `true` for `crossed` (a double bond marked "either" is drawn with its two lines crossing), `false` for `plain`.
+    pub either_crossed: bool,
     /// Whether atom-to-atom map numbers are drawn at the atoms (`display.maps`, `on` by default).
     pub maps: bool,
     /// Whether the title of each structure (`atom.title`) is drawn under it as its legend (`display.titles`, `off` by default).
@@ -233,6 +235,7 @@ fn known(key: &str) -> bool {
             | "carbon_labels"
             | "hydrogens"
             | "hash_style"
+            | "either_double"
             | "maps"
             | "ids"
             | "titles"
@@ -251,7 +254,7 @@ fn known(key: &str) -> bool {
 
 /// The keys of the settings that take a word: the key, the words (the first is the default) as `--set` and the settings file read
 /// them (`pathway.label` is not offered here: only `delta` can run, and a select of words that always fail is not shown). `pathway.order` has `id`, `mz` and `rt` here; `reverse-id` is for the tests of the layout and is not offered.
-const CHOICES: &str = r#"{"key":"style.carbon_labels","values":["none","terminal","all"],"default":"none"},{"key":"style.hydrogens","values":["hetero","all"],"default":"hetero"},{"key":"style.hash_style","values":["wedge","lines"],"default":"wedge"},{"key":"pathway.dir","values":["right","down"],"default":"right"},{"key":"pathway.order","values":["id","mz","rt"],"default":"id"},{"key":"pathway.number","values":["layout","mz","rt"],"default":"layout"}"#;
+const CHOICES: &str = r#"{"key":"style.carbon_labels","values":["none","terminal","all"],"default":"none"},{"key":"style.hydrogens","values":["hetero","all"],"default":"hetero"},{"key":"style.hash_style","values":["wedge","lines"],"default":"wedge"},{"key":"style.either_double","values":["plain","crossed"],"default":"plain"},{"key":"pathway.dir","values":["right","down"],"default":"right"},{"key":"pathway.order","values":["id","mz","rt"],"default":"id"},{"key":"pathway.number","values":["layout","mz","rt"],"default":"layout"}"#;
 
 /// The schema of the settings file as JSON, for the surfaces that show or document it (the fields of the page, the help of the
 /// CLI): `{"format", "presets", "colours", "fields": [{"key", "unit", "min", "max", "default"}]}`, the defaults being the ones of
@@ -324,6 +327,7 @@ impl Default for Style {
             carbon_labels: CarbonLabels::None,
             hydrogens_all: false,
             hash_lines: false,
+            either_crossed: false,
             maps: true,
             ids: Ids::Off,
             titles: false,
@@ -356,6 +360,8 @@ pub struct Metrics {
     pub h_all: bool,
     /// Whether a hashed wedge is drawn as parallel lines (`style.hash_style=lines`).
     pub hash_lines: bool,
+    /// Whether a double bond marked "either" is drawn crossed (`style.either_double=crossed`).
+    pub either_crossed: bool,
     /// Whether the map numbers of the atoms are drawn.
     pub maps: bool,
     /// Which ids are drawn (`display.ids`).
@@ -488,6 +494,7 @@ impl Style {
             carbon_labels: CarbonLabels::None,
             hydrogens_all: false,
             hash_lines: false,
+            either_crossed: false,
             maps: true,
             ids: Ids::Off,
             titles: false,
@@ -545,6 +552,9 @@ impl Style {
             ("hash_style", "wedge") => next.hash_lines = false,
             ("hash_style", "lines") => next.hash_lines = true,
             ("hash_style", _) => return Err("error.draw2.styleValue"),
+            ("either_double", "plain") => next.either_crossed = false,
+            ("either_double", "crossed") => next.either_crossed = true,
+            ("either_double", _) => return Err("error.draw2.styleValue"),
             (key, v) => {
                 let field = FIELDS
                     .iter()
@@ -649,6 +659,14 @@ impl Style {
             "style.carbon_labels" => Some(self.carbon_labels.name().into()),
             "style.hydrogens" => Some(if self.hydrogens_all { "all" } else { "hetero" }.into()),
             "style.hash_style" => Some(if self.hash_lines { "lines" } else { "wedge" }.into()),
+            "style.either_double" => Some(
+                if self.either_crossed {
+                    "crossed"
+                } else {
+                    "plain"
+                }
+                .into(),
+            ),
             "display.maps" => Some(on(self.maps)),
             "display.ids" => Some(self.ids.name().into()),
             "display.titles" => Some(on(self.titles)),
@@ -676,6 +694,11 @@ impl Style {
             "style.carbon_labels" => Some(self.carbon_labels.name()),
             "style.hydrogens" => Some(if self.hydrogens_all { "all" } else { "hetero" }),
             "style.hash_style" => Some(if self.hash_lines { "lines" } else { "wedge" }),
+            "style.either_double" => Some(if self.either_crossed {
+                "crossed"
+            } else {
+                "plain"
+            }),
             "pathway.dir" => Some(if self.pathway_down { "down" } else { "right" }),
             "pathway.order" => Some(self.pathway_order.name()),
             "display.lens" => Some(self.lens.name()),
@@ -748,6 +771,12 @@ impl Style {
             Some("lines") => true,
             Some(_) => return None,
         };
+        let either_crossed = match g.s("either_double").ok()?.as_deref() {
+            None => base.either_crossed,
+            Some("plain") => false,
+            Some("crossed") => true,
+            Some(_) => return None,
+        };
         let maps = match g.s("maps").ok()?.as_deref() {
             None => base.maps,
             Some("on") => true,
@@ -817,6 +846,7 @@ impl Style {
             carbon_labels,
             hydrogens_all,
             hash_lines,
+            either_crossed,
             maps,
             ids,
             titles,
@@ -860,6 +890,9 @@ impl Style {
         }
         if self.hash_lines {
             style.push(("hash_style".to_string(), text("lines")));
+        }
+        if self.either_crossed {
+            style.push(("either_double".to_string(), text("crossed")));
         }
         if !self.maps {
             style.push(("maps".to_string(), text("off")));
@@ -936,6 +969,7 @@ impl Style {
             carbons: self.carbon_labels,
             h_all: self.hydrogens_all,
             hash_lines: self.hash_lines,
+            either_crossed: self.either_crossed,
             maps: self.maps,
             ids: self.ids,
             lens: self.lens,
