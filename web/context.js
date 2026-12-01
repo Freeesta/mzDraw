@@ -131,7 +131,7 @@ export function contextMenu(h) {
     else if (what === "import") side("d2-text");
     else if (what === "data") side("d2-data", arg);
     else if (what === "annotation") side("d2-ann", arg);
-    else if (what === "fit") h.after(ed.fit(cv.clientWidth, cv.clientHeight));
+    else if (what === "fit") h.after(ed.view_command("fit"));
     else if (what === "save-image") h.saveDefault();
     else if (what === "copy-as") copyAs(arg);
   }

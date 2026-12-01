@@ -50,6 +50,7 @@ pub mod ops;
 pub mod orient;
 pub mod outcome;
 pub mod outline;
+pub mod page;
 pub mod palettes;
 pub mod pathcheck;
 pub mod pathmodel;

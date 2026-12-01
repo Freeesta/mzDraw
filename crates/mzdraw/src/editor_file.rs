@@ -102,6 +102,7 @@ impl Editor {
                 "schema",
                 "save-plans",
                 "buttons",
+                "page",
                 "steps",
                 "tptable",
                 "tptable-csv",
