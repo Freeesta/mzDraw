@@ -111,6 +111,10 @@ impl Document {
             if let Some(d) = drawn.filter(|d| d.map != 0) {
                 w.int("mapping", i64::from(d.map));
             }
+            // the enhanced-stereo group of the atom, as the schema writes it: `abs`, `&1`, `or2`
+            if let Some(label) = drawn.and_then(|d| stereo_label(&d.stg())) {
+                w.text("stereoLabel", &label);
+            }
             w.raw("location", &location(x, y));
             atoms.push(w.0 + "}");
         }
@@ -182,6 +186,27 @@ impl Document {
 }
 
 /// A coordinate of a KET point, by name or by place.
+/// The `stereoLabel` of a KET atom for an enhanced-stereo group of the document: `abs` is `abs`, `andN` is `&N`, `orN` is `orN`
+/// (the pattern of the schema: `abs`, or `&` or `or` and a number). `None` for no group.
+fn stereo_label(stg: &str) -> Option<String> {
+    match stg.strip_prefix("and") {
+        Some(n) => Some(format!("&{n}")),
+        None => (!stg.is_empty()).then(|| stg.to_string()),
+    }
+}
+
+/// The group of the document for the `stereoLabel` of a KET atom, `None` for a text that is none (`&0`, `rac1`, a number over
+/// the limit of the document): the reader counts it as not kept.
+fn stereo_group(label: &str) -> Option<String> {
+    // only the three forms of the schema: `and1` is the document's own word, not a label of this format
+    let g = match label.strip_prefix('&') {
+        Some(n) => format!("and{n}"),
+        None if label == "abs" || label.starts_with("or") => label.to_string(),
+        None => return None,
+    };
+    crate::doc::stg_valid(&g).then_some(g)
+}
+
 fn coord(p: &Value, name: &str, place: usize) -> f64 {
     let v = p.get(name).or_else(|| p.get(place));
     v.and_then(Value::as_f64)
@@ -265,6 +290,10 @@ fn content(data: &Value) -> (String, Vec<crate::runs::Run>, usize) {
 pub(crate) fn from_ket(v: &Value, info: &mut Imported) -> Result<Document, &'static str> {
     let nodes = v["root"]["nodes"].as_array().ok_or("error.draw2.ket")?;
     let (mut atoms, mut bonds, mut objects) = (Vec::new(), Vec::new(), Vec::new());
+    // the enhanced-stereo group each atom carries (`stereoLabel`): no group is assumed for an atom without one, whatever else the
+    // file says (E20); a label that is no group is counted, by its text, as not kept
+    let mut groups: Vec<(usize, String)> = Vec::new();
+    let mut odd = std::collections::BTreeSet::new();
     let mut far: (f64, usize, bool) = (0.0, 0, false);
     for node in nodes {
         let kind = node["type"].as_str().unwrap_or_default();
@@ -301,6 +330,14 @@ pub(crate) fn from_ket(v: &Value, info: &mut Imported) -> Result<Document, &'sta
                         }
                     },
                 };
+                if let Some(l) = a["stereoLabel"].as_str() {
+                    match stereo_group(l) {
+                        Some(g) => groups.push((atoms.len(), g)),
+                        None => {
+                            odd.insert(l.to_string());
+                        }
+                    }
+                }
                 let label = a["label"].as_str().unwrap_or("A");
                 let plain = mzlab_mol::is_element(label);
                 let mut line = match a["type"].as_str() {
@@ -376,5 +413,14 @@ pub(crate) fn from_ket(v: &Value, info: &mut Imported) -> Result<Document, &'sta
             info.other += 1;
         }
     }
-    crate::formats::assemble(&atoms, &bonds, objects, far, info, "error.draw2.ket")
+    info.stereo_groups += odd.len();
+    crate::formats::assemble_grouped(
+        &atoms,
+        &bonds,
+        &groups,
+        objects,
+        far,
+        info,
+        "error.draw2.ket",
+    )
 }
