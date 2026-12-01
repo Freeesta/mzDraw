@@ -225,10 +225,16 @@ pub fn grid(
     let scale = style.bond_length;
     let cf = crate::values::caption_font(style.metrics(scale, false).font);
     let captions: std::collections::HashMap<u32, crate::values::Caption> =
-        crate::values::captions_titled(doc, style.values, &style.adducts, measured, style.titles)
-            .into_iter()
-            .map(|c| (c.anchor, c))
-            .collect();
+        crate::values::captions_titled(
+            doc,
+            style.values,
+            &style.adducts,
+            measured,
+            crate::values::Legend::of(style),
+        )
+        .into_iter()
+        .map(|c| (c.anchor, c))
+        .collect();
     let mut cells: Vec<Cell> = Vec::new();
     // the structures outside the selection, each as the box of its ink and its caption: the grid keeps off them
     let mut keep_off: Vec<[f64; 4]> = Vec::new();

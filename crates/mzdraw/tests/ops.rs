@@ -131,6 +131,39 @@ fn refused_operations_change_nothing() {
             }],
             "error.draw2.noAtom",
         ),
+        (
+            vec![Op::Sprout {
+                atom: 99,
+                el: "O".into(),
+                o: 1,
+                s: 0,
+                x: None,
+                y: None,
+            }],
+            "error.draw2.noAtom",
+        ),
+        (
+            vec![Op::Sprout {
+                atom: 1,
+                el: "Xx".into(),
+                o: 1,
+                s: 0,
+                x: None,
+                y: None,
+            }],
+            "error.draw2.element",
+        ),
+        (
+            vec![Op::Sprout {
+                atom: 1,
+                el: "O".into(),
+                o: 4,
+                s: 0,
+                x: None,
+                y: None,
+            }],
+            "error.draw2.bond",
+        ),
         // the first operation is fine, the second is not: the whole step is rolled back
         (
             vec![add("N", 5.0, 5.0), bond(1, 99, 1)],
@@ -378,7 +411,7 @@ fn random_step(s: &Session, r: &mut Rng) -> Vec<Op> {
         )
     };
     let els = ["C", "N", "O", "S", "Cl", "Fe"];
-    match r.next(20) {
+    match r.next(24) {
         18 => {
             // a curved arrow: anchors on atoms, bonds, lone pairs and points; many of these are refused (no pair, same end twice)
             let ((x, y), (x2, y2)) = (xy(r), xy(r));
@@ -430,16 +463,27 @@ fn random_step(s: &Session, r: &mut Rng) -> Vec<Op> {
             }
             vec![a]
         }
-        2 => vec![bond(atom(r), atom(r), 1 + r.next(3) as u8)],
+        2 => {
+            // a bond of order 1 to 3, and a wedge mark on some (refused where the mark does not fit the order)
+            let (o, s) = (1 + r.next(3) as u8, [0, 0, 1, 2, 3][r.next(5)]);
+            vec![Op::BondAdd {
+                id: None,
+                a: atom(r),
+                b: atom(r),
+                o,
+                s,
+            }]
+        }
         3 => vec![Op::AtomSet {
             // atom-to-atom maps: set, changed, taken away (0) and refused (above 999)
             map: [None, Some(0), Some(1), Some(7), Some(999), Some(1000)][r.next(6)],
             id: atom(r),
             el: Some(els[r.next(els.len())].into()),
             chg: Some(r.next(5) as i8 - 2),
-            iso: None,
-            rad: None,
-            h: None,
+            // an isotope, a radical (above three is clamped) and an explicit hydrogen count: left, set, taken to zero
+            iso: [None, None, Some(0), Some(13), Some(2000)][r.next(5)],
+            rad: [None, None, Some(0), Some(2), Some(5)][r.next(5)],
+            h: [None, None, Some(0), Some(3)][r.next(4)],
             lab: None,
             // lone pairs: set, taken away, refused (above four)
             lp: [None, None, Some(0), Some(1), Some(2), Some(5)][r.next(6)],
@@ -692,6 +736,18 @@ fn random_step(s: &Session, r: &mut Rng) -> Vec<Op> {
                 y,
             }]
         }
+        20 | 21 => {
+            // with the place given, and without (the sprout point of the atom)
+            let at = (r.next(2) == 1).then(|| xy(r));
+            vec![Op::Sprout {
+                atom: atom(r),
+                el: ["C", "N", "O", "Cl"][r.next(4)].into(),
+                o: 1 + r.next(3) as u8,
+                s: 0,
+                x: at.map(|p| p.0),
+                y: at.map(|p| p.1),
+            }]
+        }
         16 | 17 => {
             let (x, y) = xy(r);
             let on = r.next(3) == 1;
@@ -705,13 +761,19 @@ fn random_step(s: &Session, r: &mut Rng) -> Vec<Op> {
         }
         _ => {
             let (x, y) = xy(r);
+            let moved = atom(r);
             vec![
                 add("C", x, y),
                 Op::Move {
-                    atoms: vec![atom(r)],
+                    atoms: vec![moved],
                     objects: vec![],
                     dx: 0.5,
                     dy: 0.5,
+                },
+                // the absolute twin of `move`: the same atom put at a place of its own (more digits than the document keeps)
+                Op::AtomsXy {
+                    atoms: vec![moved],
+                    xy: vec![(y + 0.123_456, x - 0.000_04)],
                 },
             ]
         }
@@ -722,6 +784,8 @@ fn random_step(s: &Session, r: &mut Rng) -> Vec<Op> {
 fn undo_restores_the_identical_document_and_redo_the_identical_result() {
     // the random steps reach lone pairs and anchored curves, and curves whose anchor went (or the property would say nothing of them)
     let (mut pairs, mut anchored, mut freed) = (0, 0, 0);
+    // and the atom fields iso, rad and h, and the wedge mark and the order of a bond, that `atom.set` and `bond.add` set
+    let (mut iso, mut rad, mut hyd, mut wedge, mut order) = (0, 0, 0, 0, 0);
     let mut anchored_once = std::collections::HashMap::new();
     for seed in 1..=40u64 {
         let mut r = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
@@ -741,6 +805,11 @@ fn undo_restores_the_identical_document_and_redo_the_identical_result() {
                 states.push(s.doc.to_json());
             }
             pairs += usize::from(s.doc.atoms.iter().any(|a| a.lp() > 0));
+            iso += usize::from(s.doc.atoms.iter().any(|a| a.iso > 0));
+            rad += usize::from(s.doc.atoms.iter().any(|a| a.rad > 0));
+            hyd += usize::from(s.doc.atoms.iter().any(|a| a.h.is_some()));
+            wedge += usize::from(s.doc.bonds.iter().any(|b| b.s != 0));
+            order += usize::from(s.doc.bonds.iter().any(|b| b.o > 1));
             anchored += usize::from(
                 (s.doc.objects.iter()).any(|o| o.t == ObjKind::Curve && (o.from != 0 || o.to != 0)),
             );
@@ -788,6 +857,11 @@ fn undo_restores_the_identical_document_and_redo_the_identical_result() {
         pairs > 20 && anchored > 20 && freed > 5,
         "{pairs} {anchored} {freed}"
     );
+    assert!(
+        iso > 20 && rad > 20 && hyd > 20 && wedge > 20 && order > 20,
+        "iso {iso}, rad {rad}, h {hyd}, wedge {wedge}, order {order}"
+    );
+    println!("states reached: iso {iso}, rad {rad}, h {hyd}, wedge {wedge}, order {order}; lone pairs {pairs}");
 }
 
 #[test]
@@ -1760,4 +1834,89 @@ fn either_on_a_double_bond_applies_then_undoes_to_the_identical_bytes() {
             assert_eq!(s.doc.to_json(), after, "{start} {step:?} redone");
         }
     }
+}
+
+#[test]
+fn a_sprout_goes_where_it_is_told_or_to_the_sprout_point_and_is_undone_whole() {
+    let sprout = |atom, el: &str, o, at: Option<(f64, f64)>| Op::Sprout {
+        atom,
+        el: el.into(),
+        o,
+        s: 0,
+        x: at.map(|p| p.0),
+        y: at.map(|p| p.1),
+    };
+    let mut s = ethanol();
+    let before = s.doc.to_json();
+    // with the place: the new atom is there, exactly (the angle and the length are the writer's own)
+    s.run(&[sprout(2, "N", 1, Some((1.25, 2.5)))]).unwrap();
+    let n = s.doc.atoms.last().unwrap().clone();
+    assert_eq!((n.el.as_str(), n.x, n.y), ("N", 1.25, 2.5));
+    let b = s.doc.bond_between(2, n.id).unwrap();
+    assert_eq!((b.a, b.b, b.o), (2, n.id, 1));
+    // the ids come from the counter: the atom, then the bond
+    assert_eq!((n.id, b.id), (6, 7));
+    assert!(s.undo());
+    assert_eq!(s.doc.to_json(), before);
+    // without the place: one bond length away, at the sprout point, which is the place the same operation with it gives
+    s.run(&[sprout(3, "C", 1, None)]).unwrap();
+    let auto = s.doc.atoms.last().unwrap().clone();
+    let o = s.doc.atom(3).unwrap();
+    assert!(((auto.x - o.x).hypot(auto.y - o.y) - 1.0).abs() < 1e-3);
+    let log_auto = s.log_json();
+    assert!(s.undo());
+    s.run(&[sprout(3, "C", 1, Some((auto.x, auto.y)))]).unwrap();
+    assert_eq!(
+        s.log_json(),
+        log_auto,
+        "the same log either way: atom.add with coordinates and bond.add"
+    );
+    assert!(!log_auto.contains("sprout"));
+    // refused whole: a place that is not a number, a place where an atom is (the id of that atom is told)
+    let before = s.doc.to_json();
+    for (op, key, id) in [
+        (
+            sprout(1, "O", 1, Some((f64::NAN, 0.0))),
+            "error.draw2.coordinate",
+            0,
+        ),
+        (
+            sprout(1, "O", 1, Some((0.0, f64::INFINITY))),
+            "error.draw2.coordinate",
+            0,
+        ),
+        (
+            sprout(1, "O", 1, Some((2.0, 0.0))),
+            "error.draw2.sproutTaken",
+            3,
+        ),
+        (
+            sprout(1, "O", 1, Some((1e9, 0.0))),
+            "error.draw2.coordinate",
+            0,
+        ),
+    ] {
+        let e = s.run(&[op]).unwrap_err();
+        assert_eq!((e.key, e.id), (key, id));
+        assert_eq!(s.doc.to_json(), before);
+    }
+    // the JSON form: both coordinates or neither; written back with them when they were given
+    let mut r = Session::default();
+    r.replay(r#"[{"op":"atom.add","el":"C","x":0,"y":0},{"op":"sprout","atom":1,"el":"O","o":2,"x":0,"y":1.5}]"#)
+        .unwrap();
+    assert_eq!((r.doc.atoms[1].x, r.doc.atoms[1].y), (0.0, 1.5));
+    assert_eq!(
+        r.replay(r#"[{"op":"sprout","atom":1,"el":"O","x":1}]"#)
+            .unwrap_err()
+            .key,
+        "error.draw2.sproutPlace"
+    );
+    assert_eq!(
+        sprout(1, "O", 2, Some((0.0, 1.5))).to_json(),
+        r#"{"op":"sprout","atom":1,"el":"O","o":2,"x":0.0,"y":1.5}"#
+    );
+    assert_eq!(
+        sprout(1, "O", 1, None).to_json(),
+        r#"{"op":"sprout","atom":1,"el":"O","o":1}"#
+    );
 }

@@ -348,6 +348,10 @@ pub fn derive_expecting(
                 dx: *dx,
                 dy: *dy,
             },
+            Op::AtomsXy { atoms, xy } => Op::AtomsXy {
+                atoms: atom_refs(atoms)?,
+                xy: xy.iter().map(|(x, y)| (x + dx, y + dy)).collect(),
+            },
             Op::Rotate { atoms, deg, x, y } => Op::Rotate {
                 atoms: atom_refs(atoms)?,
                 deg: *deg,

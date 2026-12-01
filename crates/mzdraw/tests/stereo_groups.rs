@@ -192,15 +192,16 @@ fn the_labels_are_drawn_next_to_their_atoms_and_abs_only_beside_another_kind() {
 #[test]
 fn a_format_that_has_no_place_for_them_says_so_and_the_cli_gives_the_page_bytes() {
     let text = "C[C@H](O)[C@@H](F)Cl |&1:1,o1:3|";
-    // V2000, SDF, KET, CDXML, CML: the groups are lost and the result says it (the loss manifest)
-    for out in ["molfile", "sdf", "ket", "cdxml", "cml"] {
+    // V2000, SDF, CDXML, CML: the groups are lost and the result says it (the loss manifest)
+    for out in ["molfile", "sdf", "cdxml", "cml"] {
         let r = json!({"import": text, "out": format!("loss:{out}")});
         let v: Value =
             serde_json::from_str(&mzdraw::replay::replay(&r.to_string()).unwrap()).unwrap();
         let lost = v.to_string();
         assert!(lost.contains("atom.stereoGroup"), "{out}: {lost}");
     }
-    for out in ["molfile-v3000", "smiles", "mzdraw"] {
+    // V3000, SMILES and KET (its `stereoLabel`, arch-std-19) hold them
+    for out in ["molfile-v3000", "smiles", "ket", "mzdraw"] {
         let r = json!({"import": text, "out": format!("loss:{out}")});
         let v: Value =
             serde_json::from_str(&mzdraw::replay::replay(&r.to_string()).unwrap()).unwrap();
