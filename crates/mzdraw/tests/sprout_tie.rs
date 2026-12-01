@@ -74,30 +74,65 @@ fn a_sprout_from_a_substituted_ring_atom_goes_outside_the_ring() {
     }
 }
 
+/// The place the plain rule gives from the atom number `n` (from 1): one bond length along the middle of the first widest free
+/// angle, the angles of the neighbours counted from 0 to 360 degrees (no preference for an angle outside a ring).
+fn first_widest(e: &Editor, n: usize) -> (f64, f64) {
+    let d = e.doc();
+    let a = &d.atoms[n - 1];
+    let mut ang: Vec<f64> = (d.neighbours(a.id).iter())
+        .map(|&i| d.atom(i).unwrap())
+        .map(|q| {
+            (q.y - a.y)
+                .atan2(q.x - a.x)
+                .rem_euclid(std::f64::consts::TAU)
+        })
+        .collect();
+    ang.sort_by(f64::total_cmp);
+    let (mut best, mut gap) = (0.0, -1.0);
+    for i in 0..ang.len() {
+        let next = if i + 1 < ang.len() {
+            ang[i + 1]
+        } else {
+            ang[0] + std::f64::consts::TAU
+        };
+        if next - ang[i] > gap {
+            (gap, best) = (next - ang[i], ang[i] + (next - ang[i]) / 2.0);
+        }
+    }
+    (a.x + best.cos(), a.y + best.sin())
+}
+
 #[test]
 fn a_tie_without_a_ring_and_a_tie_all_inside_rings_keep_the_first_widest_angle() {
-    // a branch point of a chain: three free angles equally wide, none in a ring: the first widest, counted from 0 degrees
+    // a branch point of a chain: three free angles equally wide, none in a ring: the first widest, counted from 0 degrees.
+    // Its neighbours stand at 60, 180 and 300 degrees, so the new atom goes to 120 degrees
     let mut e = drawn("CC(C)C");
     let from = (e.doc().atoms[1].x, e.doc().atoms[1].y);
+    let want = first_widest(&e, 2);
     let p = sprouted(&mut e, 2);
-    assert!((far(p, from) - 1.0).abs() < 1e-3);
-    let again = {
-        let mut e = drawn("CC(C)C");
-        sprouted(&mut e, 2)
-    };
-    assert_eq!(p, again);
-    // an atom shared by two rings (three ring bonds): every free angle is inside a ring, so nothing is preferred and the place
-    // is the one of the rule without the preference; it is one bond length away and the same every time
+    assert!(far(p, want) < 1e-3, "{p:?} {want:?}");
+    let at_120 = (from.0 - 0.5, from.1 + 0.75f64.sqrt());
+    assert!(far(p, at_120) < 1e-3, "{p:?} {at_120:?}");
+    // an atom shared by two rings (three ring bonds): every free angle is inside a ring, so none is preferred and the place
+    // is the first widest angle again
     let mut e = drawn("C1CCC2CCCCC2C1");
     let n = 1
         + (e.doc().atoms.iter())
             .position(|a| e.doc().neighbours(a.id).len() == 3)
             .unwrap();
-    let from = (e.doc().atoms[n - 1].x, e.doc().atoms[n - 1].y);
+    let want = first_widest(&e, n);
     let p = sprouted(&mut e, n);
-    assert!((far(p, from) - 1.0).abs() < 1e-3);
-    let mut e2 = drawn("C1CCC2CCCCC2C1");
-    assert_eq!(sprouted(&mut e2, n), p);
+    assert!(far(p, want) < 1e-3, "{p:?} {want:?}");
+    // a substituent whose branch comes back to the same ring system (a bridge) is a ring bond too: at a bridgehead of
+    // norbornane every free angle lies between two bonds of one ring, so the plain rule holds there as well
+    let mut e = drawn("C1CC2CCC1C2");
+    let n = 1
+        + (e.doc().atoms.iter())
+            .position(|a| e.doc().neighbours(a.id).len() == 3)
+            .unwrap();
+    let want = first_widest(&e, n);
+    let p = sprouted(&mut e, n);
+    assert!(far(p, want) < 1e-3, "{p:?} {want:?}");
     // no tie: a ring atom with two bonds sprouts outside as before, a chain end makes its zigzag
     let mut e = drawn("C1CCCCC1");
     let ring: Vec<(f64, f64)> = e.doc().atoms.iter().map(|a| (a.x, a.y)).collect();
