@@ -815,3 +815,15 @@ fn lossless_and_loss_name_pdf_as_they_name_svg() {
     )
     .is_err());
 }
+
+#[test]
+fn the_document_a_pdf_carries_is_the_one_that_was_drawn() {
+    // not the table (`loss(pdf) == loss(svg)` would be circular): a PDF is written and read back, and the documents are compared. The
+    // page of the PDF is lossier (Helvetica, WinAnsi), the document it embeds is not; SAMPLE has data, an annotation, an abbreviation,
+    // a wavy bond and an arrow with a text, none of which the page of a PDF shows
+    let d = parse(SAMPLE);
+    let pdf = mzdraw::pdf::to_pdf(&d, &mzdraw::settings::Style::default());
+    let (back, _) =
+        mzdraw::io::import_bytes(&pdf).expect("a PDF written by the editor opens again");
+    assert_eq!(back.to_json(), d.to_json());
+}

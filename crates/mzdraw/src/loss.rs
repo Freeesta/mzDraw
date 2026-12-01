@@ -38,7 +38,9 @@ pub const FORMATS: [&str; 10] = [
 ];
 
 /// Formats a request may name beside the columns of `TABLE`, with the column that answers for them: a PDF written by the editor embeds the
-/// document as a file, as an SVG does, so it carries what the SVG carries (`docs/built/arch-std-18-pdf-writer.md`).
+/// document as a file, as an SVG does, so the DOCUMENT it opens again as is the one that was drawn (`docs/built/arch-std-18-pdf-writer.md`,
+/// held by a test that writes a PDF and reads it back). What the page of the PDF shows is lossier: Helvetica, WinAnsi (a character
+/// outside it is `?`), no data and no annotation; that is a picture, not what `loss` lists.
 const ALIASES: [(&str, &str); 1] = [("pdf", "svg")];
 
 /// The column of `TABLE` that answers for `format`: itself, or the format it is an alias of; `None` for a name that is none.

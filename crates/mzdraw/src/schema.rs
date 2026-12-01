@@ -683,6 +683,7 @@ fn meaning(text: &str) -> String {
 const EXTRA_SETS: &[(&str, &str, &str)] = &[
     ("style.carbon_labels", "none|terminal|all", "which carbon atoms are written as `C` (default `none`: the plain skeleton; `terminal`: the ends of a chain; `all`)"),
     ("style.hydrogens", "hetero|all", "the hydrogens written on the atoms: those on hetero atoms only (default `hetero`) or on every atom"),
+    ("style.either_double", "plain|crossed", "how a double bond marked \"either\" (unknown geometry) is drawn: with its two lines plain (default `plain`) or crossed (`crossed`; key `either_double` of the settings file, written when not `plain`); in the canvas, the SVG, the PDF and the PNG; the drawing checks (`std`) follow it"),
     ("style.hash_style", "wedge|lines", "how a hashed wedge is drawn: a tapering wedge (default `wedge`) or parallel lines"),
     ("layout", "json", "the whole layout of the palettes as a JSON object (`layout={...}`); a text that is none is `error.draw2.layout`"),
     ("layout.preset", "auto|desktop|tablet|phone", "the built-in layout of the palettes (default `auto`: by the width of the viewport)"),
@@ -690,6 +691,16 @@ const EXTRA_SETS: &[(&str, &str, &str)] = &[
     ("layout.reset", "any", "any value: every change to the layout is forgotten and every palette is shown again"),
     ("layout.heads.<group>", "string", "the face of a group of the tools palette, `layout.heads.bonds=bond:wavy` (the memory of the last member used)"),
 ];
+
+/// What the unit of a field of `settings::FIELDS` means, in words (`of_bond` is a fraction of the bond length).
+fn unit_words(unit: &str) -> &str {
+    match unit {
+        "pt" => "points",
+        "of_bond" => "a fraction of the bond length",
+        "of_font" => "a fraction of the font size",
+        other => other,
+    }
+}
 
 /// The rows of the section `set` that the table of the request fields does not write by hand: every option of `prefs::all()` and the
 /// `EXTRA_SETS`, so a setting the page or `set` takes is a row (a test reads each one back through `Editor::set`).
@@ -712,7 +723,9 @@ fn set_rows() -> Vec<(String, String, String, String)> {
                     f.map_or_else(String::new, |f| {
                         format!(
                             "a number from {} to {} ({}, default `{def}`)",
-                            f.min, f.max, f.unit
+                            f.min,
+                            f.max,
+                            unit_words(f.unit)
                         )
                     }),
                 )
@@ -723,8 +736,14 @@ fn set_rows() -> Vec<(String, String, String, String)> {
             r.setting.clone(),
             ty,
             format!(
-                "the setting `{}`: {what}; a value that is none is refused and changes nothing",
-                r.setting
+                "the setting `{}`: {what}{}; a value that is none is refused and changes nothing",
+                r.setting,
+                // a preset is not one key among the others: it replaces the whole style, so what was set before it is lost
+                if r.setting == "style.preset" {
+                    " (replaces the whole style: put it before the other `style.*` and `display.*` settings)"
+                } else {
+                    ""
+                }
             ),
         ));
     }
@@ -954,6 +973,23 @@ mod tests {
             );
         }
         // every row that names one setting is taken by `Editor::set` with a value it can have
+        // the other way: every key of the style object of the settings file (`settings::KEYS`) and every number of `FIELDS` is a setting
+        // `Editor::set` takes, and a row. This is the list the settings file is read from, not the one the rows are made from
+        for key in crate::settings::KEYS
+            .iter()
+            .copied()
+            .chain(crate::settings::FIELDS.iter().map(|f| f.key))
+        {
+            let name = crate::settings::set_name(key);
+            assert!(
+                listed.contains(&name),
+                "{name} (the key `{key}` of the settings file) is not in the schema"
+            );
+            let mut e = Editor::default();
+            let value = crate::prefs::default_of(&name).unwrap_or_default();
+            e.set(&format!("{name}={value}"))
+                .unwrap_or_else(|err| panic!("{name}={value}: {err}"));
+        }
         let mut taken = 0;
         for key in listed
             .iter()
