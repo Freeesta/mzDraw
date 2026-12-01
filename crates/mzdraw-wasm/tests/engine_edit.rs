@@ -248,6 +248,9 @@ fn a_sprout_without_a_place_goes_where_the_engine_puts_it_from_a_bonded_atom() {
         ("CCC", 3),
         ("C=CC", 2),
         ("C1CCCCC1", 1),
+        // a ring atom that carries a substituent: three free angles equally wide; the editor leaves the one inside the ring
+        // to one outside it (sprout-tie-outside), which here is the engine's choice too
+        ("CC1CCCCC1", 2),
     ] {
         let (ours, theirs) = sprouted(smiles, atom);
         assert!(
@@ -257,9 +260,9 @@ fn a_sprout_without_a_place_goes_where_the_engine_puts_it_from_a_bonded_atom() {
     }
     // where two or three free angles are equally wide (three bonds at 120 degrees) each side takes the first of them in its
     // own order of the angles (the editor counts them from 0 to 360 degrees, the engine from -180 to 180 and starts at the
-    // gap that wraps round): both places are the middle of a widest angle, one bond length away, but not the same one (on a substituted ring atom the
-    // editor's is the one inside the ring)
-    for (smiles, atom) in [("CC(C)C", 2), ("CC1CCCCC1", 2)] {
+    // gap that wraps round): both places are the middle of a widest angle, one bond length away, but not the same one (a branch
+    // point of a chain; on a ring atom the editor first leaves the angle inside the ring, see above)
+    for (smiles, atom) in [("CC(C)C", 2)] {
         let (ours, theirs) = sprouted(smiles, atom);
         assert!(
             !same(ours, theirs),
