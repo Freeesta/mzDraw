@@ -210,6 +210,85 @@ fn the_engine_reads_sprout_with_a_place_as_this_repository_reads_it() {
     assert_eq!(order, json!(2), "{}", s["bonds"]);
 }
 
+/// A sprout without a place, from the atom numbered `atom` here (from 1): where the editor puts it and where the engine does.
+fn sprouted(smiles: &str, atom: u32) -> ((f64, f64), (f64, f64)) {
+    let mut e = Editor::default();
+    e.import(smiles).unwrap();
+    let id = e.doc().atoms[atom as usize - 1].id;
+    e.session
+        .replay(&json!([{"op": "sprout", "atom": id, "el": "O", "o": 1}]).to_string())
+        .unwrap();
+    let ours = e.doc().atoms.last().map(|a| (a.x, a.y)).unwrap();
+    let patch = json!([{"op": "sprout", "atom": atom - 1, "el": "O", "o": 1}]).to_string();
+    let s = scene(smiles, &patch).unwrap();
+    let theirs = engine_atoms(&s).last().unwrap().1;
+    // both sides laid the start out alike, so the places compare: the atom sprouted from stands at the same place
+    let from = (
+        e.doc().atoms[atom as usize - 1].x,
+        e.doc().atoms[atom as usize - 1].y,
+    );
+    let from_engine = engine_xy(&s)[atom as usize - 1];
+    assert!(
+        (from.0 - from_engine.0).abs() < 1e-4 && (from.1 - from_engine.1).abs() < 1e-4,
+        "{smiles} {atom}: {from:?} {from_engine:?}"
+    );
+    (ours, theirs)
+}
+
+#[test]
+fn a_sprout_without_a_place_goes_where_the_engine_puts_it_from_a_bonded_atom() {
+    // pin bump 7: the engine places a sprout without `x`, `y` one bond length from the atom in its free direction
+    // (`mzlab_mol::free_xy`): 120 degrees from the one neighbour, else the middle of the widest free angle. That is the rule
+    // of `build::sprout_angle`, so where one direction is the free one both sides agree: the ends and the middle of a chain,
+    // an atom of a double bond, a ring atom
+    let same = |p: (f64, f64), q: (f64, f64)| (p.0 - q.0).abs() < 2e-4 && (p.1 - q.1).abs() < 2e-4;
+    for (smiles, atom) in [
+        ("CCC", 1),
+        ("CCC", 2),
+        ("CCC", 3),
+        ("C=CC", 2),
+        ("C1CCCCC1", 1),
+    ] {
+        let (ours, theirs) = sprouted(smiles, atom);
+        assert!(
+            same(ours, theirs),
+            "{smiles} atom {atom}: the editor {ours:?}, the engine {theirs:?}"
+        );
+    }
+    // where two or three free angles are equally wide (three bonds at 120 degrees) each side takes the first of them in its
+    // own order of the angles (the editor counts them from 0 to 360 degrees, the engine from -180 to 180 and starts at the
+    // gap that wraps round): both places are the middle of a widest angle, one bond length away, but not the same one (on a substituted ring atom the
+    // editor's is the one inside the ring)
+    for (smiles, atom) in [("CC(C)C", 2), ("CC1CCCCC1", 2)] {
+        let (ours, theirs) = sprouted(smiles, atom);
+        assert!(
+            !same(ours, theirs),
+            "{smiles} atom {atom}: {ours:?} {theirs:?}"
+        );
+        let mut e = Editor::default();
+        e.import(smiles).unwrap();
+        let c = (
+            e.doc().atoms[atom as usize - 1].x,
+            e.doc().atoms[atom as usize - 1].y,
+        );
+        for p in [ours, theirs] {
+            assert!(((p.0 - c.0).hypot(p.1 - c.1) - 1.0).abs() < 1e-3, "{p:?}");
+        }
+    }
+    // an atom with no bond: the editor sprouts at 30 degrees, the engine to the east; both one bond length away
+    let (ours, theirs) = sprouted("C", 1);
+    let far = |p: (f64, f64), q: (f64, f64)| (p.0 - q.0).hypot(p.1 - q.1);
+    assert!(far(ours, theirs) > 0.4, "{ours:?} {theirs:?}");
+    let mut e = Editor::default();
+    e.import("C").unwrap();
+    let c = (e.doc().atoms[0].x, e.doc().atoms[0].y);
+    assert!((far(ours, c) - 1.0).abs() < 1e-3 && (far(theirs, c) - 1.0).abs() < 1e-3);
+    assert!(
+        (theirs.1 - c.1).abs() < 1e-4 && theirs.0 > c.0,
+        "east: {theirs:?} from {c:?}"
+    );
+}
+
 #[test]
 fn both_sides_refuse_a_sprout_they_cannot_place_and_differ_where_the_note_says() {
     let ours = |patch: &str| {

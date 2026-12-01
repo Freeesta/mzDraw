@@ -84,6 +84,27 @@ fn every_case_replays_to_the_recorded_bytes() {
                 }
                 assert_eq!(case["out"][out], json!(got), "{} as {out}", case["name"]);
             }
+            // any other output a case records (`boxes` of the pathway cases): the same bytes, natively too. The `.wasm` was already held
+            // to every recorded key by tests/parity.mjs; this side neither checked nor re-blessed them
+            let extra: Vec<String> = case["out"]
+                .as_object()
+                .map(|o| o.keys().cloned().collect())
+                .unwrap_or_default();
+            for out in extra
+                .iter()
+                .filter(|k| !OUTS.contains(&k.as_str()) && *k != "rxn")
+            {
+                let got = mzdraw::replay::replay(&request(case, out)).unwrap();
+                if bless {
+                    case["out"][out.as_str()] = json!(got);
+                }
+                assert_eq!(
+                    case["out"][out.as_str()],
+                    json!(got),
+                    "{} as {out}",
+                    case["name"]
+                );
+            }
             // a reaction file is written by the drawings that are a reaction (one arrow): recorded where it is, refused elsewhere
             match mzdraw::replay::replay(&request(case, "rxn")) {
                 Ok(got) => {
