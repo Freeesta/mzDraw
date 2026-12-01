@@ -30,14 +30,16 @@ async function load() {
   return mod;
 }
 
-/** the CIP notes of the drawing as it is (the module counts what it left without labels); a new one is said once on the live line */
+/** the CIP notes of the drawing as it is (the module counts what it left without labels); a new one is said once on the live line,
+ * after the handler that caused the paint has said its own line (a setting says "set": the note of what was left without labels
+ * is the last word, or turning the labels on in the Preferences would hide it) */
 let cipSaid = "[]";
 function cipNote() {
   const n = ed.cip_notes();
   if (n === cipSaid) return;
   cipSaid = n;
   const said = JSON.parse(n).map((/** @type {[string, number]} */ [key, k]) => t(key, { n: k })).join(" ");
-  if (said) $("d2-live").textContent = said;
+  if (said) queueMicrotask(() => { $("d2-live").textContent = said; });
 }
 
 function paint() {

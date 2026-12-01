@@ -4013,6 +4013,27 @@ try {
     await pg.keyboard.press("Escape"); await pfShown(false);
   });
 
+  await step("cip refused (pin-bump-4): a structure past the work limit of the engine cip gets no label, and the live line says so once display.cip is on (keyboard); off again, the note is gone", async () => {
+    // eight joined copies of an amide with two drawn centres and two drawn double bonds: refused by the engine at its stage `sites`
+    const chain = "CC(C)/C=C/C(=O)N[C@H]1CC[C@H](CC1)/C=C/C".repeat(8);
+    await pg.evaluate("window.MZDRAW.set_style('mzlab')");
+    await pg.evaluate(text => { const m = /** @type {any} */ (window).MZDRAW; m.open(m.replay(JSON.stringify({ import: text, out: "mzdraw" }))); }, chain);
+    await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 136 });
+    eq(await pg.evaluate("window.MZDRAW.cip_notes()"), "[]");                 // off: nothing is asked, nothing is said
+    await pg.focus('[data-testid="d2-prefs"]'); await pg.keyboard.press("Enter"); await pfShown(true);
+    await pg.focus(pfSel("display.cip")); await pg.keyboard.press("ArrowDown"); await frames(pg);
+    eq(await pg.evaluate("window.MZDRAW.get('display.cip')"), "on");
+    const note = await pg.evaluate("I18N.t('draw2.export.cipTooComplex', { n: 1 })");
+    await until(pg, `document.getElementById("d2-live").textContent === ${JSON.stringify(note)}`);
+    eq(JSON.parse(await pg.evaluate("window.MZDRAW.cip_notes()")), [["draw2.export.cipTooComplex", 1]]);
+    assert(!/>\((R|S|E|Z)\)</.test(await pfSvg()), "a refused structure has no label");
+    // off again by the keyboard: no note is left
+    await pg.focus(pfSel("display.cip")); await pg.keyboard.press("ArrowUp"); await frames(pg);
+    eq(await pg.evaluate("window.MZDRAW.get('display.cip')"), "off");
+    eq(await pg.evaluate("window.MZDRAW.cip_notes()"), "[]");
+    await pg.keyboard.press("Escape"); await pfShown(false);
+  });
+
   await step("structure grid (rdkit-compare 8): five named structures are put in a grid with their legends by the button, with the keyboard, by touch and by pen; one undo step, the drawing equals the golden of grid.json, a second press says it is done", async () => {
     const gGold = JSON.parse(readFileSync(path.join(root, "tests/data/log/grid.json"), "utf8")).cases.find(c => c.name.startsWith("the page's button"));
     const cdp = await ctx.newCDPSession(pg);
