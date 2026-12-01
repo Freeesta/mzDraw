@@ -1043,12 +1043,9 @@ pub fn replay_glue(request: &str) -> Result<String, JsValue> {
 /// Headless: `{"import", "log", "out"}` gives the output text, the same bytes as the native `mzdraw::replay::replay`.
 #[wasm_bindgen]
 pub fn replay(request: &str) -> Result<String, JsValue> {
-    mzdraw::replay::replay(request).map_err(|e| {
-        JsValue::from_str(&format!(
-            "{{\"error_key\":\"{}\",\"params\":{{\"id\":{}}}}}",
-            e.key, e.id
-        ))
-    })
+    mzdraw::replay::replay_at(request, 0)
+        .map(|r| r.text)
+        .map_err(|e| JsValue::from_str(&e.to_json()))
 }
 
 #[cfg(test)]

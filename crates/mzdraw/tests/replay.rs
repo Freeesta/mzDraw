@@ -267,8 +267,13 @@ fn the_recorded_log_replays_to_the_same_document() {
 fn a_refused_request_gives_its_key() {
     for (_, fx) in golden_files() {
         for case in section(&fx, "refused") {
-            let e = mzdraw::replay::replay(&case["request"].to_string()).unwrap_err();
+            let e = mzdraw::replay::replay_at(&case["request"].to_string(), 0).unwrap_err();
             assert_eq!(e.key, case["error_key"].as_str().unwrap());
+            // a case of the exit codes records the exact line of the diagnostics and the code
+            if let Some(line) = case.get("stderr") {
+                assert_eq!(&e.to_json(), line.as_str().unwrap(), "{}", case["name"]);
+                assert_eq!(i64::from(e.exit_code()), case["exit"].as_i64().unwrap());
+            }
         }
     }
 }
