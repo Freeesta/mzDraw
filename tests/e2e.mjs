@@ -4925,10 +4925,10 @@ try {
     const same = async what => {
       eq(await pg.evaluate("window.MZDRAW.save('svg')"), at.out.svg, what + ": the SVG is the golden");
       const t = await turns();
-      // three arrows of the four are sloped (the middle one of the fan by a hair): each has its own text turned alone; the horizontal one has none
-      eq([t.length, t.every(x => x.n === 1)], [3, true], what + ": the texts of the three sloped arrows are turned, each alone; the horizontal one is not");
+      // two arrows of the four are sloped: each has its own text turned alone; the two level ones (the middle one of the fan is level within the last decimal of the document) have none
+      eq([t.length, t.every(x => x.n === 1)], [2, true], what + ": the texts of the two sloped arrows are turned, each alone; the level ones are not");
       const steep = t.filter(x => Math.abs(x.a) > 10);
-      eq([steep.length, steep.map(x => Math.sign(x.a)).sort()], [2, [-1, 1]], what + ": one rises, one falls, and the third is nearly flat");
+      eq([steep.length, steep.map(x => Math.sign(x.a)).sort()], [2, [-1, 1]], what + ": one rises, one falls");
       for (const x of steep) { const [n, ink] = await inkAngle(x); assert(n > 40 && Math.abs(ink - x.a) < 8, `${what}: the ink of the text lies along the shaft (${ink.toFixed(1)} for ${x.a.toFixed(1)}, ${n} pixels)`); }
     };
     await ctx.close(); ({ ctx, pg, cx, cy } = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, hasTouch: true }));

@@ -195,16 +195,40 @@ pub(crate) fn under_label(of: &[&Atom]) -> Option<String> {
 /// left to right (between -90 and 90: never upside down; a vertical shaft reads from the bottom to the top). The text of a sloped
 /// arrow is set ALONG the shaft, so it needs the same room between two arrows as on a horizontal one.
 pub fn arrow_text_angle(ux: f64, uy: f64) -> f64 {
-    if uy.abs() < 1e-9 {
+    if uy.abs() < ARROW_TEXT_EPS {
         return 0.0;
     }
+    // a vertical shaft reads from the bottom to the top, whichever way the arrow points and whatever the last bits of `ux` are
+    if ux.abs() < ARROW_TEXT_EPS {
+        return -90.0;
+    }
     // the direction that reads from left to right
-    let (x, y) = if ux < 0.0 || (ux == 0.0 && uy > 0.0) {
-        (-ux, -uy)
-    } else {
-        (ux, uy)
-    };
+    let (x, y) = if ux < 0.0 { (-ux, -uy) } else { (ux, uy) };
     m::atan2(y, x).to_degrees()
+}
+
+/// Below this the x part (or the y part) of the unit vector of a shaft is none: the shaft is vertical (or horizontal). One value for
+/// the angle of the text and for its side. A document keeps its coordinates to four decimals, so the two ends of an arrow that a
+/// layout meant vertical can differ by 0.0001 in x: on a shaft of one bond length that is 1e-4 of the unit vector, on the shortest
+/// arrow a layout draws less than 1e-3. Without the tolerance such an arrow read from the top to the bottom or from the bottom to
+/// the top by the sign of that last decimal. It is 0.06 of a degree: a shaft that slopes less is drawn as upright (or level).
+pub const ARROW_TEXT_EPS: f64 = 1e-3;
+
+/// The side of the shaft the text of an arrow stands on, for the unit vector (`ux`, `uy`) of the shaft on the screen (y down): the
+/// factor of the normal (`uy`, -`ux`). It is the side that is up on the screen; for a vertical shaft the left one, where a text that
+/// reads from the bottom to the top has its top towards.
+pub fn arrow_text_side(ux: f64, uy: f64) -> f64 {
+    if ux.abs() < ARROW_TEXT_EPS {
+        if uy < 0.0 {
+            1.0
+        } else {
+            -1.0
+        }
+    } else if ux > 0.0 {
+        1.0
+    } else {
+        -1.0
+    }
 }
 
 pub fn width(s: &str, size: f64) -> f64 {
@@ -1038,7 +1062,7 @@ impl Painter<'_> {
                     arrow_text_angle(ux, uy)
                 };
                 if turn != 0.0 {
-                    let up = if ux >= 0.0 { 1.0 } else { -1.0 };
+                    let up = arrow_text_side(ux, uy);
                     let at = (
                         (x + e.0) / 2.0 + uy * f * 0.8 * up,
                         (y + e.1) / 2.0 - ux * f * 0.8 * up,
@@ -1046,7 +1070,7 @@ impl Painter<'_> {
                     self.push(&[ROT as f64, at.0, at.1, turn]);
                 }
                 if !o.runs.is_empty() {
-                    let up = if ux >= 0.0 { 1.0 } else { -1.0 };
+                    let up = arrow_text_side(ux, uy);
                     let (mx, my) = (
                         (x + e.0) / 2.0 + uy * f * 0.8 * up,
                         (y + e.1) / 2.0 - ux * f * 0.8 * up,
@@ -1064,7 +1088,7 @@ impl Painter<'_> {
                     }
                 } else if !o.text.is_empty() {
                     // above the middle of the shaft, on the side that is up on the screen
-                    let up = if ux >= 0.0 { 1.0 } else { -1.0 };
+                    let up = arrow_text_side(ux, uy);
                     let (mx, my) = ((x + e.0) / 2.0, (y + e.1) / 2.0);
                     let off = f * 0.8 * up;
                     self.text(

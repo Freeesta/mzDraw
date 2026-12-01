@@ -261,3 +261,89 @@ fn the_check_measures_the_text_where_it_is_painted() {
         "{c}"
     );
 }
+
+#[test]
+fn a_near_vertical_arrow_reads_from_the_bottom_to_the_top_whatever_the_last_bits_say() {
+    use mzdraw::scene::arrow_text_side;
+    // the unit vector of a vertical shaft on the screen, with noise of either sign in its x part, pointing up and down
+    for uy in [-1.0, 1.0] {
+        for ux in [
+            0.0, 1e-12, -1e-12, 1e-16, -1e-16, 5e-10, -5e-10, 1e-4, -1e-4, 9e-4, -9e-4,
+        ] {
+            assert_eq!(arrow_text_angle(ux, uy), -90.0, "({ux}, {uy})");
+            // on the left of the shaft: the normal (uy, -ux) times the side has a negative x
+            assert!(
+                uy * arrow_text_side(ux, uy) < 0.0,
+                "({ux}, {uy}): the left side"
+            );
+        }
+    }
+    // and a horizontal one with noise in its y part is not turned
+    for uy in [0.0, 1e-12, -1e-12, 1e-4, -9e-4] {
+        assert_eq!(arrow_text_angle(1.0, uy), 0.0);
+        assert_eq!(arrow_text_angle(-1.0, uy), 0.0);
+    }
+    // in the pictures: x2 = x1 + 1e-12 and x2 = x1 - 1e-12, going up and going down, are the exactly vertical arrow to the byte
+    let exact_up = svg_of(&arrow(0.0, 3.0, "+O"));
+    let exact_down = svg_of(&arrow(0.0, -3.0, "+O"));
+    assert!(exact_up.contains("rotate(-90 ") && exact_down.contains("rotate(-90 "));
+    for dx in [1e-12, -1e-12] {
+        let doc = |y2: f64| {
+            json!({"format": "mzdraw/1", "next": 3, "atoms": [], "bonds": [],
+                "objects": [{"id": 1, "t": "arrow", "x": 0, "y": 0, "x2": dx, "y2": y2, "text": "+O"}]})
+        };
+        // the document keeps 4 decimals, so the noise is put where the painter meets it: a scene of a document held in memory
+        for (y2, exact) in [(3.0, &exact_up), (-3.0, &exact_down)] {
+            let mut d = mzdraw::doc::Document::from_json(&doc(y2).to_string()).unwrap();
+            d.objects[0].x2 = dx;
+            let s = mzdraw::svg::to_svg(&d);
+            let cut = |s: &str| s[s.find("<line").unwrap()..].to_string();
+            assert!(cut(&s).contains("rotate(-90 "), "{dx} {y2}: {}", cut(&s));
+            let text_x = |s: &str| attr(&s[s.find("<text").unwrap()..], "x");
+            assert!(
+                (text_x(&s) - text_x(exact)).abs() < 0.011,
+                "{dx} {y2}: the same side as the exact one"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_text_of_a_vertical_arrow_stands_on_its_left_going_up_or_down() {
+    for y2 in [3.0, -3.0] {
+        let s = svg_of(&arrow(0.0, y2, "hydroxylation"));
+        let line = &s[s.find("<line").unwrap()..];
+        let text = &s[s.find("<text").unwrap()..];
+        assert!(
+            attr(text, "x") < attr(line, "x1") - 3.0,
+            "{y2}: the text is left of the shaft"
+        );
+    }
+}
+
+#[test]
+fn the_last_decimal_of_the_document_does_not_turn_a_vertical_text_over() {
+    // a document keeps four decimals: the two ends of an arrow a layout meant vertical can differ by 0.0001 either way. Going up
+    // and going down, leaning by that decimal to the left or to the right, the text reads from the bottom to the top, on the left
+    let exact = svg_of(&arrow(0.0, 1.5, "+O"));
+    let text_x = |s: &str| attr(&s[s.find("<text").unwrap()..], "x");
+    let line_x = |s: &str| attr(&s[s.find("<line").unwrap()..], "x1");
+    for y2 in [1.5, -1.5, 3.0, -3.0] {
+        for x2 in [0.0001, -0.0001, 0.0002, -0.0002] {
+            let s = svg_of(&arrow(x2, y2, "+O"));
+            assert!(
+                s.contains("rotate(-90 "),
+                "({x2}, {y2}): {}",
+                &s[s.find("<line").unwrap()..]
+            );
+            assert!(text_x(&s) < line_x(&s) - 3.0, "({x2}, {y2}): on the left");
+        }
+    }
+    assert!((text_x(&exact) - text_x(&svg_of(&arrow(0.0001, 1.5, "+O")))).abs() < 0.02);
+    // and a level arrow that is off by the last decimal is not turned
+    for y2 in [0.0001, -0.0001] {
+        assert!(!svg_of(&arrow(4.0, y2, "+O")).contains("transform"), "{y2}");
+    }
+    // a real slope, small as it is, is still followed: one part in a hundred
+    assert!(svg_of(&arrow(4.0, 0.04, "+O")).contains("rotate(-0.57 "));
+}

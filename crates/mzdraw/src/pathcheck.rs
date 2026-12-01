@@ -945,11 +945,9 @@ impl TextBox {
         let font = style.metrics(1.0, false).font;
         let (dx, dy) = (o.x2 - o.x, o.y2 - o.y);
         let len = dx.hypot(dy).max(1e-9);
-        // the normal that points up
-        let (mut nx, mut ny) = (-dy / len, dx / len);
-        if ny < 0.0 {
-            (nx, ny) = (-nx, -ny);
-        }
+        // the side the painter puts the text on (`scene::arrow_text_side`, on the screen, y down): the same normal in the document
+        let up = crate::scene::arrow_text_side(dx / len, -dy / len);
+        let (nx, ny) = (-dy / len * up, dx / len * up);
         let off = font * 0.8;
         let (cx, cy) = ((o.x + o.x2) / 2.0 + nx * off, (o.y + o.y2) / 2.0 + ny * off);
         let h = font * 0.85;

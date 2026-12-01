@@ -127,6 +127,10 @@ fn display(d: &Document, ids: &str) -> Display {
             8
         } else if op == scene::RECT {
             6
+        } else if op == scene::ROT {
+            4
+        } else if op == scene::UNROT {
+            1
         } else {
             5
         };
