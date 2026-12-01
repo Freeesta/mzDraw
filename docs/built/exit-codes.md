@@ -24,3 +24,8 @@ Examples: `{"log":[{"op":"nope"}]}` gives `{"error_key":"error.draw2.request","p
 **Tests.** `crates/mzdraw/tests/exit_codes.rs`; golden `tests/data/log/exit-codes.json` (13 refused requests with their exact line and code), wasm == native in `tests/parity.mjs`, which now also holds the CLI to the code the line says, to the newline, and a verdict to 0, 1 or 5.
 
 Not built: the codes of `mzlab-cli mol draw` (another repository: it should take this table); a code for a verdict that a dry run reports as `ok` false by an unreadable import (it stays 1).
+
+## Added with the batch (follow-ups of the batch review)
+
+- `error.draw2.write`: the line `examples/replay --batch` writes on stderr, `{"error_key":"error.draw2.write","params":{"id":0},"class":"refused","exit":1}`, when stdout cannot be written to (a full disk, `/dev/full`) and the batch ends with exit 1; a closed stdout (broken pipe) ends with 0 and no line. It is a CLI key: the page has no text for it. Held through the process by `tests/parity.mjs`.
+- 2 (stdin unreadable) wins over the code of an earlier request of a batch (`batch::run`, `batch::exit_of`).

@@ -508,7 +508,8 @@ fn parse_view(l: &serde_json::Value) -> Result<Vec<ViewStep>, ()> {
 
 /// Whether the value of the request field `view` is one the request reads (for the diagnostic that names the field).
 pub(crate) fn view_valid(v: &serde_json::Value) -> bool {
-    parse_view(v).is_ok()
+    // a null is no view, as `Request::read` takes it
+    v.is_null() || parse_view(v).is_ok()
 }
 
 /// The bytes of a standard-alphabet base64 text; blanks are ignored and the padding is optional. `None` for any other character,
