@@ -58,6 +58,7 @@ pub(crate) fn known(name: &str) -> bool {
                 | "save"
                 | "lonepairs"
                 | "clean"
+                | "core:align"
         )
 }
 
@@ -86,7 +87,7 @@ pub(crate) fn check(name: &str, args: &Value) -> Result<(), &'static str> {
         crate::arrange::parse(name)?;
         return arrange_args(args).map(|_| ());
     }
-    if name == "clean" {
+    if name == "clean" || name == "core:align" {
         return clean_args(args).map(|_| ());
     }
     if name == "pathway:anchor" || name == "pathway:route" {
@@ -415,6 +416,13 @@ pub(crate) fn run(e: &mut Editor, name: &str, args: &Value) -> Result<(), OpErro
             atoms = e.over.sel_atoms.clone();
         }
         return e.clean_up(&atoms);
+    }
+    if name == "core:align" {
+        let mut atoms = clean_args(args).map_err(bad)?;
+        if atoms.is_empty() {
+            atoms = e.over.sel_atoms.clone();
+        }
+        return e.core_align_on(&atoms);
     }
     if name == "pathway:anchor" || name == "pathway:route" {
         let id = pathway_args(name, args).map_err(bad)?;

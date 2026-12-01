@@ -1,0 +1,248 @@
+//! `core:align`: the structures that hold the named core are turned so that the core lies as in the structure it was named in.
+//! Synthetic structures only.
+
+use mzdraw::Editor;
+use serde_json::{json, Value};
+
+fn drawn(text: &str) -> Editor {
+    let mut e = Editor::default();
+    e.import(text).unwrap();
+    e
+}
+
+/// The ids of the atoms of the structure number `n` (from 0, in pool order).
+fn piece(e: &Editor, n: usize) -> Vec<u32> {
+    mzdraw::layout::pieces(e.doc())[n].clone()
+}
+
+/// The direction (degrees, 0 to 360) from the atom `a` to the atom `b`.
+fn direction(e: &Editor, a: u32, b: u32) -> f64 {
+    let (p, q) = (e.doc().atom(a).unwrap(), e.doc().atom(b).unwrap());
+    (q.y - p.y).atan2(q.x - p.x).to_degrees().rem_euclid(360.0)
+}
+
+/// The places of the atoms, in pool order.
+fn places(text: &str) -> Vec<(f64, f64)> {
+    let mut e = Editor::default();
+    e.import(text).unwrap();
+    e.doc().atoms.iter().map(|a| (a.x, a.y)).collect()
+}
+
+fn lengths(e: &Editor) -> Vec<f64> {
+    let d = e.doc();
+    (d.bonds.iter())
+        .map(|b| {
+            let (p, q) = (d.atom(b.a).unwrap(), d.atom(b.b).unwrap());
+            (p.x - q.x).hypot(p.y - q.y)
+        })
+        .collect()
+}
+
+fn same_angle(a: f64, b: f64) -> bool {
+    let d = (a - b).rem_euclid(360.0);
+    !(0.05..=359.95).contains(&d)
+}
+
+/// Three acids, the second and the third turned away by hand: acetic, propanoic and chloroacetic acid.
+fn series() -> Editor {
+    let mut e = drawn("CC(=O)O.CCC(=O)O.ClCC(=O)O");
+    let (second, third) = (piece(&e, 1), piece(&e, 2));
+    e.run_command("rotate:70", &json!({"atoms": second}))
+        .unwrap();
+    e.run_command("rotate:-135", &json!({"atoms": third}))
+        .unwrap();
+    e
+}
+
+#[test]
+fn the_structures_that_hold_the_core_are_turned_to_it_in_one_undo_step() {
+    let mut e = series();
+    let (before, steps) = (e.doc().to_json(), e.session.steps());
+    let (first, second, third) = (piece(&e, 0), piece(&e, 1), piece(&e, 2));
+    let was = (lengths(&e), e.save("smiles").unwrap());
+    let centre = |e: &Editor, ids: &[u32]| {
+        let n = ids.len() as f64;
+        ids.iter().fold((0.0, 0.0), |s, &i| {
+            let a = e.doc().atom(i).unwrap();
+            (s.0 + a.x / n, s.1 + a.y / n)
+        })
+    };
+    // the core: the carboxyl group of the first acid, C(=O)O (its atoms 2, 3, 4 in the pool)
+    let core = first[1..].to_vec();
+    let (c2, c3) = (centre(&e, &second[2..]), centre(&e, &third[2..]));
+    e.run_command("core:align", &json!({"atoms": core}))
+        .unwrap();
+    assert_eq!(e.said, ("draw2.say.coreAligned", "2".to_string()));
+    assert_eq!(e.session.steps(), steps + 1);
+    // the carboxyl carbon to each oxygen points the same way in the three structures
+    for k in [1, 2] {
+        let want = direction(&e, first[1], first[1 + k]);
+        assert!(same_angle(direction(&e, second[2], second[2 + k]), want));
+        assert!(same_angle(direction(&e, third[2], third[2 + k]), want));
+    }
+    // a turn only: every bond as long as it was, the same structures, the first one where it was, the matched atoms of the
+    // others about the centre they had
+    for (l, w) in lengths(&e).iter().zip(&was.0) {
+        assert!((l - w).abs() < 3e-4, "{l} {w}");
+    }
+    assert_eq!(e.save("smiles").unwrap(), was.1);
+    let then = places(&before);
+    let now = places(&e.doc().to_json());
+    assert_eq!(now[..4], then[..4]);
+    let (n2, n3) = (centre(&e, &second[2..]), centre(&e, &third[2..]));
+    assert!((n2.0 - c2.0).abs() < 3e-4 && (n2.1 - c2.1).abs() < 3e-4);
+    assert!((n3.0 - c3.0).abs() < 3e-4 && (n3.1 - c3.1).abs() < 3e-4);
+    // one operation, `atoms.xy`; exact undo and redo; the log replays to the same bytes
+    let log: Value = serde_json::from_str(&e.session.log_json()).unwrap();
+    assert_eq!(log.as_array().unwrap().last().unwrap()["op"], "atoms.xy");
+    let turned = e.doc().to_json();
+    e.undo();
+    assert_eq!(e.doc().to_json(), before);
+    e.redo();
+    assert_eq!(e.doc().to_json(), turned);
+    let mut again = mzdraw::Session::default();
+    again.replay(&e.session.log_json()).unwrap();
+    assert_eq!(again.doc.to_json(), turned);
+    // once more: every structure lies that way already, no undo step
+    let steps = e.session.steps();
+    e.run_command("core:align", &json!({"atoms": core}))
+        .unwrap();
+    assert_eq!(e.said.0, "draw2.say.arrangedSame");
+    assert_eq!((e.doc().to_json(), e.session.steps()), (turned, steps));
+}
+
+#[test]
+fn a_structure_without_the_core_stays_and_the_page_uses_the_selection() {
+    // ethanol has no carboxyl group: it does not move; the order of the names and a name given twice change nothing
+    let mut e = drawn("CC(=O)O.CCO.CCC(=O)O");
+    let (first, second, third) = (piece(&e, 0), piece(&e, 1), piece(&e, 2));
+    e.run_command("rotate:40", &json!({"atoms": second}))
+        .unwrap();
+    e.run_command("rotate:100", &json!({"atoms": third}))
+        .unwrap();
+    let start = e.doc().to_json();
+    let was = places(&start);
+    let core = first[1..].to_vec();
+    e.run_command("core:align", &json!({"atoms": core}))
+        .unwrap();
+    assert_eq!(e.said, ("draw2.say.coreAligned", "1".to_string()));
+    let now = places(&e.doc().to_json());
+    assert_eq!(now[..7], was[..7], "the first and ethanol");
+    assert_ne!(now[7..], was[7..]);
+    let mut other = Editor::default();
+    other.import(&start).unwrap();
+    let mut mixed: Vec<u32> = core.iter().rev().copied().collect();
+    mixed.push(core[0]);
+    other
+        .run_command("core:align", &json!({"atoms": mixed}))
+        .unwrap();
+    assert_eq!(other.doc().to_json(), e.doc().to_json());
+    // the page: the selection is the core
+    let mut page = Editor::default();
+    page.import(&start).unwrap();
+    page.over.sel_atoms = core.clone();
+    page.core_align();
+    assert_eq!(page.doc().to_json(), e.doc().to_json());
+    assert_eq!(page.session.log_json(), other.session.log_json());
+}
+
+#[test]
+fn a_piece_of_an_aromatic_ring_is_found_in_aromatic_rings_only_and_the_configuration_is_kept() {
+    // the core: the ring carbon that carries the chain, its two ring neighbours and the first chain atom of toluene; found in
+    // ethylbenzene, not in methylcyclohexane (its ring bonds are single)
+    let mut e = drawn("Cc1ccccc1.CCc1ccccc1.CC1CCCCC1");
+    let (first, second, third) = (piece(&e, 0), piece(&e, 1), piece(&e, 2));
+    e.run_command("rotate:50", &json!({"atoms": second}))
+        .unwrap();
+    e.run_command("rotate:50", &json!({"atoms": third}))
+        .unwrap();
+    let was = places(&e.doc().to_json());
+    let ring_next: Vec<u32> = (e.doc().bonds.iter())
+        .filter(|b| b.a == first[1] || b.b == first[1])
+        .map(|b| if b.a == first[1] { b.b } else { b.a })
+        .collect();
+    let mut core = vec![first[1]];
+    core.extend(ring_next);
+    e.run_command("core:align", &json!({"atoms": core}))
+        .unwrap();
+    assert_eq!(e.said, ("draw2.say.coreAligned", "1".to_string()));
+    let now = places(&e.doc().to_json());
+    let n = first.len() + second.len();
+    assert_eq!(now[n..], was[n..], "the cyclohexane stays");
+    assert!(same_angle(
+        direction(&e, second[2], second[1]),
+        direction(&e, first[1], first[0])
+    ));
+    // a chiral structure turned to the core keeps its configuration (a turn is no mirror): the same SMILES, the guard silent
+    let mut e = drawn("CC(=O)O.C[C@H](N)C(=O)O");
+    let (first, second) = (piece(&e, 0), piece(&e, 1));
+    e.run_command("rotate:95", &json!({"atoms": second}))
+        .unwrap();
+    let smiles = e.save("smiles").unwrap();
+    e.run_command("core:align", &json!({"atoms": first[1..].to_vec()}))
+        .unwrap();
+    assert_eq!(e.said.0, "draw2.say.coreAligned");
+    assert_eq!(e.save("smiles").unwrap(), smiles);
+}
+
+#[test]
+fn what_is_no_core_is_refused_and_nothing_changes() {
+    let mut e = series();
+    let before = e.doc().to_json();
+    let first = piece(&e, 0);
+    let second = piece(&e, 1);
+    let key = |e: &mut Editor, args: Value| e.run_command("core:align", &args).unwrap_err().key;
+    // one atom, no atom (and nothing selected), atoms that are not joined, atoms of two structures, an atom that is not there
+    assert_eq!(
+        key(&mut e, json!({"atoms": [first[0]]})),
+        "error.draw2.coreAtoms"
+    );
+    assert_eq!(key(&mut e, json!({})), "error.draw2.coreAtoms");
+    assert_eq!(
+        key(&mut e, json!({"atoms": [first[0], first[2]]})),
+        "error.draw2.coreAtoms"
+    );
+    assert_eq!(
+        key(&mut e, json!({"atoms": [first[0], second[0]]})),
+        "error.draw2.coreAtoms"
+    );
+    assert_eq!(
+        key(&mut e, json!({"atoms": [first[0], 999]})),
+        "error.draw2.noAtom"
+    );
+    // a core no other structure holds: the C-Cl bond of the third acid
+    let third = piece(&e, 2);
+    assert_eq!(
+        key(&mut e, json!({"atoms": third[..2].to_vec()})),
+        "error.draw2.coreNone"
+    );
+    // objects are no part of a core: an invalid request
+    assert_eq!(
+        key(&mut e, json!({"atoms": first, "objects": [1]})),
+        "error.draw2.request"
+    );
+    assert_eq!(e.doc().to_json(), before);
+}
+
+#[test]
+fn the_request_route_gives_the_bytes_of_the_editor_and_a_dry_run_writes_nothing() {
+    let e = series();
+    let start = e.doc().to_json();
+    let core = piece(&e, 0)[1..].to_vec();
+    let command = json!({"command": "core:align", "args": {"atoms": core}});
+    let req = json!({"import": start, "commands": [command], "out": "mzdraw"});
+    let out = mzdraw::replay::replay(&req.to_string()).unwrap();
+    let mut by_hand = Editor::default();
+    by_hand.import(&start).unwrap();
+    by_hand
+        .run_command("core:align", &json!({"atoms": core}))
+        .unwrap();
+    assert_eq!(out, by_hand.save("mzdraw").unwrap());
+    let dry = json!({"import": start, "commands": [command], "dry_run": true});
+    let r: Value =
+        serde_json::from_str(&mzdraw::replay::replay(&dry.to_string()).unwrap()).unwrap();
+    assert_eq!(
+        (r["ok"].clone(), r["out"].clone()),
+        (json!(true), Value::Null)
+    );
+}
