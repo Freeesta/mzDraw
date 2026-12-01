@@ -210,8 +210,10 @@ fn escaping_of_the_outline_text_is_deterministic() {
 
 /// The elements and attributes of SVG 1.1 that the writer may use (and `xml:lang`, `role`, `aria-labelledby`, which older readers
 /// ignore).
-const ELEMENTS: [&str; 8] = [
+const ELEMENTS: [&str; 9] = [
     "svg", "title", "desc", "metadata", "line", "text", "polygon", "circle",
+    // the text of a sloped arrow, turned along its shaft (SVG 1.1 container `g` with `transform`)
+    "g",
 ];
 const ATTRIBUTES: &[&str] = &[
     "xmlns",
@@ -246,6 +248,8 @@ const ATTRIBUTES: &[&str] = &[
     "font-style",
     "text-decoration",
     "font-family",
+    // the turn of the text of a sloped arrow (SVG 1.1 `transform="rotate(a x y)"` on a `g`)
+    "transform",
 ];
 
 #[test]

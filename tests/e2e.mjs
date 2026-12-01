@@ -4803,6 +4803,62 @@ try {
     eq(await pg.evaluate("window.MZDRAW.save('mzdraw')"), before, "nothing was added");
     eq(JSON.parse(await pg.evaluate("window.MZDRAW.state()")).notice.what, "5", "the line of the failing edge");
   });
+  // tp-arrow-text-along: the text of a sloped arrow is set along its shaft. The display list carries the turn (op 8 ... op 9, the angle from Rust), the canvas
+  // paints it, the SVG is the golden of tests/data/log/arrow-text.json; by keyboard, by touch and by a pen
+  await step("arrow text along the shaft: a pathway with reaction words is added by keyboard, by touch (Open a file) and by a pen; the SVG is the golden, the display list turns the text of the sloped arrows only, and the ink the canvas painted for it lies along the shaft", async () => {
+    const at = JSON.parse(readFileSync(path.join(root, "tests/data/log/arrow-text.json"), "utf8")).cases[5];
+    const model = JSON.stringify(at.request.commands[0].args.model);
+    // the turns of the display list, each with the font size and the text it turns (walked as the painter walks it)
+    const turns = () => pg.evaluate(`(() => { const d = Array.from(window.MZDRAW.scene()), s = window.MZDRAW.strings ? window.MZDRAW.strings() : null, out = []; let open = null;
+      for (let i = 0; i < d.length;) { const op = d[i];
+        if (op === 8) { open = { x: d[i + 1], y: d[i + 2], a: d[i + 3], n: 0 }; out.push(open); i += 4; }
+        else if (op === 9) { open = null; i += 1; }
+        else if (op === 2) { if (open) { open.n++; open.size = d[i + 3]; } i += 7; }
+        else if (op === 7) { if (open) { open.n++; open.size = d[i + 3]; } i += 13; }
+        else i += op === 1 ? 7 : op === 3 ? 6 : op === 6 ? 8 : 5; }
+      return out; })()`);
+    // the direction of the ink the canvas holds around a turned text, away from the shaft (the principal axis of the dark pixels), in degrees
+    const inkAngle = t => pg.evaluate(t => { const cv = /** @type {HTMLCanvasElement} */ (document.querySelector("#d2-canvas")), dpr = devicePixelRatio || 1, g = cv.getContext("2d");
+      const R = Math.round(4.2 * t.size * dpr), cx = Math.round(t.x * dpr), cy = Math.round(t.y * dpr), im = g.getImageData(cx - R, cy - R, 2 * R + 1, 2 * R + 1).data;
+      const a = t.a * Math.PI / 180, nx = -Math.sin(a), ny = Math.cos(a); let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+      for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { if (x * x + y * y > R * R) continue; const k = 4 * ((y + R) * (2 * R + 1) + x + R);
+        if (im[k + 3] < 128 || im[k] + im[k + 1] + im[k + 2] > 380) continue;
+        if (Math.abs(x * nx + y * ny) > 0.62 * t.size * dpr) continue;                                       // the shaft and what lies beyond it are not the text
+        n++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; }
+      const mx = sx / n, my = sy / n; return [n, 0.5 * Math.atan2(2 * (sxy / n - mx * my), (sxx / n - mx * mx) - (syy / n - my * my)) * 180 / Math.PI]; }, t);
+    const same = async what => {
+      eq(await pg.evaluate("window.MZDRAW.save('svg')"), at.out.svg, what + ": the SVG is the golden");
+      const t = await turns();
+      // three arrows of the four are sloped (the middle one of the fan by a hair): each has its own text turned alone; the horizontal one has none
+      eq([t.length, t.every(x => x.n === 1)], [3, true], what + ": the texts of the three sloped arrows are turned, each alone; the horizontal one is not");
+      const steep = t.filter(x => Math.abs(x.a) > 10);
+      eq([steep.length, steep.map(x => Math.sign(x.a)).sort()], [2, [-1, 1]], what + ": one rises, one falls, and the third is nearly flat");
+      for (const x of steep) { const [n, ink] = await inkAngle(x); assert(n > 40 && Math.abs(ink - x.a) < 8, `${what}: the ink of the text lies along the shaft (${ink.toFixed(1)} for ${x.a.toFixed(1)}, ${n} pixels)`); }
+    };
+    await ctx.close(); ({ ctx, pg, cx, cy } = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, hasTouch: true }));
+    await want(pg, { atoms: 0 });
+    await pg.fill("#d2-text", model); await pg.focus("#d2-add"); await pg.keyboard.press("Enter");
+    await want(pg, { atoms: 39 }); await tool(pg, "fit"); await frames(pg);
+    await same("keyboard"); await shot(pg, "tp-arrow-text-along");                                           // deviceScaleFactor 2
+    // by touch, on a tablet: Open a file is tapped and the model chosen
+    await ctx.close(); ({ ctx, pg, cx, cy } = await context(browser, { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }));
+    await want(pg, { atoms: 0 });
+    const ob = await pg.locator('[data-testid="d2-open"]').boundingBox();
+    const [chooser] = await Promise.all([pg.waitForEvent("filechooser"), pg.touchscreen.tap(ob.x + ob.width / 2, ob.y + ob.height / 2)]);
+    await chooser.setFiles({ name: "pathway.json", mimeType: "application/json", buffer: Buffer.from(model) });
+    await want(pg, { atoms: 39 }); await tool(pg, "fit"); await frames(pg);
+    await same("touch"); await shot(pg, "tp-arrow-text-along-tablet");
+    // by a pen: the Add button pressed with a pen
+    await ctx.close(); ({ ctx, pg, cx, cy } = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, hasTouch: true }));
+    await want(pg, { atoms: 0 });
+    await pg.fill("#d2-text", model);
+    const cdp = await pg.context().newCDPSession(pg);
+    await reveal(pg, "#d2-add"); await pg.focus("#d2-add"); await frames(pg);
+    const bb = await pg.locator("#d2-add").boundingBox(), px = bb.x + bb.width / 2, py = bb.y + bb.height / 2;
+    for (const [type, buttons] of [["mouseMoved", 0], ["mousePressed", 1], ["mouseReleased", 0]]) await cdp.send("Input.dispatchMouseEvent", { type, x: px, y: py, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+    await want(pg, { atoms: 39 }); await tool(pg, "fit"); await frames(pg);
+    await same("pen");
+  });
   await step("TP table says what it left empty: a salt, a charged structure and an adduct the engine lacks are three notes in words, and the file is still written", async () => {
     await tool(pg, "clear"); await want(pg, { atoms: 0 });
     await pg.fill("#d2-text", tp9Bad); await pg.focus("#d2-add"); await pg.keyboard.press("Enter");
