@@ -614,6 +614,18 @@ pub fn replay_with(
 
 /// Like `replay_with`, with every engine the bridge has (`Engines`): `display.cip` draws the labels of `engines.cip`.
 pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, ReplayError> {
+    replay_carrying(request, n, engines, None)
+}
+
+/// Like `replay_engines`; when `carry` is given it is set to the document the request leaves (`Document::to_json`, after the log, the
+/// commands, the paste, the events and the keys) so that a batch can start the next request from it (`crate::batch`). It is left
+/// alone by a request that has no drawing (a `diff`, a `feedback`) and by one that is refused.
+pub fn replay_carrying(
+    request: &str,
+    n: u64,
+    engines: Engines,
+    carry: Option<&mut Option<String>>,
+) -> Result<Reply, ReplayError> {
     let engine = engines.measure;
     let fail = ReplayError::key;
     let r =
@@ -764,6 +776,9 @@ pub fn replay_engines(request: &str, n: u64, engines: Engines) -> Result<Reply, 
             return Err(e);
         }
         flags.push(e.key_over(&k.key, k.mods, k.hover, k.focus));
+    }
+    if let Some(slot) = carry {
+        *slot = Some(e.doc().to_json());
     }
     if let Some((kind, with_log, agent, lang)) = &r.feedback {
         let log = e.session.log_json();
