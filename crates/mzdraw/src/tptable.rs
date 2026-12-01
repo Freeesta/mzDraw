@@ -61,7 +61,7 @@ use std::collections::{BTreeSet, HashMap};
 pub const FORMAT: &str = "tptable/1";
 
 /// The columns of the table, in the order they are written.
-pub const COLUMNS: [&str; 15] = [
+pub const COLUMNS: [&str; 16] = [
     "tp_id",
     "parent_id",
     "generation",
@@ -77,6 +77,7 @@ pub const COLUMNS: [&str; 15] = [
     "mass_diff",
     "level",
     "identifier",
+    "reaction",
 ];
 
 /// The columns that are computed from the drawing and never read back by the importer.
@@ -249,6 +250,8 @@ pub fn build_with(
     let pos: HashMap<usize, usize> = seq.iter().enumerate().map(|(i, s)| (s.0, i)).collect();
     // the parents of each structure: the structures an anchored arrow leaves
     let mut parents: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); n];
+    // the reaction type the text of the arrow of a pair names (`pathcheck::reaction_of`); the first arrow of a pair, by id, decides
+    let mut reactions: HashMap<(usize, usize), (u32, String)> = HashMap::new();
     for o in &doc.objects {
         if o.t == ObjKind::Arrow
             && o.from != 0
@@ -257,6 +260,9 @@ pub fn build_with(
             && p != c
         {
             parents[c].insert(p);
+            if reactions.get(&(p, c)).is_none_or(|r| o.id < r.0) {
+                reactions.insert((p, c), (o.id, crate::pathcheck::reaction_of(&o.text)));
+            }
         }
     }
     let ix: HashMap<u32, &Atom> = doc.atoms.iter().map(|a| (a.id, a)).collect();
@@ -431,6 +437,9 @@ pub fn build_with(
             if let Some((a, b)) = mass[p].zip(mass[k]) {
                 row[12] = shift4(b - a);
             }
+            if let Some(r) = reactions.get(&(p, k)) {
+                row[15] = r.1.clone();
+            }
             table.rows.push(row);
         }
     }
@@ -491,7 +500,7 @@ fn field_csv(s: &str) -> String {
 /// The columns of free text, whose cells a spreadsheet must not read as a formula, and the two columns typed as numbers (`mz_obs`, `rt`),
 /// guarded when what is there is not a number (a field of an SDF is any text). A number never starts with `'`, so `unguard` on
 /// those two columns changes only what the writer guarded.
-const TEXT: [usize; 5] = [0, 1, 6, 13, 14];
+const TEXT: [usize; 6] = [0, 1, 6, 13, 14, 15];
 const TYPED_NUMBER: [usize; 2] = [8, 10];
 
 /// Whether the CSV writer puts a guard `'` before a text cell: it starts with `=`, `+`, `-` or `@` (a spreadsheet reads it as a
