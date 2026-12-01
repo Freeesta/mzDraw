@@ -8,6 +8,7 @@ pub mod batch;
 pub mod bonddisp;
 pub mod brand;
 pub mod build;
+pub mod buttons;
 pub mod cdx;
 pub mod cdxml;
 pub mod cip;

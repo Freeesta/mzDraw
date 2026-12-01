@@ -308,14 +308,12 @@ function refresh() {
   colourState(st);
   propsState(st);
   textBar(st);
+  // which buttons stay pressed while in use, which the state can refuse, and which are so now: the module says (`buttons/1`)
+  const bt = JSON.parse(ed.buttons());
   for (const b of document.querySelectorAll("button[data-cmd]")) {
     const c = /** @type {HTMLElement} */ (b).dataset.cmd || "";
-    if (c.includes(":") || ["select", "erase", "arrow", "plus", "chain", "lonepair"].includes(c)) b.setAttribute("aria-pressed", String(c === st.tool));
-    if (c === "move-here") b.setAttribute("aria-pressed", String(st.moveHere));
-    if (c === "undo") /** @type {HTMLButtonElement} */ (b).disabled = !st.undo;
-    if (c === "redo") /** @type {HTMLButtonElement} */ (b).disabled = !st.redo;
-    if (c === "copy" || c === "cut" || c === "duplicate") /** @type {HTMLButtonElement} */ (b).disabled = !st.selected;
-    if (c === "paste") /** @type {HTMLButtonElement} */ (b).disabled = !st.clip;
+    if (bt.toggles.includes(c)) b.setAttribute("aria-pressed", String(bt.pressed.includes(c)));
+    if (bt.gated.includes(c)) /** @type {HTMLButtonElement} */ (b).disabled = bt.disabled.includes(c);
     // what "Label arrows" writes now, and what that means, as the module says (the choice is the scheme's, else the Preferences'); the tooltip stays the catalog's
     if (c === "pathway-label") b.setAttribute("aria-description", t(st.labels.now, { adduct: st.labels.adduct }));
   }

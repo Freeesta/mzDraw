@@ -41,6 +41,7 @@ Routes: **field** (a request field, a `commands` item, an `out`), **ops** (the p
 | `scene`, `strings`, `state` | page-only | the display list and the panel state the page paints; the picture is `out: svg`, the outline `out: digest`, the checks `out: std` |
 | `unsaved_guard`, `unsaved_choice`, `mark_saved`, `unsaved_format` | field | `dirty` of `draw-result/1`, the command `save`; the question "Save changes?" is page-only |
 | `save_plan`, `save_plans`, `export_notes` | field | `out` `save-plans` answers the same plans (`save-plans/1`: format, how, file name, media type, the default of one click, the clipboard text); what an export leaves out is `lost` of `draw-result/1`; handing the file to the browser is page-only |
+| `buttons` | field | `out` `buttons` answers the same document (`buttons/1`: what the command palettes hold, the buttons pressed and disabled now); golden `tests/data/log/buttons.json` |
 | `saved_summary` | page-only | what an autosaved document holds, asked once at start by the page |
 
 ## Not done

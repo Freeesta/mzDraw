@@ -438,6 +438,13 @@ pub fn save(kind: &str) -> Result<String, JsValue> {
     })
 }
 
+/// `buttons/1` (`mzdraw::buttons`): what the command palettes hold (static) and the commands whose button is pressed or disabled
+/// now. The page builds its palettes from it and paints the two lists after every change.
+#[wasm_bindgen]
+pub fn buttons() -> String {
+    with(|p| p.editor.buttons_json())
+}
+
 /// How `what` is saved, as JSON `{"button","format","how","name","type"}` (`saveplan::Plan`): `how` is `text` (the page
 /// downloads `save(format)`), `pdf` (`save_pdf()`) or `png` (`png_plan()`, drawn by the page, `png_finish`). The empty text is
 /// what one click on Save writes (`export.default`). The page holds no table of formats: it asks here.
