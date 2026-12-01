@@ -5386,6 +5386,56 @@ try {
       await pg.focus("#d2-canvas");
       await pg.keyboard.press("m"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms[1].lab === 'Me'");
     });
+    // speed-01: sprout keys: Alt + an element letter sprouts that element from the atom under the pointer (or in focus), `=` a carbonyl oxygen
+    const els = async () => (await doc()).atoms.map(a => a.el).join("");
+    const bondOf = async (a, b) => (await doc()).bonds.find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+    await step("sprout keys by mouse: what a click draws is under the pointer at once, Alt+O sprouts an oxygen from it; over the other atom = adds a carbonyl oxygen and Alt+O a hydroxyl; a key with no valence left is refused; one undo step each; the help lists the keys", async () => {
+      await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "bond:1");
+      await pg.mouse.click(cx, cy); await want(pg, { atoms: 2, bonds: 1 });
+      const first = await doc();
+      await pg.keyboard.press("Alt+o"); await want(pg, { atoms: 3, bonds: 2 });                    // no pointer move since the click
+      eq(await els(), "CCO");
+      assert(await bondOf(first.atoms[0].id, (await doc()).atoms[2].id), "the oxygen is on the atom under the pointer");
+      eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.sprout', { what: 'O' })"));
+      const [x, y] = await atomPx(first.atoms[1].id); await pg.mouse.move(x, y, { steps: 3 });
+      await pg.keyboard.press("="); await want(pg, { atoms: 4, bonds: 3 });
+      eq((await bondOf(first.atoms[1].id, (await doc()).atoms[3].id)).o, 2);
+      eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.sproutDouble', { what: 'O' })"));
+      await pg.keyboard.press("Alt+o"); await want(pg, { atoms: 5, bonds: 4 });
+      eq(await els(), "CCOOO");
+      await shot(pg, "sprout-keys");
+      await pg.keyboard.press("="); await until(pg, "JSON.parse(window.MZDRAW.state()).error === 'error.draw2.hotValence'"); await want(pg, { atoms: 5 });
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 4, bonds: 3 });                 // one undo step per key
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 3, bonds: 2 });
+      // with a ring tool active the keys still act (they pick no tool), and the tool stays
+      await pg.keyboard.press("Alt+Shift+C"); await want(pg, { atoms: 4, bonds: 3 });
+      eq(await els(), "CCOCl");
+      await tool(pg, "ring:6"); await pg.mouse.move(x, y, { steps: 3 }); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Alt+n"); await want(pg, { atoms: 5, bonds: 4, tool: "ring:6" });
+      const rows = await pg.locator("#d2-hotkeys tr").evaluateAll(r => r.map(x => x.textContent));
+      assert(rows.some(t => t.startsWith("=")) && rows.some(t => t.startsWith("Alt+O")) && rows.some(t => t.startsWith("Alt+Shift+C")), "the sprout keys are in the help");
+    });
+    await step("sprout keys by keyboard alone: Enter twice draws a bond, Alt+O and = decorate the focused atom and the focus stays on it; ethanol in four keys, acetic acid in five", async () => {
+      await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "select");
+      await pg.mouse.move(5, 5); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Enter"); await pg.keyboard.press("Enter"); await want(pg, { atoms: 2, bonds: 1, focus: 2 });
+      await pg.keyboard.press("Alt+o"); await want(pg, { atoms: 3, bonds: 2, focus: 2 });
+      eq((await pg.evaluate("window.MZDRAW.save('smiles')")).trim(), "CCO");
+      await pg.keyboard.press("="); await want(pg, { atoms: 4, bonds: 3, focus: 2 });
+      eq((await pg.evaluate("window.MZDRAW.save('smiles')")).trim(), "CC(O)=O");
+      await pg.keyboard.press("Alt+f"); await until(pg, "JSON.parse(window.MZDRAW.state()).error === 'error.draw2.hotValence'"); await want(pg, { atoms: 4 });
+    });
+    await step("sprout keys by touch and pen: a tap is no hover, so Alt+O after a tap adds nothing; a pen that hovers over an atom is a pointer over it, so = adds the carbonyl oxygen", async () => {
+      await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "bond:1");
+      await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 2, bonds: 1 }); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Alt+o"); await pg.keyboard.press("=");
+      eq(await els(), "CC");
+      const cdp = await ctx.newCDPSession(pg), [x, y] = await atomPx((await doc()).bonds[0].b);
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, pointerType: "pen", button: "none", buttons: 0 });
+      await pg.focus("#d2-canvas");
+      await pg.keyboard.press("="); await want(pg, { atoms: 3, bonds: 2 });
+      eq(await els(), "CCO");
+    });
   }
 
   await ctx.close();

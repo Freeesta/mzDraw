@@ -702,6 +702,8 @@ function events() {
     ask(f, e);                                                // a finger or a pen held still, the secondary button released in place
   });
   cv.addEventListener("pointercancel", e => { after(send(3, e)); });       // taken away by the system: nothing is committed
+  // the pointer is off the canvas: the module forgets what was under it; only the highlight can change, so only a repaint follows
+  cv.addEventListener("pointerleave", e => { if (send(4, e) & REPAINT) paint(); });
   // no menu of the browser on the canvas or on our menu: the event is cancelled and nothing else is decided here
   cv.addEventListener("contextmenu", e => e.preventDefault());
   cv.addEventListener("wheel", e => { e.preventDefault(); const [x, y] = at(e); after(ed.zoom(x, y, e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
