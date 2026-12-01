@@ -13,6 +13,8 @@
 //   ["click", x, y]       press and release (a tap with touch)                         1 action
 //   ["drag", x0, y0, x1, y1]   press, move, release                                    1 action
 //   ["key", K]            one key on the canvas ("Enter", "Shift+Enter", "o", "Ctrl+z")  1 action
+//   ["move", x, y]        the pointer moves there without pressing (a hover key acts on what is under it)   no action (the protocol
+//                         counts presses, drags and keys; the move is inside the timed window)
 //   (a path may carry "set": ["section.key=value", ...]: settings applied before its first step, not counted as actions)
 //   ["type", TEXT]        text typed into the field the last key opened, committed with Enter   1 action
 // Times are wall-clock of the page (the harness adds a few ms per step); a snapshot of the drawing after every step is taken outside
@@ -67,6 +69,8 @@ const wantObjects = t => (t.objects || []).map(o => `${o.t}|${o.text || ""}` + (
 const tasks = JSON.parse(readFileSync(path.join(data, "tasks.json"), "utf8")).tasks;
 const paths = JSON.parse(readFileSync(arg("paths", path.join(data, "mzdraw.json")), "utf8")).tasks;
 const agentPatches = JSON.parse(readFileSync(path.join(data, "agent.json"), "utf8")).tasks;
+// the same tasks drawn with the shorthand operations (`chain`, `sprout`: no coordinates to compute); a row `"variant": "short"` each
+const agentShort = JSON.parse(readFileSync(path.join(data, "agent-short.json"), "utf8")).tasks;
 const selected = tasks.filter(t => !ONLY || t.id === ONLY);
 if (!selected.length) die(2, `no task ${ONLY}`);
 
@@ -133,6 +137,7 @@ async function play(pg, cdp, cx, cy, step, touch) {
     }
     await press(sel);
   }
+  else if (kind === "move") { if (touch) throw new Error("a finger does not hover: no move step in a touch path"); await pg.mouse.move(cx + a[0], cy + a[1]); }
   else if (kind === "focus") await pg.evaluate("document.getElementById('d2-canvas').focus()");
   else if (kind === "click") { if (touch) await pg.touchscreen.tap(cx + a[0], cy + a[1]); else await pg.mouse.click(cx + a[0], cy + a[1]); }
   else if (kind === "drag") {
@@ -146,6 +151,8 @@ async function play(pg, cdp, cx, cy, step, touch) {
   return extra;
 }
 const isTool = s => s[0] === "tool";
+/** the actions of a path: every step but the pointer moves */
+const actionsOf = task => task.steps.filter(s => s[0] !== "move").length;
 
 const browser = await chromium.launch();
 const errs = [];
@@ -190,12 +197,12 @@ for (const t of selected) {
   const list = entry ? [[null, entry], ...Object.entries(entry.variants || {})] : [[null, null]];
   for (const [variant, task] of list) {
     const label = variant ? `${t.id}/${variant}` : t.id;
-    if (!task || !want.id) { failed.push(label); rows.push({ task: t.id, ...(variant ? { variant } : {}), actions: task ? task.steps.length : 0, ms_median: null, ok: false }); console.error(`${label}: ${task ? "target not readable" : "no path"}`); continue; }
+    if (!task || !want.id) { failed.push(label); rows.push({ task: t.id, ...(variant ? { variant } : {}), actions: task ? actionsOf(task) : 0, ms_median: null, ok: false }); console.error(`${label}: ${task ? "target not readable" : "no path"}`); continue; }
     const touch = task.pointer === "touch";
     const ms = []; let ok = true, last = null;
     for (let i = 0; i < RUNS; i++) { last = await run(task, want, touch); if (!last.reached) { ok = false; break; } ms.push(last.ms); }
     if (!ok) { failed.push(label); console.error(`${label}: the path does not reach the target (ends at ${last.final})`); }
-    rows.push({ task: t.id, ...(variant ? { variant } : {}), pointer: variant === "keyboard" ? "keyboard" : task.pointer || "mouse", actions: task.steps.length + (last ? last.extra : 0), ms_median: ok ? round(median(ms), 1) : null, ok });
+    rows.push({ task: t.id, ...(variant ? { variant } : {}), pointer: variant === "keyboard" ? "keyboard" : task.pointer || "mouse", actions: actionsOf(task) + (last ? last.extra : 0), ms_median: ok ? round(median(ms), 1) : null, ok });
   }
 }
 await browser.close();
@@ -204,16 +211,17 @@ if (errs.length) console.error("page errors:\n" + errs.join("\n"));
 
 // the agent half: the patch of every task replayed natively, no browser
 const agent = [];
-for (const t of selected) {
-  const patch = agentPatches[t.id], want = { id: targetIdentity(t), objects: wantObjects(t) };
-  if (!patch || !want.id) { failed.push(t.id + " (agent)"); console.error(`${t.id}: no agent patch or target not readable`); continue; }
+for (const [t, variant] of selected.flatMap(t => [[t, null], ...(agentShort[t.id] ? [[t, "short"]] : [])])) {
+  const patch = variant ? agentShort[t.id] : agentPatches[t.id], want = { id: targetIdentity(t), objects: wantObjects(t) };
+  const label = t.id + (variant ? "/" + variant : "");
+  if (!patch || !want.id) { failed.push(label + " (agent)"); console.error(`${label}: no agent patch or target not readable`); continue; }
   const request = JSON.stringify({ log: patch, out: "smiles" }), requestDoc = JSON.stringify({ log: patch, out: "mzdraw" });
   const times = []; let r = null;
   for (let i = 0; i < AGENT_RUNS; i++) { const t0 = performance.now(); r = native(replayBin, request); times.push(performance.now() - t0); }
   const doc = native(replayBin, requestDoc);
   const ok = r.status === 0 && doc.status === 0 && identities([r.stdout])[0] === want.id && JSON.stringify(objectsOf(JSON.parse(doc.stdout))) === JSON.stringify(want.objects);
-  if (!ok) { failed.push(t.id + " (agent)"); console.error(`${t.id}: the agent patch does not reach the target (${r.stdout} ${r.stderr})`); }
-  agent.push({ task: t.id, ops: patch.length, bytes: Buffer.byteLength(JSON.stringify({ log: patch })), ms_median: round(median(times), 1), ok });
+  if (!ok) { failed.push(label + " (agent)"); console.error(`${label}: the agent patch does not reach the target (${r.stdout} ${r.stderr})`); }
+  agent.push({ task: t.id, ...(variant ? { variant } : {}), ops: patch.length, bytes: Buffer.byteLength(JSON.stringify({ log: patch })), ms_median: round(median(times), 1), ok });
 }
 
 const commit = (() => { const r = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }); return r.status === 0 ? r.stdout.trim() : "unknown"; })();
