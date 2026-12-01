@@ -270,6 +270,7 @@ fn the_table_has_no_clash_and_every_row_is_valid() {
             Cmd::Element(el) => {
                 panic!("{el}: an element is set by its letter, not by a row of the table")
             }
+            Cmd::Charge(d) => panic!("{d}: a charge is set by + and -, not by a row of the table"),
             Cmd::Sprout(el, o) => {
                 assert!(mzlab_mol::is_element(el), "{el}");
                 assert!((1..=3).contains(&o) && h.target == Target::Atom && h.focus);
@@ -967,4 +968,68 @@ fn the_ring_keys_draw_ring_systems_by_the_keyboard_alone() {
         (7, 7),
         "R on the bond just walked: fused (four new atoms, five new bonds)"
     );
+}
+
+#[test]
+fn plus_and_minus_set_the_charge_of_the_atom_under_the_pointer() {
+    let mut e = from("CCN");
+    let n = e.doc().atoms.iter().find(|a| a.el == "N").unwrap().id;
+    let c = e.doc().atoms[0].id;
+    // over an atom, with the select tool: one more, one less, one undo step each, said with the new charge
+    let said = one_step(&mut e, "+", 0, (true, n));
+    assert_eq!(said, ("draw2.say.charge", "1".to_string()));
+    assert_eq!(e.doc().atom(n).unwrap().chg, 1);
+    one_step(&mut e, "-", 0, (true, c));
+    one_step(&mut e, "-", 0, (true, c));
+    assert_eq!(e.doc().atom(c).unwrap().chg, -2);
+    // the key typed with Shift (a layout where + is a shifted key) is the same key
+    e.key_over("+", SHIFT, Some((true, c)), None);
+    assert_eq!(e.doc().atom(c).unwrap().chg, -1);
+    // the plain single-bond tool, the tool the page starts with, takes them too
+    e.set_tool("bond:1");
+    e.key_over("+", 0, Some((true, c)), None);
+    assert_eq!(
+        (e.doc().atom(c).unwrap().chg, e.tool.name()),
+        (0, "bond:1".to_string())
+    );
+    // with any other tool the keys pick the charge tools, over an atom as over nothing, and change nothing
+    for tool in ["ring:6", "charge:+", "atom:N", "erase", "bond:2"] {
+        e.set_tool(tool);
+        let before = saved(&e);
+        e.key_over("-", 0, Some((true, n)), None);
+        assert_eq!(
+            (saved(&e), e.tool.name()),
+            (before, "charge:-".to_string()),
+            "{tool}"
+        );
+    }
+    e.set_tool("select");
+    let before = saved(&e);
+    e.key("+", 0);
+    assert_eq!((saved(&e), e.tool.name()), (before, "charge:+".to_string()));
+    // the focused atom comes first, as for the letters of the elements, with any tool, and the focus is said
+    e.set_tool("ring:6");
+    let f = e.key_over("+", 0, Some((true, c)), Some((n, None)));
+    assert_eq!(f & (CHANGED | FOCUS), CHANGED | FOCUS);
+    assert_eq!(
+        (e.doc().atom(n).unwrap().chg, e.doc().atom(c).unwrap().chg),
+        (2, 0)
+    );
+    // the repeat key does it again: on the atom under the pointer, and on a selection as one step
+    e.set_tool("select");
+    e.key("escape", 0);
+    e.key_over("-", 0, Some((true, n)), None);
+    e.key_over("g", 0, Some((true, c)), None);
+    assert_eq!(
+        (e.doc().atom(n).unwrap().chg, e.doc().atom(c).unwrap().chg),
+        (1, -1)
+    );
+    let ids: Vec<u32> = e.doc().atoms.iter().map(|a| a.id).collect();
+    e.over.sel_atoms = ids.clone();
+    let log = e.session.log_json();
+    e.key("g", 0);
+    let charges: Vec<i8> = e.doc().atoms.iter().map(|a| a.chg).collect();
+    assert_eq!(charges, [-2, -1, 0]);
+    assert!(e.undo() > 0);
+    assert_eq!(e.session.log_json(), log, "one step for the three atoms");
 }

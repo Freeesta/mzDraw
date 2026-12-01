@@ -6015,6 +6015,42 @@ try {
       await pg.focus("#d2-canvas");
       await pg.keyboard.press("Shift+R"); await want(pg, { atoms: 6, bonds: 6 });                    // fused on the bond
     });
+    // speed-04: + and - set the charge of the atom under the pointer (the focused atom first, as before)
+    await step("hover charges by mouse and keyboard: + over an atom and - over another with the select tool, one undo step each; with the ring tool the same key picks the charge tool and changes nothing; the focused atom takes + with any tool", async () => {
+      await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "chain");
+      await pg.mouse.click(cx, cy); await want(pg, { atoms: 3, bonds: 2 }); await tool(pg, "select");
+      const first = await doc(), chg = async () => (await doc()).atoms.map(a => a.chg || 0);
+      await pg.mouse.move(...await atomPx(first.atoms[0].id), { steps: 3 }); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("+"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms[0].chg === 1");
+      eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.charge', { what: '1' })"));
+      await pg.mouse.move(...await atomPx(first.atoms[2].id), { steps: 3 });
+      await pg.keyboard.press("-"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms[2].chg === -1");
+      eq(await chg(), [1, 0, -1]);
+      await shot(pg, "hover-charges");
+      await pg.keyboard.press("Control+z"); eq(await chg(), [1, 0, 0]);                              // one undo step per key
+      // a ring tool: the key picks the charge tool, the atom under the pointer is as it was
+      await tool(pg, "ring:6"); await pg.mouse.move(...await atomPx(first.atoms[2].id), { steps: 3 }); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("-"); await want(pg, { tool: "charge:-" });
+      eq(await chg(), [1, 0, 0]);
+      // the keyboard: the focused atom takes the key with any tool, the pointer elsewhere
+      await pg.mouse.move(cx + 300, cy + 200, { steps: 3 }); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Home"); await want(pg, { focus: 1 });
+      await pg.keyboard.press("+"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms[0].chg === 2");
+      await pg.keyboard.press("Escape");
+    });
+    await step("hover charges by touch and pen: a tap is no hover, so + after a tap picks the charge tool; a pen that hovers over an atom is a pointer over it, so + charges it", async () => {
+      await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "bond:1");
+      await palmOver(pg, penAt);                            // the pen of a step before
+      await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 2, bonds: 1 }); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("+"); await want(pg, { tool: "charge:+" });
+      eq((await doc()).atoms.map(a => a.chg || 0), [0, 0]);
+      await tool(pg, "select");
+      const cdp = await ctx.newCDPSession(pg), [x, y] = await atomPx((await doc()).bonds[0].b);
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, pointerType: "pen", button: "none", buttons: 0 });
+      penAt = await pg.evaluate("performance.now()");
+      await pg.focus("#d2-canvas");
+      await pg.keyboard.press("+"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms[1].chg === 1");
+    });
     // speed-03: the repeat key G does the last key command again, on the object under the pointer or on the whole selection (one step)
     await step("repeat key by mouse: N over an atom, G over another sets it too; with every atom selected and the pointer over nothing G sets them all in one undo step; 2 over a bond then G over another; the help names the key", async () => {
       await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "chain");
