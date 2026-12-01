@@ -44,22 +44,13 @@ fn lines(svg: &str) -> Vec<(f64, f64, f64, f64)> {
         .collect()
 }
 
-/// Whether two segments cross properly (an interior point of both).
-fn cross(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
-    let side = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| {
-        (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)
-    };
-    let (a1, a2, b1, b2) = ((a.0, a.1), (a.2, a.3), (b.0, b.1), (b.2, b.3));
-    side(b1, b2, a1) * side(b1, b2, a2) < -1e-12 && side(a1, a2, b1) * side(a1, a2, b2) < -1e-12
-}
-
 /// How many pairs of lines of the drawing cross.
 fn crossings(svg: &str) -> usize {
     let l = lines(svg);
     let mut n = 0;
     for i in 0..l.len() {
         for j in i + 1..l.len() {
-            n += usize::from(cross(l[i], l[j]));
+            n += usize::from(mzdraw::geom::segments_cross(l[i], l[j]));
         }
     }
     n
