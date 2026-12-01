@@ -4354,6 +4354,90 @@ try {
       }
     }
   });
+  // short pages (a phone in landscape): the general tools palette takes fewer places along its column and more columns, so it stays under the top bar
+  await step("panels on a short page: at 844x390, 700x320 and 568x320 (finger and mouse), in the band 900x400, 900x430, 900x440 and at 650x320 the tools palette has the rows the module answers, no two panels or palettes overlap and each stays inside the page; Tab reaches the palette and the arrows its last place; a tool is picked by a tap, a click, the keyboard and a pen, and a bond is drawn on the canvas left; 1280x800 keeps eight rows", async () => {
+    // a tall page keeps the two columns of eight
+    {
+      const c = await context(browser, { viewport: { width: 1280, height: 800 } });
+      try {
+        eq(JSON.parse(await c.pg.evaluate("window.MZDRAW.palettes(innerWidth, innerHeight, '')")).rows, 8);
+        eq(await c.pg.evaluate("getComputedStyle(document.querySelector('.items.general')).getPropertyValue('--rows').trim()"), "8");
+        const tall = await c.pg.evaluate("[...document.querySelectorAll('.items.general > button')].map(b => { const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; })");
+        eq([tall.length, tall.every(Boolean)], [16, true], "1280x800: the sixteen places are in view");
+      } finally { await c.ctx.close(); }
+    }
+    // each page with the rows the module must answer: the three short pages with a finger and with a mouse; the band where the column
+    // of eight stops fitting (on a finger the top row is 62 px, so eight places need a page of 434 px: 400 and 430 get 6, 440 gets 8);
+    // a page just wider than the 600 px under which the palette lies along the top (650 wide: it stands, 4 rows)
+    for (const [w, h, touch, expect] of [[844, 390, true, 6], [844, 390, false, 6], [700, 320, true, 4], [700, 320, false, 4], [568, 320, true, 8], [568, 320, false, 8],
+      [900, 400, true, 6], [900, 430, true, 6], [900, 440, true, 8], [650, 320, true, 4]]) {
+      for (const collapsed of [false, true]) {
+        const c = await context(browser, { viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: touch });
+        try {
+          const { pg } = c;
+          await pg.click('[data-testid="d2-palettes"]');
+          for (const id of ["structure", "style", "data", "annotation", "check", "keys"]) {
+            const shown = `[data-testid="d2-menu-hidden-${id}"]`, fold = `[data-testid="d2-menu-collapsed-${id}"]`;
+            if (!(await pg.isChecked(shown))) await pg.check(shown);
+            if ((await pg.isChecked(fold)) !== collapsed) await pg.setChecked(fold, collapsed);
+          }
+          await pg.keyboard.press("Escape"); await frames(pg);
+          const boxes = await pg.evaluate("[...document.querySelectorAll('.pal')].filter(e => !e.hidden).map(e => { const r = e.getBoundingClientRect(); return [e.dataset.pal, r.left, r.top, r.right, r.bottom]; })");
+          eq(boxes.length, await pg.evaluate("document.querySelectorAll('.pal').length"), `${w}x${h}: every palette is in view`);
+          const over = [];
+          for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+            const [a, b] = [boxes[i], boxes[j]];
+            if (a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5 && a[2] < b[4] - 0.5 && b[2] < a[4] - 0.5) over.push(`${a[0]} x ${b[0]}`);
+          }
+          eq(over, [], `${w}x${h} touch=${touch} collapsed=${collapsed}: panels overlap`);
+          eq(boxes.filter(b => b[1] < -0.5 || b[2] < -0.5 || b[3] > w + 0.5 || b[4] > h + 0.5).map(b => b[0]), [], `${w}x${h}: a panel leaves the page`);
+          // the rows are the module's: fewer than the eight of a tall page, every place still a 44 px target, all sixteen in view
+          const arranged = JSON.parse(await pg.evaluate("window.MZDRAW.palettes(innerWidth, innerHeight, '')")), rows = arranged.rows;
+          // (on a page too narrow for the side column the module lays the palette along the top: there the places follow the width,
+          // so 568x320 keeps 8 along and two lines; a drawer or one scrolling strip for such pages is a row of docs/plan/queue.md, not built)
+          const lies = arranged.palettes.find(p => p.id === "tools").horizontal;
+          eq(rows, expect, `${w}x${h} touch=${touch}: rows`);
+          eq(lies, w < 600, `${w}x${h}: the palette lies only on the narrow page`);
+          eq(await pg.evaluate("getComputedStyle(document.querySelector('.items.general')).getPropertyValue('--rows').trim()"), String(rows));
+          const places = await pg.evaluate("[...document.querySelectorAll('.items.general > button')].map(b => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth]; })");
+          eq(places.length, 16); eq(places.filter(p => p[0] < 44 || p[1] < 44 || !p[2]), [], `${w}x${h}: a place is small or out of view`);
+          // the keyboard walks the palette to its last place (the arrow the module names for this palette), which takes the focus in view
+          // (a palette is one tab stop: Tab goes from the top of the page to the palette, then the arrows walk its places)
+          {
+            const next = await pg.evaluate("document.querySelector('.pal[data-pal=tools]').dataset.next");
+            await pg.evaluate("document.activeElement && document.activeElement.blur()");
+            let tabs = 0;
+            for (; tabs < 80 && !(await pg.evaluate("!!document.activeElement.closest('.items.general')")); tabs++) await pg.keyboard.press("Tab");
+            assert(tabs > 0 && tabs < 80, `${w}x${h}: Tab reaches the tools palette (${tabs} presses)`);
+            const from = await pg.evaluate("[...document.querySelectorAll('.items.general > button')].indexOf(document.activeElement)");
+            for (let i = from; i < 15; i++) await pg.keyboard.press(next);
+            eq(await pg.evaluate("(() => { const all = [...document.querySelectorAll('.items.general > button')], a = document.activeElement, r = a.getBoundingClientRect(); return [all.indexOf(a), a.getAttribute('tabindex'), r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth]; })()"), [15, "0", true], `${w}x${h}: the last place has the focus, in view`);
+          }
+          if (collapsed) {
+            // the last place of the palette (the text group is before it; plus is a tool on its own) is picked, then a bond tool by the keyboard, and a bond is drawn
+            const last = '.items.general > button[data-testid="d2-plus"]', box = await pg.locator(last).boundingBox();
+            if (touch) await pg.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); else await pg.click(last);
+            await want(pg, { tool: "plus" });
+            await pg.focus('.items.general > button[data-testid="d2-bond:2"]'); await pg.keyboard.press("Enter"); await want(pg, { tool: "bond:2" });
+            // the canvas is the area the module leaves free
+            const cv = await pg.locator("#d2-canvas").boundingBox(), area = JSON.parse(await pg.evaluate("window.MZDRAW.palettes(innerWidth, innerHeight, '')")).area;
+            eq([cv.x, cv.y, cv.width, cv.height].map(Math.round), area.map(Math.round));
+            assert(area[2] >= 100 && area[3] >= 100, `${w}x${h}: the canvas keeps room (${area})`);
+            const [x, y] = [cv.x + cv.width / 2, cv.y + cv.height / 2];
+            if (touch) await pg.touchscreen.tap(x, y); else await pg.mouse.click(x, y);
+            await want(pg, { atoms: 2, bonds: 1 });
+            // a pen picks a tool of the palette as a finger does (after the tap on the canvas: a finger right after a pen is a palm)
+            if (touch) {
+              const cdp = await c.ctx.newCDPSession(pg), eb = await pg.locator('.items.general > button[data-testid="d2-erase"]').boundingBox(), [px, py] = [eb.x + eb.width / 2, eb.y + eb.height / 2];
+              const pen = (type, buttons) => cdp.send("Input.dispatchMouseEvent", { type, x: px, y: py, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+              await pen("mouseMoved", 0); await pen("mousePressed", 1); await pen("mouseReleased", 0);
+              await want(pg, { tool: "erase" });
+            }
+          } else if (touch && h < 400 && w !== 650) await shot(pg, `panels-short-${w}x${h}`);
+        } finally { await c.ctx.close(); }
+      }
+    }
+  });
   await step("panels: a panel is moved by its title row, by the empty margin of a palette and by the keyboard (Alt+arrows), with a mouse, a finger and a pen; a click on the title still opens it", async () => {
     const c = await context(browser, { viewport: { width: 1280, height: 800 }, hasTouch: true });
     try {
