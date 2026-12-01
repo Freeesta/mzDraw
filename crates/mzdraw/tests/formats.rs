@@ -282,7 +282,15 @@ fn every_record_of_an_sdf_is_read_side_by_side() {
     let (d, info) = import(&sdf).unwrap();
     assert_eq!(
         (info.records, info.skipped, info.notes()),
-        (3, 0, vec![("draw2.import.records", 3)])
+        // (the alanine record has a wedged centre and its chiral flag is off: said, no group assumed, arch-std-19)
+        (
+            3,
+            0,
+            vec![
+                ("draw2.import.records", 3),
+                ("draw2.import.chiralFlagOff", 1)
+            ]
+        )
     );
     assert_eq!(
         canonical(&d.to_smiles().unwrap()),
