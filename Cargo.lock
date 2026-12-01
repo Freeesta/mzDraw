@@ -150,7 +150,7 @@ dependencies = [
 [[package]]
 name = "mzlab-core"
 version = "1.0.0"
-source = "git+https://github.com/Freeesta/mzlab?rev=5c74fbfb72e91c21b03269671b660fa72911290f#5c74fbfb72e91c21b03269671b660fa72911290f"
+source = "git+https://github.com/Freeesta/mzlab?rev=27e501fd0869b278f4cf2a39d537b332e04651ad#27e501fd0869b278f4cf2a39d537b332e04651ad"
 dependencies = [
  "base64",
  "flate2",
@@ -165,7 +165,7 @@ dependencies = [
 [[package]]
 name = "mzlab-feat"
 version = "1.0.0"
-source = "git+https://github.com/Freeesta/mzlab?rev=5c74fbfb72e91c21b03269671b660fa72911290f#5c74fbfb72e91c21b03269671b660fa72911290f"
+source = "git+https://github.com/Freeesta/mzlab?rev=27e501fd0869b278f4cf2a39d537b332e04651ad#27e501fd0869b278f4cf2a39d537b332e04651ad"
 dependencies = [
  "libm",
  "mzlab-core",
@@ -175,7 +175,7 @@ dependencies = [
 [[package]]
 name = "mzlab-mol"
 version = "1.0.0"
-source = "git+https://github.com/Freeesta/mzlab?rev=5c74fbfb72e91c21b03269671b660fa72911290f#5c74fbfb72e91c21b03269671b660fa72911290f"
+source = "git+https://github.com/Freeesta/mzlab?rev=27e501fd0869b278f4cf2a39d537b332e04651ad#27e501fd0869b278f4cf2a39d537b332e04651ad"
 dependencies = [
  "serde",
  "serde_json",
@@ -185,7 +185,7 @@ dependencies = [
 [[package]]
 name = "mzlab-picchi"
 version = "1.0.0"
-source = "git+https://github.com/Freeesta/mzlab?rev=5c74fbfb72e91c21b03269671b660fa72911290f#5c74fbfb72e91c21b03269671b660fa72911290f"
+source = "git+https://github.com/Freeesta/mzlab?rev=27e501fd0869b278f4cf2a39d537b332e04651ad#27e501fd0869b278f4cf2a39d537b332e04651ad"
 dependencies = [
  "libm",
 ]
@@ -210,7 +210,7 @@ dependencies = [
 [[package]]
 name = "opentfraw"
 version = "2.0.0"
-source = "git+https://github.com/Freeesta/mzlab?rev=5c74fbfb72e91c21b03269671b660fa72911290f#5c74fbfb72e91c21b03269671b660fa72911290f"
+source = "git+https://github.com/Freeesta/mzlab?rev=27e501fd0869b278f4cf2a39d537b332e04651ad#27e501fd0869b278f4cf2a39d537b332e04651ad"
 dependencies = [
  "openmassspec-core",
  "thiserror",
