@@ -1362,7 +1362,7 @@ mod size_tests {
         for round in 0..210 {
             let template = RING_TEMPLATES[round % RING_TEMPLATES.len()];
             // one mode puts the same substituent on every slot (the most symmetric case), the other chooses at random
-            let uniform = (round / RING_TEMPLATES.len()) % 3 == 0;
+            let uniform = (round / RING_TEMPLATES.len()).is_multiple_of(3);
             let mut budget = 6;
             let same = {
                 let t = tree(&mut rng, 2, &mut budget);
