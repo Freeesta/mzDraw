@@ -378,3 +378,31 @@ fn what_the_engine_refuses_by_its_limits_is_lost_by_key_stage_and_atoms() {
     assert_eq!(lost("svg"), lost("svg"));
     assert_eq!(lost("molfile"), serde_json::Value::Null);
 }
+
+#[test]
+fn a_drawing_opened_in_place_of_another_gets_its_own_labels_and_notes() {
+    // the labels are kept per change of the drawing; opening another document starts the count of changes again, and the labels
+    // and notes of the drawing that was there must not be taken for those of the new one (they were: the page drew the old
+    // labels, and a structure the engine refuses had no note)
+    let first = {
+        let mut e = Editor::default();
+        e.import("SC").unwrap();
+        e.doc().to_json()
+    };
+    let second = {
+        let mut e = Editor::default();
+        e.import("FCC.CC").unwrap();
+        e.doc().to_json()
+    };
+    let mut e = Editor::default();
+    e.labeller = Some(limited);
+    e.set("display.cip=on").unwrap();
+    e.open(&first).unwrap();
+    assert_eq!(e.cip_notes(), [(mzdraw::cip::CENTRES, 1)]);
+    // the second document has as many changes behind it as the first had (none): its own notes all the same
+    e.open(&second).unwrap();
+    assert_eq!(e.cip_notes(), [(mzdraw::cip::TOO_COMPLEX, 1)]);
+    assert!(e.cip_labelled().centres.is_empty());
+    e.open(&first).unwrap();
+    assert_eq!(e.cip_notes(), [(mzdraw::cip::CENTRES, 1)]);
+}
