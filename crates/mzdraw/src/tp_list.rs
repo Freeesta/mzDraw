@@ -87,6 +87,7 @@ const ROW_ADDUCT: &str = "error.draw2.tpRowAdduct";
 const ROW_LEVEL: &str = "error.draw2.tpRowLevel";
 const ROW_PARENT: &str = "error.draw2.tpRowParent";
 const ROW_CYCLE: &str = "error.draw2.tpRowCycle";
+const ROW_REACTION: &str = "error.draw2.tpRowReaction";
 
 /// The order `tp:number` numbers the products in (the setting `pathway.number`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,6 +131,9 @@ pub struct Row {
     pub area: String,
     /// The identifier of the annotation (only a TP table, `tptable`, has this column).
     pub identifier: String,
+    /// The reaction type of the arrow from each parent, in the order of `parents` (only a TP table has this column: one parent a
+    /// row); shorter than `parents` when the last ones have none.
+    pub reactions: Vec<String>,
 }
 
 /// Why a list is not imported.
@@ -164,7 +168,7 @@ pub fn looks_like(text: &str) -> bool {
 
 /// The columns of a TP table (`tptable`, tp-09) in the order it writes them. A TP table is read as a list: `tp_id` is the name,
 /// `parent_id` the parent, `mz_obs` the m/z; the columns in `DERIVED` are recomputed by the table and are not read.
-pub const TABLE_COLUMNS: [&str; 15] = crate::tptable::COLUMNS;
+pub const TABLE_COLUMNS: [&str; 16] = crate::tptable::COLUMNS;
 
 /// The columns of a TP table that the table computes from the drawing: they are never read back.
 pub const DERIVED: [&str; 7] = crate::tptable::DERIVED;
@@ -277,6 +281,7 @@ fn set_cell(row: &mut Row, col: &str, value: &str) {
         "adduct" => row.adduct = v.to_string(),
         "level" => row.level = v.to_string(),
         "identifier" => row.identifier = v.to_string(),
+        "reaction" => row.reactions = vec![v.to_string()],
         "area" => row.area = v.to_string(),
         // a derived column of a TP table: not read
         _ => {}
@@ -342,6 +347,7 @@ fn read_csv(text: &str) -> Read {
                 &mut r.rt,
             ];
             cells.extend(r.parents.iter_mut());
+            cells.extend(r.reactions.iter_mut());
             for c in cells {
                 if crate::tptable::unguard(c).len() != c.len() {
                     c.remove(0);
@@ -396,9 +402,12 @@ fn merge_pairs(rows: &mut Vec<Row>, bad: &mut Vec<(u32, String)>) {
                 a.clone_from(b);
             }
         }
+        let reaction = r.reactions.first().cloned().unwrap_or_default();
         for p in r.parents {
             if !m.parents.contains(&p) {
+                m.reactions.resize(m.parents.len(), String::new());
                 m.parents.push(p);
+                m.reactions.push(reaction.clone());
             }
         }
     }
@@ -511,6 +520,10 @@ fn row_problem(row: &Row) -> Option<&'static str> {
         || (row.level.is_empty() && !row.identifier.is_empty())
     {
         return Some(ROW_LEVEL);
+    }
+    // a reaction type is a word that can stand before the label of an arrow and be read back (`pathcheck::reaction_ok`)
+    if (row.reactions.iter()).any(|r| !r.is_empty() && !crate::pathcheck::reaction_ok(r)) {
+        return Some(ROW_REACTION);
     }
     None
 }
@@ -933,6 +946,40 @@ pub fn import_ops(doc: &Document, style: &Style, input: &Input) -> Result<Vec<Op
                 .map_err(key)?;
         scratch.apply(&labels.ops).map_err(key)?;
         ops.extend(labels.ops);
+        // the reaction type of a row of a TP table stands before the label of its arrow, where the table reads it again
+        let mut named = Vec::new();
+        for (i, r) in rows.iter().enumerate() {
+            for (p, reaction) in r.parents.iter().zip(&r.reactions) {
+                let Some(&j) = at.get(p.as_str()).filter(|_| !reaction.is_empty()) else {
+                    continue;
+                };
+                if let Some(o) = (scratch.objects.iter())
+                    .find(|o| o.t == ObjKind::Arrow && o.from == first[j] && o.to == first[i])
+                {
+                    let text = format!("{reaction} {}", o.text);
+                    named.push(Op::ObjSet {
+                        id: o.id,
+                        text: Some(text.trim_end().to_string()),
+                        runs: None,
+                        x2: None,
+                        y2: None,
+                        from: None,
+                        to: None,
+                        cv: Default::default(),
+                        pt: [None, None],
+                    });
+                }
+            }
+        }
+        if !named.is_empty() {
+            scratch.apply(&named).map_err(key)?;
+            ops.extend(named);
+            // the texts grew: the layout again, so that each arrow is as long as the text it now has (the rule `label` of tp-05)
+            let tree = crate::pathway::command(&scratch, style)
+                .map_err(|r| Failure::Key(r.key(), r.id()))?;
+            scratch.apply(&tree).map_err(key)?;
+            ops.extend(tree);
+        }
     }
     // the rows with no name: the smallest numbers that no structure has, in the order of `pathway.number` (the order of the rows
     // when there is no pathway)

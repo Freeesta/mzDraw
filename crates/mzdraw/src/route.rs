@@ -145,8 +145,8 @@ pub struct Under {
 }
 
 /// The room under each structure that has lines there, by the id of its first atom (pool order): the name line of the painter
-/// (`scene::under_label`: the name `TP_ID`, the status, the level) and the caption (`display.titles`, `display.values`, the lines kept
-/// by `atom.cap`), as deep and as wide as the pictures draw them (`svg::laid_out_with`). The numbers of a caption are counted at
+/// (`scene::under_label`: the name `TP_ID`, the status, the level) and the caption (the words of `display.stereo_labels`,
+/// `display.titles`, `display.values`, the lines kept by `atom.cap`), as deep and as wide as the pictures draw them (`svg::laid_out_with`). The numbers of a caption are counted at
 /// their widest (`values::captions_room`), so the room does not depend on the engine. Empty for a drawing with no such line.
 pub fn under(doc: &Document, style: &Style) -> std::collections::HashMap<u32, Under> {
     let mut out = std::collections::HashMap::new();
@@ -183,13 +183,20 @@ pub fn under(doc: &Document, style: &Style) -> std::collections::HashMap<u32, Un
             }
         }
     }
+    // (the words of an enhanced-stereo group are a caption line too, `display.stereo_labels=words`: a drawing with a group may
+    // have them even with no value, no title and no line kept; `captions_room` then says for which structures)
+    let words = style.stereo == crate::settings::StereoLabels::Words;
     let captioned = style.values != crate::values::Mode::Off
-        || doc
-            .atoms
-            .iter()
-            .any(|a| !a.cap().is_empty() || (style.titles && !a.title().is_empty()));
+        || doc.atoms.iter().any(|a| {
+            !a.cap().is_empty() || (style.titles && !a.title().is_empty()) || (words && a.has_stg())
+        });
     if captioned {
-        for c in crate::values::captions_room(doc, style.values, &style.adducts, style.titles) {
+        for c in crate::values::captions_room(
+            doc,
+            style.values,
+            &style.adducts,
+            crate::values::Legend::of(style),
+        ) {
             if c.lines.is_empty() {
                 continue;
             }

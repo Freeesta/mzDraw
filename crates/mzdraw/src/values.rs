@@ -1084,18 +1084,85 @@ pub fn captions(
     adducts: &[String],
     measured: &[Entry],
 ) -> Vec<Caption> {
-    captions_titled(doc, mode, adducts, measured, false)
+    captions_titled(doc, mode, adducts, measured, Legend::default())
 }
 
-/// `captions`, and with `titles` (`display.titles`) the title of a structure (`atom.title`) is its first line, its legend.
+/// The words IUPAC gives for a mixture of enantiomers and for one enantiomer of unknown configuration (2006 recommendations,
+/// ST-6), written under the structure.
+pub const AND_ENANTIOMER: &str = "and enantiomer";
+pub const OR_ENANTIOMER: &str = "or enantiomer";
+
+/// The structures whose enhanced-stereo groups can be said in words (`display.stereo_labels=words`): for every atom of such a
+/// structure, the words. A structure is one when its atoms hold exactly one group, an `and` or an `or` group, a centre is drawn
+/// in it (the narrow end of a solid or hashed wedge) and every such centre is in that group: then "and enantiomer" (or "or enantiomer") says
+/// the whole of it. Any other structure with a group (two groups, an `abs` beside an `and`, a wedged centre outside the group)
+/// is not in the map: its groups are said by the labels at its centres. Linear in the atoms and bonds; empty without a group.
+pub fn stereo_words(doc: &Document) -> std::collections::HashMap<u32, &'static str> {
+    use std::collections::{HashMap, HashSet};
+    let mut out = HashMap::new();
+    if !doc.atoms.iter().any(crate::doc::Atom::has_stg) {
+        return out;
+    }
+    let group: HashMap<u32, String> = (doc.atoms.iter())
+        .filter(|a| a.has_stg())
+        .map(|a| (a.id, a.stg()))
+        .collect();
+    let wedged: HashSet<u32> = (doc.bonds.iter())
+        .filter(|b| matches!(b.s, 1 | 2))
+        .map(|b| b.a)
+        .collect();
+    for piece in crate::layout::pieces(doc) {
+        let mut groups = piece.iter().filter_map(|id| group.get(id));
+        let Some(first) = groups.next() else {
+            continue;
+        };
+        let words = if first.starts_with("and") {
+            AND_ENANTIOMER
+        } else if first.starts_with("or") {
+            OR_ENANTIOMER
+        } else {
+            continue;
+        };
+        // (a structure with a group and no wedge start shows no centre: the words would say more than the drawing does)
+        let whole = groups.all(|g| g == first)
+            && piece.iter().any(|id| wedged.contains(id))
+            && (piece.iter()).all(|id| !wedged.contains(id) || group.contains_key(id));
+        if whole {
+            out.extend(piece.iter().map(|id| (*id, words)));
+        }
+    }
+    out
+}
+
+/// What a caption says besides the values: the title of each structure as its legend (`display.titles`), and the words of its
+/// enhanced-stereo group (`display.stereo_labels=words`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Legend {
+    pub titles: bool,
+    pub words: bool,
+}
+
+impl Legend {
+    /// The legend a style asks for.
+    pub fn of(style: &crate::settings::Style) -> Legend {
+        Legend {
+            titles: style.titles,
+            words: style.stereo == crate::settings::StereoLabels::Words,
+        }
+    }
+}
+
+/// `captions`, and with `says.titles` (`display.titles`) the title of a structure (`atom.title`) is a line of its own, its
+/// legend; with `says.words` the words of `stereo_words` are the first line of a structure they say (nearest to the drawing,
+/// before the title and the values).
 pub fn captions_titled(
     doc: &Document,
     mode: Mode,
     adducts: &[String],
     measured: &[Entry],
-    titles: bool,
+    says: Legend,
 ) -> Vec<Caption> {
-    captions_scanned(doc, None, mode, adducts, measured, titles)
+    captions_scanned(doc, None, mode, adducts, measured, says)
 }
 
 /// The widest number a caption line holds, as the room of a caption counts it (`captions_room`).
@@ -1106,7 +1173,7 @@ const ROOM_NUMBER: f64 = 8888.8888;
 /// and the routes of the arrows keep this room under a structure (`route::under`), so the room is the same with and without the
 /// engine and a drawing laid out by the page and by the plain replay has the same bytes. It is an upper bound: a structure the
 /// engine refuses writes fewer lines than the room kept for it.
-pub fn captions_room(doc: &Document, mode: Mode, adducts: &[String], titles: bool) -> Vec<Caption> {
+pub fn captions_room(doc: &Document, mode: Mode, adducts: &[String], says: Legend) -> Vec<Caption> {
     let sc = scan(doc);
     let full: Vec<Entry> = (sc.structures.iter())
         .map(|s| Entry {
@@ -1126,7 +1193,7 @@ pub fn captions_room(doc: &Document, mode: Mode, adducts: &[String], titles: boo
             }),
         })
         .collect();
-    captions_scanned(doc, Some(&sc), mode, adducts, &full, titles)
+    captions_scanned(doc, Some(&sc), mode, adducts, &full, says)
 }
 
 /// `captions_titled` on a scan already made (`None`: it is made here).
@@ -1136,14 +1203,35 @@ fn captions_scanned(
     mode: Mode,
     adducts: &[String],
     measured: &[Entry],
-    titles: bool,
+    says: Legend,
 ) -> Vec<Caption> {
-    let titled = titles && doc.atoms.iter().any(|a| !a.title().is_empty());
+    let titled = says.titles && doc.atoms.iter().any(|a| !a.title().is_empty());
+    let words = if says.words {
+        stereo_words(doc)
+    } else {
+        Default::default()
+    };
     if doc.atoms.is_empty()
-        || (mode == Mode::Off && !titled && doc.atoms.iter().all(|a| a.cap().is_empty()))
+        || (mode == Mode::Off
+            && !titled
+            && words.is_empty()
+            && doc.atoms.iter().all(|a| a.cap().is_empty()))
     {
         return Vec::new();
     }
+    // the words of a structure are those of its atoms in `stereo_words`, the one place that decides them: the label pass of the
+    // scene reads the same map and leaves out the labels of exactly the atoms in it. A structure has the words as soon as one of
+    // its atoms is in the map, so an atom whose label is left out always has the words under it, even if the structures of the
+    // captions were ever cut otherwise than the pieces of the map (they are the same connected pieces: asserted in debug builds
+    // and by a test)
+    let words_of = |s: &Structure| {
+        let word = s.ids.iter().find_map(|id| words.get(id)).copied();
+        debug_assert!(
+            s.ids.iter().all(|id| words.get(id).copied() == word),
+            "a structure of the captions is one piece of stereo_words"
+        );
+        word
+    };
     // the title of a structure: the first of its atoms (in pool order) that has one
     let title_of = |s: &Structure| -> String {
         if !titled {
@@ -1165,7 +1253,12 @@ fn captions_scanned(
     };
     (sc.structures.iter().enumerate())
         .filter(|(_, s)| !s.ids.is_empty())
-        .filter(|(_, s)| mode != Mode::Off || !s.cap.is_empty() || !title_of(s).is_empty())
+        .filter(|(_, s)| {
+            mode != Mode::Off
+                || !s.cap.is_empty()
+                || !title_of(s).is_empty()
+                || words_of(s).is_some()
+        })
         .map(|(k, s)| {
             let held = (measured.iter()).find(|e| e.matches(s));
             let now = held.and_then(|e| e.result.as_ref().ok());
@@ -1191,11 +1284,10 @@ fn captions_scanned(
                 )
             };
             let title = title_of(s);
-            let lines = if title.is_empty() {
-                lines
-            } else {
-                std::iter::once(title).chain(lines).collect()
-            };
+            let lines: Vec<String> = (words_of(s).map(str::to_string).into_iter())
+                .chain((!title.is_empty()).then_some(title))
+                .chain(lines)
+                .collect();
             Caption {
                 anchor: s.anchor,
                 x: (s.bbox[0] + s.bbox[2]) / 2.0,
