@@ -936,17 +936,42 @@ fn the_request_route_gives_the_same_bytes_as_the_native_ops_and_the_boxes_and_st
     );
 }
 
+/// A tree of `n` nodes (each node the child of node `(i - 1) / 2`) as a synthetic pathway.
+fn heap_tree(n: usize) -> Document {
+    synthetic(n, &(1..n).map(|i| ((i - 1) / 2, i)).collect::<Vec<_>>())
+}
+
+fn layout_and_ops(d: &Document, s: &Style) -> usize {
+    let lay = pathway::layout(d, s).unwrap();
+    pathway::ops(d, s, &lay).unwrap().len()
+}
+
 #[test]
 fn two_hundred_nodes_in_time() {
-    let (d, s) = (doc("big200"), style(&[]));
-    let t = timing::Watch::start();
-    let lay = pathway::layout(&d, &s).unwrap();
-    let ops = pathway::ops(&d, &s, &lay).unwrap();
-    let ms = t.elapsed().as_secs_f64() * 1000.0;
-    println!("big200: layout and ops in {ms:.1} ms ({} ops)", ops.len());
-    if !cfg!(debug_assertions) {
-        assert!(ms < 100.0, "{ms} ms");
-    }
+    // Layout and ops grow with the size no faster than the square: 200 nodes against 50 (4 times the nodes), on the CPU time of the
+    // thread, taken in turns, so the claim holds in debug and in release and on a loaded runner. The bound is the square of the
+    // size ratio (16) with a margin of 2.
+    let s = style(&[]);
+    let (small, large) = (heap_tree(50), heap_tree(200));
+    let ops = layout_and_ops(&doc("big200"), &s);
+    let (a, b) = timing::best_of_pair(
+        1,
+        5,
+        || {
+            let _ = layout_and_ops(&small, &s);
+        },
+        || {
+            let _ = layout_and_ops(&large, &s);
+        },
+    );
+    println!(
+        "big200: {ops} ops; 50 nodes {a:?}, 200 nodes {b:?}, ratio {:.1}",
+        b.as_secs_f64() / a.as_secs_f64()
+    );
+    assert!(
+        b.as_nanos() <= 32 * a.as_nanos(),
+        "50 nodes {a:?}, 200 nodes {b:?}"
+    );
 }
 
 #[test]

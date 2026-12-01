@@ -292,7 +292,7 @@
   "settings": [
     {
       "name": "text preferences written to the settings file: the font and the size of a new text",
-      "out": "{\"export\":{\"default\":\"png\"},\"format\":\"mzdraw-settings/1\",\"layout\":{\"preset\":\"tablet\"},\"style\":{\"bold_width\":6.0,\"bond_length\":30.0,\"bond_spacing\":0.13,\"colour\":\"element\",\"font_size\":12.0,\"hash_spacing\":3.6,\"line_width\":1.35,\"margin\":2.04,\"pathway.col_gap\":2.5,\"pathway.margin\":0.35,\"pathway.max_angle\":40.0,\"pathway.min_arrow\":1.2,\"pathway.row_gap\":1.0,\"preset\":\"mzlab\",\"subscript_scale\":0.7},\"text\":{\"font\":\"times\",\"size\":\"150\"}}",
+      "out": "{\"export\":{\"default\":\"png\"},\"format\":\"mzdraw-settings/1\",\"layout\":{\"preset\":\"tablet\"},\"style\":{\"bold_width\":6.0,\"bond_length\":30.0,\"bond_spacing\":0.13,\"colour\":\"element\",\"crossing_gap\":0.0,\"font_size\":12.0,\"hash_spacing\":3.6,\"line_width\":1.35,\"margin\":2.04,\"pathway.col_gap\":2.5,\"pathway.margin\":0.35,\"pathway.max_angle\":40.0,\"pathway.min_arrow\":1.2,\"pathway.row_gap\":1.0,\"preset\":\"mzlab\",\"subscript_scale\":0.7},\"text\":{\"font\":\"times\",\"size\":\"150\"}}",
       "request": {
         "out": "settings",
         "set": [
@@ -306,7 +306,7 @@
     },
     {
       "name": "text preferences at their defaults leave no text object in the settings file",
-      "out": "{\"export\":{\"default\":\"png\"},\"format\":\"mzdraw-settings/1\",\"layout\":{\"preset\":\"tablet\"},\"style\":{\"bold_width\":6.0,\"bond_length\":30.0,\"bond_spacing\":0.13,\"colour\":\"element\",\"font_size\":12.0,\"hash_spacing\":3.6,\"line_width\":1.35,\"margin\":2.04,\"pathway.col_gap\":2.5,\"pathway.margin\":0.35,\"pathway.max_angle\":40.0,\"pathway.min_arrow\":1.2,\"pathway.row_gap\":1.0,\"preset\":\"mzlab\",\"subscript_scale\":0.7}}",
+      "out": "{\"export\":{\"default\":\"png\"},\"format\":\"mzdraw-settings/1\",\"layout\":{\"preset\":\"tablet\"},\"style\":{\"bold_width\":6.0,\"bond_length\":30.0,\"bond_spacing\":0.13,\"colour\":\"element\",\"crossing_gap\":0.0,\"font_size\":12.0,\"hash_spacing\":3.6,\"line_width\":1.35,\"margin\":2.04,\"pathway.col_gap\":2.5,\"pathway.margin\":0.35,\"pathway.max_angle\":40.0,\"pathway.min_arrow\":1.2,\"pathway.row_gap\":1.0,\"preset\":\"mzlab\",\"subscript_scale\":0.7}}",
       "request": {
         "out": "settings",
         "set": [

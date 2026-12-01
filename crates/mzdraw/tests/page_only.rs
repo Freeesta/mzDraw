@@ -133,3 +133,17 @@ fn the_step_field_is_a_list_of_sites_and_one_command() {
     let steps: Value = serde_json::from_str(&run(json!({"out": "steps"}))).unwrap();
     assert!(steps.to_string().contains("hydroxylation"));
 }
+
+#[test]
+fn a_bad_view_names_the_field() {
+    for bad in [
+        json!([{"zoom": [1, 2, 0]}]),
+        json!([{"scroll": [1, 1]}]),
+        json!("pan"),
+    ] {
+        let e = mzdraw::replay::replay_at(&json!({"import": "CC", "view": bad}).to_string(), 0)
+            .unwrap_err();
+        assert_eq!(e.culprit.field.as_deref(), Some("view"), "{bad}");
+        assert_eq!(e.exit_code(), 4);
+    }
+}

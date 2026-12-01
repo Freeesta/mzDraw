@@ -859,3 +859,27 @@ fn a_hostile_font_table_or_many_runs_cost_little_and_a_damaged_table_is_refused(
     );
     assert!(t1.elapsed().as_secs() < 5, "{:?}", t1.elapsed());
 }
+
+#[test]
+fn a_binary_cdx_file_above_the_atom_cap_is_refused_with_its_key_and_one_at_it_is_read() {
+    use mzlab_mol::{Coords, Mol};
+    let cdx = |n: usize| {
+        let mut m = Mol::from_smiles(&"C".repeat(n)).unwrap();
+        let xy = (0..n)
+            .map(|i| vec![i as f64 * 1.3, if i % 2 == 0 { 0.0 } else { 0.75 }])
+            .collect();
+        m.coords = Some(Coords {
+            dim: 2,
+            xy,
+            from: "synthetic".into(),
+        });
+        cdx_of(&Document::from_mol(&m).0.to_cdxml())
+    };
+    let max = mzdraw::io::MAX_ATOMS;
+    let (d, info) = mzdraw::io::import_bytes(&cdx(max)).unwrap();
+    assert_eq!((d.atoms.len(), info.format), (max, "cdx"));
+    assert_eq!(
+        mzdraw::io::import_bytes(&cdx(max + 1)).err(),
+        Some(mzdraw::io::IMPORT_SIZE)
+    );
+}

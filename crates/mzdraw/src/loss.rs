@@ -99,8 +99,9 @@ pub const TABLE: &[(&str, [Carry; 10])] = &[
     ("atom.lp", [N, N, N, N, N, N, N, N, Y, Y]),
     ("atom.map", [Y, Y, Y, Y, Y, N, N, Y, Y, Y]),
     ("atom.radical", [Y, Y, P, Y, Y, Y, Y, Y, Y, Y]),
-    // V3000 collections and the CXSMILES tail; a group on an atom that is no stereocentre there is dropped by the reader
-    ("atom.stereoGroup", [N, P, P, N, N, N, N, N, Y, Y]),
+    // V3000 collections, the CXSMILES tail and the `stereoLabel` of a KET atom; a group on an atom that is no stereocentre there
+    // is dropped by the reader
+    ("atom.stereoGroup", [N, P, P, N, P, N, N, N, Y, Y]),
     ("bond.bdash", [N, N, N, N, N, N, N, N, Y, Y]),
     ("bond.bold", [N, N, N, N, N, Y, N, N, Y, Y]),
     ("bond.dash", [N, N, N, N, N, Y, N, N, Y, Y]),
@@ -495,7 +496,7 @@ pub fn loss(d: &Document, format: &str) -> Result<Vec<Loss>, &'static str> {
         }
         // a file the reader refuses (its own bounds on elements and depth) is too large to check: the key is `error.draw2.lossSize`,
         // not the reader's, and the schema row says so
-        let back = crate::io::import(&write(d, format)?)
+        let back = crate::io::import_unbounded(&write(d, format)?)
             .map_err(|_| "error.draw2.lossSize")?
             .0;
         if shape && back.atoms.len() > MAX_BACK_ATOMS {

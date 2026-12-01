@@ -37,6 +37,11 @@ pub struct Imported {
     pub other: usize,
     /// Enhanced-stereo groups "and" / "or": the centres are drawn with their wedges, the grouping is not kept.
     pub stereo_groups: usize,
+    /// Wedged stereocentres left without a group in molfile records whose chiral flag is on (the counts line of V2000, the last
+    /// field of `COUNTS` of V3000): the flag says "absolute at every wedged centre", and no group is assumed from it (E20).
+    pub chiral_on: usize,
+    /// The same in records whose chiral flag is off ("the drawn isomer and its enantiomer"): no group is assumed either.
+    pub chiral_off: usize,
     /// Fields that should hold an atom-to-atom map and hold no whole number 1..=999 (negative, above 999, not a number): read as no map.
     pub maps_left: usize,
     /// Structures with one map number on more than one atom: kept as read.
@@ -68,7 +73,34 @@ pub struct Imported {
     /// read as single bonds by the reader of `mzlab-mol`, which has no such bond; `labelled` gives them their kind and direction
     /// back. Empty between records.
     pub links: Vec<(usize, usize, &'static str)>,
+    /// The atoms the import has counted so far, over every record of the file (`MAX_ATOMS`).
+    pub atoms_read: Counted,
 }
+
+/// The atoms counted while reading and the most the read allows (`MAX_ATOMS`): bookkeeping, not a result, so two `Imported` are equal
+/// whatever it holds, and a test that compares what an import said and could not keep is not touched by the size limit.
+#[derive(Clone, Copy, Debug)]
+pub struct Counted {
+    read: usize,
+    limit: usize,
+}
+
+impl Default for Counted {
+    fn default() -> Counted {
+        Counted {
+            read: 0,
+            limit: MAX_ATOMS,
+        }
+    }
+}
+
+impl PartialEq for Counted {
+    fn eq(&self, _: &Counted) -> bool {
+        true
+    }
+}
+
+impl Eq for Counted {}
 
 impl Imported {
     /// What the page says after the import, as (i18n key, count): only what is worth saying.
@@ -86,6 +118,8 @@ impl Imported {
             ("draw2.import.queryBonds", self.query_bonds),
             ("draw2.import.sgroups", self.sgroups),
             ("draw2.import.stereoGroups", self.stereo_groups),
+            ("draw2.import.chiralFlagOn", self.chiral_on),
+            ("draw2.import.chiralFlagOff", self.chiral_off),
             ("draw2.import.runsAdjusted", self.runs_adjusted),
             ("draw2.import.textCut", self.text_cut),
             ("draw2.import.other", self.other),
@@ -114,6 +148,64 @@ pub const MAX_SAID: usize = 10;
 
 /// Records of one SDF that are read into a drawing.
 pub const MAX_RECORDS: usize = 64;
+
+/// The most atoms one import reads, counted over every record of the file and every format that is read as a structure text
+/// (SMILES, molfile V2000 and V3000, SDF, RXN and RDF, KET, CDXML and CDX, CML): more is `IMPORT_SIZE`, with nothing drawn. It is
+/// counted before the 2D layout of `mzlab-mol` runs, whose time grows with the square of the atoms of a record (measured: about
+/// 1.4 s for 8,000 atoms of a chain, 6 s for 8,000 atoms of fused rings, 4 times that for twice the atoms); a document of the
+/// page (`mzdraw/1`, or an SVG, PNG or PDF that carries one) is no structure text and has no such limit.
+pub const MAX_ATOMS: usize = 8000;
+
+/// The error of an import above `MAX_ATOMS`.
+pub const IMPORT_SIZE: &str = "error.draw2.importSize";
+
+thread_local! {
+    /// The atoms counted when the last import was refused with `IMPORT_SIZE`.
+    static REFUSED_AT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// What the last refusal with `IMPORT_SIZE` on this thread counted, as (atoms, max): the atoms of the records read up to and
+/// including the one that crossed the limit (so above `max`), and the limit. The key is a text; this is its two numbers, for the
+/// params of the refusal (`{"max", "atoms"}`) that the page and the CLI give.
+pub fn size_refusal() -> (usize, usize) {
+    (REFUSED_AT.with(std::cell::Cell::get), MAX_ATOMS)
+}
+
+/// `size_refusal` as the JSON object of the params: `{"max":8000,"atoms":8001}` (keys in that order).
+pub fn size_params() -> String {
+    let (atoms, max) = size_refusal();
+    format!("{{\"max\":{max},\"atoms\":{atoms}}}")
+}
+
+/// Adds `n` atoms to the count of the import: the key `IMPORT_SIZE` when the file is above `MAX_ATOMS` in all.
+pub(crate) fn admit(info: &mut Imported, n: usize) -> Result<(), &'static str> {
+    info.atoms_read.read = info.atoms_read.read.saturating_add(n);
+    if info.atoms_read.read > info.atoms_read.limit {
+        REFUSED_AT.with(|c| c.set(info.atoms_read.read));
+        Err(IMPORT_SIZE)
+    } else {
+        Ok(())
+    }
+}
+
+/// The atoms a SMILES text writes, counted on its characters (no parse): a bracket atom, an organic-subset symbol (`Cl` and `Br` are
+/// one) or an aromatic one, or `*`. A text the reader refuses may count differently; the count is the bound before the reader runs.
+pub(crate) fn smiles_atoms(smiles: &str) -> usize {
+    let (mut n, mut inside) = (0, false);
+    for c in smiles.chars() {
+        match c {
+            '[' if !inside => {
+                inside = true;
+                n += 1;
+            }
+            ']' => inside = false,
+            _ if inside => {}
+            'A'..='Z' | 'b' | 'c' | 'n' | 'o' | 'p' | 's' | '*' => n += 1,
+            _ => {}
+        }
+    }
+    n
+}
 
 impl Document {
     /// The document as a `mol/1` record: atoms in pool order, hydrogens as the labels show them, the drawn coordinates as a layer.
@@ -319,11 +411,14 @@ const MIN_EZ_RING: usize = 8;
 /// search of the stereo sites, which can try every assignment of the other sites.
 fn with_unknown_double_bonds(m: &Mol) -> Mol {
     use mzlab_mol::{Status, Stereo};
-    let has = |a: u32, b: u32| {
-        m.stereo
-            .iter()
-            .any(|s| matches!(s, Stereo::Db { a: x, b: y, .. } if (*x, *y) == (a.min(b), a.max(b))))
-    };
+    // the double bonds that already carry a stereo mark, as a set: a scan of the list for each double bond is quadratic
+    let marked: std::collections::HashSet<(u32, u32)> = (m.stereo.iter())
+        .filter_map(|s| match s {
+            Stereo::Db { a, b, .. } => Some((*a, *b)),
+            _ => None,
+        })
+        .collect();
+    let has = |a: u32, b: u32| marked.contains(&(a.min(b), a.max(b)));
     let n = m.atoms.len();
     let mut adj: Vec<Vec<(usize, u8)>> = vec![Vec::new(); n];
     for b in &m.bonds {
@@ -337,21 +432,34 @@ fn with_unknown_double_bonds(m: &Mol) -> Mol {
     let lone_h = |at: usize| m.atoms.get(at).is_some_and(|x| x.h == 1);
     let bare = |at: usize, other: usize| adj[at].iter().any(|x| x.0 != other) || lone_h(at);
     let mut rec = m.clone();
+    // the ring test is a search a few atoms deep, so it comes first: a double bond of a small ring (the ring of a benzene) never
+    // needs the classes
     let open: Vec<(usize, usize)> = (m.bonds.iter())
         .filter(|b| b.o == 2 && (b.a as usize) < n && (b.b as usize) < n && !has(b.a, b.b))
         .map(|b| (b.a as usize, b.b as usize))
-        .filter(|&(a, b)| bare(a, b) && bare(b, a))
+        .filter(|&(a, b)| bare(a, b) && bare(b, a) && !in_small_ring(&adj, a, b))
         .collect();
     if open.is_empty() {
         return rec;
     }
-    let cls = classes(m, &adj);
-    let end_fits = |at: usize, other: usize| {
-        let subs: Vec<usize> = adj[at]
-            .iter()
+    // the substituents of an end other than the other end
+    let subs_of = |at: usize, other: usize| -> Vec<usize> {
+        (adj[at].iter())
             .filter(|x| x.0 != other)
             .map(|x| x.0)
-            .collect();
+            .collect()
+    };
+    // the classes only tell two substituents of one end apart: they are asked for those pairs
+    let pairs: Vec<(usize, usize)> = (open.iter())
+        .flat_map(|&(a, b)| [(a, b), (b, a)])
+        .filter_map(|(at, other)| match subs_of(at, other)[..] {
+            [x, y] => Some((x, y)),
+            _ => None,
+        })
+        .collect();
+    let cls = classes(m, &adj, &pairs);
+    let end_fits = |at: usize, other: usize| {
+        let subs = subs_of(at, other);
         let cumulated = adj[at].iter().any(|x| x.0 != other && x.1 == 2);
         !cumulated
             && match subs[..] {
@@ -362,7 +470,7 @@ fn with_unknown_double_bonds(m: &Mol) -> Mol {
             }
     };
     for (a, b) in open {
-        if end_fits(a, b) && end_fits(b, a) && !in_small_ring(&adj, a, b) {
+        if end_fits(a, b) && end_fits(b, a) {
             rec.stereo.push(Stereo::Db {
                 a: a.min(b) as u32,
                 b: a.max(b) as u32,
@@ -376,56 +484,130 @@ fn with_unknown_double_bonds(m: &Mol) -> Mol {
 }
 
 /// The constitution class of each atom: element, charge, mass number, hydrogens and bonds, refined by the classes of the
-/// neighbours until no class splits (stereo is not looked at).
-fn classes(m: &Mol, adj: &[Vec<(usize, u8)>]) -> Vec<usize> {
-    let rank = |keys: Vec<String>| -> Vec<usize> {
-        let mut sorted = keys.clone();
-        sorted.sort();
-        sorted.dedup();
-        keys.iter()
-            .map(|k| sorted.binary_search(k).unwrap_or(0))
-            .collect()
-    };
-    let mut cls = rank(
-        (m.atoms.iter().zip(adj))
-            .map(|(a, nb)| {
-                format!(
-                    "{} {} {} {} {} {}",
-                    a.el,
-                    a.chg,
-                    a.iso,
-                    a.h,
-                    a.rad,
-                    nb.len()
-                )
-            })
-            .collect(),
-    );
-    let mut count = 0;
-    loop {
-        let distinct = cls.iter().collect::<std::collections::BTreeSet<_>>().len();
-        if distinct == count {
-            return cls;
-        }
-        count = distinct;
-        cls = rank(
-            (0..cls.len())
-                .map(|i| {
-                    let mut nb: Vec<(u8, usize)> =
-                        adj[i].iter().map(|&(j, o)| (o, cls[j])).collect();
-                    nb.sort();
-                    format!("{} {nb:?}", cls[i])
-                })
-                .collect(),
-        );
+/// neighbours until no class splits (stereo is not looked at). Only the classes of the atoms of `pairs` are wanted: the
+/// refinement stops as soon as every pair is told apart, and what it returns holds for those pairs (the partition is the
+/// coarsest one that no class of its splits further, whatever the order of the refinement).
+///
+/// Each round looks only at the atoms next to an atom whose class changed in the round before (the others have the signature they
+/// had), so a change that travels along a long chain costs a few atoms a round, not the whole molecule.
+fn classes(m: &Mol, adj: &[Vec<(usize, u8)>], pairs: &[(usize, usize)]) -> Vec<usize> {
+    use std::collections::BTreeMap;
+    let n = adj.len();
+    let keys: Vec<String> = (m.atoms.iter().zip(adj))
+        .map(|(a, nb)| {
+            format!(
+                "{} {} {} {} {} {}",
+                a.el,
+                a.chg,
+                a.iso,
+                a.h,
+                a.rad,
+                nb.len()
+            )
+        })
+        .collect();
+    let mut sorted = keys.clone();
+    sorted.sort();
+    sorted.dedup();
+    let mut cls: Vec<usize> = (keys.iter())
+        .map(|k| sorted.binary_search(k).unwrap_or(0))
+        .collect();
+    let mut members: Vec<Vec<usize>> = vec![Vec::new(); sorted.len()];
+    // where each atom stands in the list of its class, so that it leaves it in constant time
+    let mut at = vec![0; n];
+    for (v, &c) in cls.iter().enumerate() {
+        at[v] = members[c].len();
+        members[c].push(v);
     }
+    let apart = |cls: &[usize]| pairs.iter().all(|&(x, y)| cls[x] != cls[y]);
+    // the atoms whose signature may have changed: all of them at first
+    let mut dirty: Vec<usize> = (0..n).collect();
+    let mut flagged = vec![false; n];
+    while !dirty.is_empty() && !apart(&cls) {
+        for &v in &dirty {
+            flagged[v] = true;
+        }
+        let signature = |v: usize| -> Vec<(u8, usize)> {
+            let mut s: Vec<(u8, usize)> = adj[v].iter().map(|&(j, o)| (o, cls[j])).collect();
+            s.sort_unstable();
+            s
+        };
+        let mut by_class: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for &v in &dirty {
+            by_class.entry(cls[v]).or_default().push(v);
+        }
+        // the moves of the round, decided on the classes the round starts with and made after
+        let mut moved: Vec<(usize, usize)> = Vec::new();
+        let mut next_id = members.len();
+        for (&c, ds) in &by_class {
+            let mut groups: BTreeMap<Vec<(u8, usize)>, Vec<usize>> = BTreeMap::new();
+            for &v in ds {
+                groups.entry(signature(v)).or_default().push(v);
+            }
+            // the atoms of the class nobody touched keep the signature they all had: they stay in the class, with the touched
+            // atoms that now have the same signature
+            let stays = if members[c].len() > ds.len() {
+                members[c]
+                    .iter()
+                    .find(|&&v| !flagged[v])
+                    .map(|&v| signature(v))
+            } else {
+                None
+            };
+            let keep = match stays {
+                Some(sig) => sig,
+                // every atom of the class is touched: the largest group keeps the class
+                None => (groups.iter())
+                    .max_by_key(|(_, g)| g.len())
+                    .map(|(s, _)| s.clone())
+                    .unwrap_or_default(),
+            };
+            for (sig, group) in groups {
+                if sig != keep {
+                    for v in group {
+                        moved.push((v, next_id));
+                    }
+                    next_id += 1;
+                }
+            }
+        }
+        for &v in &dirty {
+            flagged[v] = false;
+        }
+        dirty.clear();
+        members.resize(next_id, Vec::new());
+        for &(v, to) in &moved {
+            let from = cls[v];
+            members[from].swap_remove(at[v]);
+            if let Some(&w) = members[from].get(at[v]) {
+                at[w] = at[v];
+            }
+            cls[v] = to;
+            at[v] = members[to].len();
+            members[to].push(v);
+        }
+        // the atoms next to a moved atom are the ones to look at next
+        for &(v, _) in &moved {
+            for &(j, _) in &adj[v] {
+                if !flagged[j] {
+                    flagged[j] = true;
+                    dirty.push(j);
+                }
+            }
+        }
+        for &v in &dirty {
+            flagged[v] = false;
+        }
+    }
+    cls
 }
 
 /// Whether the bond `a`-`b` is in a ring of fewer than `MIN_EZ_RING` atoms: a path from `a` to `b` without the bond, shorter
 /// than the ring (breadth first, cut at the depth that matters).
 fn in_small_ring(adj: &[Vec<(usize, u8)>], a: usize, b: usize) -> bool {
-    let mut seen = vec![false; adj.len()];
-    seen[a] = true;
+    // the search stops a few atoms from `a`: its visited atoms are a small set, never a vector the size of the molecule (one per
+    // double bond would make the import quadratic)
+    let mut seen = std::collections::HashSet::from([a]);
     let mut front = vec![a];
     for _ in 1..MIN_EZ_RING - 1 {
         let mut next = Vec::new();
@@ -437,8 +619,7 @@ fn in_small_ring(adj: &[Vec<(usize, u8)>], a: usize, b: usize) -> bool {
                 if y == b {
                     return true;
                 }
-                if !seen[y] {
-                    seen[y] = true;
+                if seen.insert(y) {
                     next.push(y);
                 }
             }
@@ -559,7 +740,36 @@ impl Document {
             return self.v3000(m, r_as_query);
         }
         let text = self.mark_wedges(m.to_molfile(&self.file_title()), m.atoms.len());
-        self.mark_maps(self.mark_r_groups(text, r_as_query))
+        self.mark_chiral(self.mark_maps(self.mark_r_groups(text, r_as_query)))
+    }
+
+    /// Sets the chiral flag of a V2000 molfile of this document (the fifth field of the counts line) when the drawing says its
+    /// configuration is absolute: it has a stereocentre and every stereocentre is in the group `abs`. That is all a V2000 file can
+    /// say of the groups (an `and` or an `or` group, or a centre outside the groups, leaves the flag off, and the groups are
+    /// listed as lost by the loss manifest). A reader of this repository assumes no group from the flag.
+    fn mark_chiral(&self, molfile: String) -> String {
+        // (the version is read on the counts line alone, as `chiral_flag` reads it: a title or a data field that holds the
+        // word must not be taken for it)
+        let v2000 = molfile.lines().nth(3).is_some_and(|l| l.contains("V2000"));
+        if !self.atoms.iter().any(|a| a.has_stg()) || !v2000 {
+            return molfile;
+        }
+        let centres = self.stereocentres();
+        let absolute = !centres.is_empty()
+            && (self.atoms.iter())
+                .filter(|a| centres.contains(&a.id))
+                .all(|a| a.stg() == "abs");
+        if !absolute {
+            return molfile;
+        }
+        let mut lines: Vec<String> = molfile.split('\n').map(str::to_string).collect();
+        if let Some(counts) = lines
+            .get_mut(3)
+            .filter(|l| l.len() >= 15 && l.is_char_boundary(15))
+        {
+            counts.replace_range(12..15, "  1");
+        }
+        lines.join("\n")
     }
 
     /// Writes the R groups on the atom lines of a V2000 molfile of this document (the stand-in element becomes `R#`, or `A` for
@@ -664,8 +874,19 @@ pub fn import_bytes(bytes: &[u8]) -> Result<(Document, Imported), &'static str> 
 /// Reads a structure text: an `mzdraw/1` document, a molfile or an SDF (V2000/V3000; every record, side by side) or SMILES (one
 /// per line). The error is an i18n key.
 pub fn import(text: &str) -> Result<(Document, Imported), &'static str> {
+    read(text, MAX_ATOMS)
+}
+
+/// `import` without the limit of `MAX_ATOMS`, for a text the program wrote itself (the round trip of `loss`: written with its
+/// coordinates, so no layout runs) and has its own bounds.
+pub(crate) fn import_unbounded(text: &str) -> Result<(Document, Imported), &'static str> {
+    read(text, usize::MAX)
+}
+
+fn read(text: &str, limit: usize) -> Result<(Document, Imported), &'static str> {
     let t = text.trim();
     let mut info = Imported::default();
+    info.atoms_read.limit = limit;
     // a transformation: the record `trasf/1` with its two records, one JSON text per line; the first line says it (`trasf/1`, or `mol/1`
     // when the records come first), so a KET file or a document that mentions the text is not taken for one
     let first = t.lines().next().unwrap_or("");
@@ -770,6 +991,11 @@ pub fn import(text: &str) -> Result<(Document, Imported), &'static str> {
             continue;
         }
         let (smiles, name, cut) = smiles_record(line);
+        // the atoms are counted on the characters, before any reader runs
+        admit(
+            &mut info,
+            smiles_atoms(smiles.split([' ', '\t']).next().unwrap_or(smiles)),
+        )?;
         // a reaction SMILES (`reactants>agents>products`) is drawn as a reaction file is; a molecule may have dative bonds
         let core = smiles.split([' ', '\t']).next().unwrap_or(smiles);
         let read = match crate::rsmiles::reaction(core) {
@@ -867,9 +1093,39 @@ pub(crate) fn record_of(
 ) -> Result<(Document, bool), &'static str> {
     let (clean, labels) = formats::prepare(record, info);
     let m = Mol::from_molfile(&clean).map_err(|_| "error.draw2.molfile")?;
+    admit(info, m.atoms.len())?;
     let (mut d, placeholder) = labelled(&m, labels, info);
     d.set_maps(crate::maps::of_molfile(&clean), info);
+    // the chiral flag of the record says something about every wedged centre; no group is assumed from it (E20): the centres left
+    // without a group are counted with the value of the flag, and the import says what the flag means
+    if d.bonds.iter().any(|b| matches!(b.s, 1 | 2)) {
+        let centres = d.stereocentres();
+        let open = (d.atoms.iter())
+            .filter(|a| centres.contains(&a.id) && a.stg().is_empty())
+            .count();
+        match chiral_flag(&clean) {
+            Some(true) => info.chiral_on += open,
+            Some(false) => info.chiral_off += open,
+            None => {}
+        }
+    }
     Ok((d, placeholder))
+}
+
+/// The chiral flag of a molfile record: the fifth field of the counts line of V2000 (columns 13 to 15), the fifth number of
+/// `M  V30 COUNTS` of V3000 (absent there: off). `None` for a text with no counts line.
+pub(crate) fn chiral_flag(molfile: &str) -> Option<bool> {
+    let counts = molfile.lines().nth(3)?;
+    if counts.contains("V2000") {
+        return Some(counts.get(12..15).is_some_and(|f| f.trim() == "1"));
+    }
+    if counts.contains("V3000") {
+        let line = molfile
+            .lines()
+            .find_map(|l| l.strip_prefix("M  V30 COUNTS "))?;
+        return Some(line.split_whitespace().nth(4) == Some("1"));
+    }
+    None
 }
 
 /// A molfile pasted with one blank line too many before its title: the counts line stands one line late (line 5 and not line 4),
@@ -895,6 +1151,25 @@ fn checked(
         Ok((d, info))
     } else {
         Err(key)
+    }
+}
+
+/// The enhanced-stereo groups a reader put on the atoms, settled as at the end of a patch: a group only stands on a stereocentre
+/// of the drawing (the wedges it has), so one on another atom is taken away and said as not kept (`draw2.import.stereoGroups`,
+/// one per group name that lost an atom), and the numbers left are compacted (`and1` dropped and `and2` kept is read `and1`; a
+/// file that numbers its groups 1 and 3 is read 1 and 2). Nothing is computed for a drawing without a group.
+pub(crate) fn settle_read_groups(d: &mut Document, info: &mut Imported) {
+    if d.atoms.iter().any(|a| !a.stg().is_empty()) {
+        let centres = d.stereocentres();
+        let mut dropped = std::collections::BTreeSet::new();
+        for a in &mut d.atoms {
+            if !a.stg().is_empty() && !centres.contains(&a.id) {
+                dropped.insert(a.stg());
+                a.set_stg("");
+            }
+        }
+        info.stereo_groups += dropped.len();
+        d.compact_groups();
     }
 }
 
@@ -931,20 +1206,7 @@ pub(crate) fn labelled(
             d.atoms[i as usize].set_stg(&sg);
         }
     }
-    // a group only stands on a stereocentre of the drawing (the wedges it has): one on another atom is said as not kept
-    if d.atoms.iter().any(|a| !a.stg().is_empty()) {
-        let centres = d.stereocentres();
-        let mut dropped = std::collections::BTreeSet::new();
-        for a in &mut d.atoms {
-            if !a.stg().is_empty() && !centres.contains(&a.id) {
-                dropped.insert(a.stg());
-                a.set_stg("");
-            }
-        }
-        info.stereo_groups += dropped.len();
-        // a group dropped leaves no gap: `and1` dropped and `and2` kept is read `and1`, as the end of a patch numbers them
-        d.compact_groups();
-    }
+    settle_read_groups(&mut d, info);
     // the bonds the file drew from one atom to the other: dative and hydrogen bonds (the donor is the first atom of the line)
     for (from, to, kind) in std::mem::take(&mut info.links) {
         let ids = (
@@ -1004,5 +1266,253 @@ mod tests {
         assert_eq!(info.stereo_groups, 1);
         // the ranks written are the ones read
         assert_eq!(d.to_smiles().unwrap(), "C[C@H](O)[C@@H](F)Cl |&1:3,o1:1|");
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+
+    /// The class partition as it was before the incremental refinement: every round recomputes every atom, from text keys. Kept here
+    /// as the reference the new one is held to.
+    fn classes_reference(m: &Mol, adj: &[Vec<(usize, u8)>]) -> Vec<usize> {
+        let rank = |keys: Vec<String>| -> Vec<usize> {
+            let mut sorted = keys.clone();
+            sorted.sort();
+            sorted.dedup();
+            keys.iter()
+                .map(|k| sorted.binary_search(k).unwrap_or(0))
+                .collect()
+        };
+        let mut cls = rank(
+            (m.atoms.iter().zip(adj))
+                .map(|(a, nb)| {
+                    format!(
+                        "{} {} {} {} {} {}",
+                        a.el,
+                        a.chg,
+                        a.iso,
+                        a.h,
+                        a.rad,
+                        nb.len()
+                    )
+                })
+                .collect(),
+        );
+        let mut count = 0;
+        loop {
+            let distinct = cls.iter().collect::<std::collections::BTreeSet<_>>().len();
+            if distinct == count {
+                return cls;
+            }
+            count = distinct;
+            cls = rank(
+                (0..cls.len())
+                    .map(|i| {
+                        let mut nb: Vec<(u8, usize)> =
+                            adj[i].iter().map(|&(j, o)| (o, cls[j])).collect();
+                        nb.sort();
+                        format!("{} {nb:?}", cls[i])
+                    })
+                    .collect(),
+            );
+        }
+    }
+
+    fn adjacency(m: &Mol) -> Vec<Vec<(usize, u8)>> {
+        let mut adj = vec![Vec::new(); m.atoms.len()];
+        for b in &m.bonds {
+            adj[b.a as usize].push((b.b as usize, b.o));
+            adj[b.b as usize].push((b.a as usize, b.o));
+        }
+        adj
+    }
+
+    /// A small deterministic generator of numbers (the tests have no random source and need none).
+    struct Lcg(u64);
+    impl Lcg {
+        fn next(&mut self, below: u64) -> u64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (self.0 >> 33) % below
+        }
+    }
+
+    /// A synthetic tree-shaped molecule as SMILES: each carbon has at most two children and one double bond, so the valence holds;
+    /// the same few substituents repeat, so classes of equal atoms are common.
+    fn tree(rng: &mut Lcg, depth: u32, budget: &mut u32) -> String {
+        *budget = budget.saturating_sub(1);
+        let mut s = String::from("C");
+        let children = if depth == 0 || *budget == 0 {
+            0
+        } else {
+            rng.next(3)
+        };
+        let double_at = rng.next(4);
+        for k in 0..children {
+            let double = k == double_at && rng.next(2) == 0;
+            let child = if depth == 1 || *budget == 0 || rng.next(3) == 0 {
+                let pool: &[&str] = if double {
+                    &["C", "O", "N"]
+                } else {
+                    &["C", "O", "N", "F", "Cl"]
+                };
+                pool[rng.next(pool.len() as u64) as usize].to_string()
+            } else {
+                tree(rng, depth - 1, budget)
+            };
+            let bond = if double { "=" } else { "" };
+            if k + 1 < children {
+                s += &format!("({bond}{child})");
+            } else {
+                s += &format!("{bond}{child}");
+            }
+        }
+        s
+    }
+
+    #[test]
+    fn the_classes_are_those_of_the_full_refinement_on_every_pair() {
+        let mut rng = Lcg(7);
+        let mut checked = 0;
+        for _ in 0..400 {
+            let mut budget = 40;
+            let smiles = tree(&mut rng, 6, &mut budget);
+            let Ok(m) = Mol::from_smiles(&smiles) else {
+                continue;
+            };
+            let adj = adjacency(&m);
+            let n = m.atoms.len();
+            let all: Vec<(usize, usize)> = (0..n)
+                .flat_map(|i| (i + 1..n).map(move |j| (i, j)))
+                .collect();
+            let (new, old) = (classes(&m, &adj, &all), classes_reference(&m, &adj));
+            for &(i, j) in &all {
+                assert_eq!(new[i] == new[j], old[i] == old[j], "{smiles}: {i} {j}");
+            }
+            // asked for one pair only, the answer for that pair is the same
+            if let Some(&(i, j)) = all.get(rng.next(all.len().max(1) as u64) as usize) {
+                let one = classes(&m, &adj, &[(i, j)]);
+                assert_eq!(
+                    one[i] == one[j],
+                    old[i] == old[j],
+                    "{smiles}: {i} {j} alone"
+                );
+            }
+            checked += 1;
+        }
+        assert!(checked > 300, "{checked}");
+    }
+
+    /// Ring systems with a slot after each atom for a substituent (`{}`): cyclohexane, naphthalene, adamantane, cubane, a spiro
+    /// system and a bicycle with a bridge. They are symmetric, fused or caged: many atoms have the same class, and the classes
+    /// split only through the substituents.
+    const RING_TEMPLATES: [&str; 7] = [
+        "C1{}C{}C{}C{}C{}C{}1",
+        "c1{}c{}c{}c2{}c{}c{}c{}c{}c2{}c{}1",
+        "C1{}C2{}C{}C3{}C{}C1{}C{}C{}2C{}3",
+        "C12{}C3{}C4{}C1{}C5{}C2{}C3{}C45{}",
+        "C1{}C{}C{}C2{}(C{}C{}C{}2)C{}1",
+        "C1{}C{}C2{}C{}C{}C1{}C{}2",
+        "C1{}C{}C{}C{}1.C1{}C{}C{}C{}1",
+    ];
+
+    #[test]
+    fn the_classes_of_ring_systems_are_those_of_the_full_refinement_on_every_pair() {
+        let mut rng = Lcg(11);
+        let mut checked = 0;
+        let mut read = [0; RING_TEMPLATES.len()];
+        for round in 0..210 {
+            let template = RING_TEMPLATES[round % RING_TEMPLATES.len()];
+            // one mode puts the same substituent on every slot (the most symmetric case), the other chooses at random
+            let uniform = (round / RING_TEMPLATES.len()).is_multiple_of(3);
+            let mut budget = 6;
+            let same = {
+                let t = tree(&mut rng, 2, &mut budget);
+                if rng.next(2) == 0 {
+                    String::new()
+                } else {
+                    format!("({t})")
+                }
+            };
+            let mut smiles = String::new();
+            for (k, part) in template.split("{}").enumerate() {
+                smiles += part;
+                if k + 1 == template.split("{}").count() {
+                    break;
+                }
+                smiles += &if uniform {
+                    same.clone()
+                } else if rng.next(3) == 0 {
+                    let mut budget = 6;
+                    format!("({})", tree(&mut rng, 2, &mut budget))
+                } else {
+                    String::new()
+                };
+            }
+            let Ok(m) = Mol::from_smiles(&smiles) else {
+                continue;
+            };
+            read[round % RING_TEMPLATES.len()] += 1;
+            let adj = adjacency(&m);
+            let n = m.atoms.len();
+            let all: Vec<(usize, usize)> = (0..n)
+                .flat_map(|i| (i + 1..n).map(move |j| (i, j)))
+                .collect();
+            let (new, old) = (classes(&m, &adj, &all), classes_reference(&m, &adj));
+            for &(i, j) in &all {
+                assert_eq!(new[i] == new[j], old[i] == old[j], "{smiles}: {i} {j}");
+            }
+            checked += 1;
+        }
+        // every template is read at least a few times (a template the reader refuses would test nothing)
+        assert!(read.iter().all(|&n| n >= 10), "{read:?}");
+        assert!(checked > 150, "{checked}");
+    }
+
+    #[test]
+    fn classes_of_a_long_chain_with_two_equal_ends_are_found() {
+        // the two methyls of the end `=C(C)C` stand alone in the pair asked for: they are equal, and the refinement has to run to
+        // the end of the chain to know it
+        let m = Mol::from_smiles(&format!("CC(C)=C{}", "C".repeat(300))).unwrap();
+        let adj = adjacency(&m);
+        let cls = classes(&m, &adj, &[(0, 2)]);
+        assert_eq!(cls[0], cls[2]);
+        assert_ne!(cls[0], cls[1]);
+    }
+
+    #[test]
+    fn the_atoms_of_a_smiles_are_counted_on_its_characters() {
+        for (smiles, n) in [
+            ("", 0),
+            ("CCO", 3),
+            ("ClCCBr", 4),
+            ("c1ccccc1", 6),
+            ("C[C@H](N)C(=O)[O-]", 6),
+            ("[Na+].[Cl-]", 2),
+            ("[*:1]C*", 3),
+            ("C%12CC%12", 3),
+            ("[nH]1cccc1", 5),
+            ("CC>CO>CCO", 7),
+            ("[13CH3][2H]", 2),
+        ] {
+            assert_eq!(smiles_atoms(smiles), n, "{smiles}");
+        }
+    }
+
+    #[test]
+    fn the_limit_is_added_over_the_records_of_one_import() {
+        let mut info = Imported::default();
+        assert_eq!(admit(&mut info, MAX_ATOMS - 1), Ok(()));
+        assert_eq!(admit(&mut info, 1), Ok(()));
+        assert_eq!(admit(&mut info, 1), Err(IMPORT_SIZE));
+        // the count and the limit are bookkeeping: they are no part of what two imports are compared on
+        assert_eq!(info, Imported::default());
+        // an uncapped read (the round trip of `loss`) has no limit
+        let mut free = Imported::default();
+        free.atoms_read.limit = usize::MAX;
+        assert_eq!(admit(&mut free, 10 * MAX_ATOMS), Ok(()));
     }
 }

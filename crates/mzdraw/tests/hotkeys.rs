@@ -227,8 +227,24 @@ fn the_table_has_no_clash_and_every_row_is_valid() {
             "{} twice",
             h.key
         );
+        // a plain key (with or without Shift) must not be one that another binding reads; with Alt the other bindings are the
+        // arrows and the brackets only (`Editor::key`), so Alt + an element letter is free
+        let taken: &[&str] = if h.alt {
+            &[
+                "arrowright",
+                "arrowleft",
+                "arrowup",
+                "arrowdown",
+                "[",
+                "]",
+                "{",
+                "}",
+            ]
+        } else {
+            &reserved
+        };
         assert!(
-            !reserved.contains(&h.key),
+            !taken.contains(&h.key),
             "{} is taken by another binding",
             h.key
         );
@@ -238,6 +254,12 @@ fn the_table_has_no_clash_and_every_row_is_valid() {
             Cmd::Ring(n) => assert!((3..=8).contains(&n) && h.shift && !h.alt),
             Cmd::Order(n) => assert!((1..=3).contains(&n) && h.target == Target::Bond),
             Cmd::Wedge(n) => assert!((1..=3).contains(&n) && h.target == Target::Bond),
+            Cmd::Sprout(el, o) => {
+                assert!(mzlab_mol::is_element(el), "{el}");
+                assert!((1..=3).contains(&o) && h.target == Target::Atom && h.focus);
+                // a single bond to an element is Alt + its letter; the carbonyl is `=`
+                assert_eq!(h.alt, o == 1);
+            }
         }
         // a plain letter or Shift letter that picks a tool with the focus is pointer-only; its Alt twin takes the focus
         if matches!(h.cmd, Cmd::Group(_)) {
@@ -490,4 +512,211 @@ fn a_key_never_drops_the_kind_of_a_bond_silently() {
     refused(&mut e, "w", 0, (false, b), "error.draw2.hotKind");
     e.key_over("2", 0, Some((false, b)), None);
     assert_eq!(e.doc().bond(b).unwrap().kind(), "bold");
+}
+
+#[test]
+fn alt_and_an_element_letter_sprouts_that_element_in_one_step() {
+    for (key, mods, el) in [
+        ("c", ALT, "C"),
+        ("n", ALT, "N"),
+        ("o", ALT, "O"),
+        ("s", ALT, "S"),
+        ("p", ALT, "P"),
+        ("f", ALT, "F"),
+        ("i", ALT, "I"),
+        ("b", ALT, "B"),
+        ("c", ALT | SHIFT, "Cl"),
+        ("b", ALT | SHIFT, "Br"),
+        ("s", ALT | SHIFT, "Si"),
+    ] {
+        let mut e = from("CC");
+        let a = e.doc().atoms[1].id;
+        let said = one_step(&mut e, key, mods, (true, a));
+        assert_eq!(said, ("draw2.say.sprout", el.to_string()));
+        let d = e.doc();
+        let new = d.atoms.last().unwrap();
+        assert_eq!((d.atoms.len(), d.bonds.len(), new.el.as_str()), (3, 2, el));
+        let b = d.bond_between(a, new.id).unwrap();
+        // the bond starts on the atom the key was pressed over, single, one bond length long, in a zigzag
+        assert_eq!((b.a, b.b, b.o, b.s), (a, new.id, 1, 0));
+        let at = d.atom(a).unwrap();
+        assert!(((new.x - at.x).hypot(new.y - at.y) - 1.0).abs() < 1e-3);
+        // the atom itself is what it was (the plain letter is the key that changes it)
+        assert_eq!(at.el, "C");
+    }
+}
+
+#[test]
+fn the_equals_key_sprouts_a_carbonyl_oxygen_with_any_tool_and_on_any_layout() {
+    // typed without Shift (US) and with it (layouts where `=` is a shifted key)
+    for mods in [0, SHIFT] {
+        let mut e = from("CC");
+        let a = e.doc().atoms[1].id;
+        let said = one_step(&mut e, "=", mods, (true, a));
+        assert_eq!(said, ("draw2.say.sproutDouble", "O".to_string()));
+        let d = e.doc();
+        let o = d.atoms.last().unwrap();
+        assert_eq!(
+            (o.el.as_str(), d.bond_between(a, o.id).unwrap().o),
+            ("O", 2)
+        );
+    }
+    // `=` picks no tool, so it acts with a ring tool or a wedge tool active too
+    for tool in ["ring:6", "bond:up", "atom:N", "erase"] {
+        let mut e = from("CC");
+        let a = e.doc().atoms[1].id;
+        e.set_tool(tool);
+        e.key_over("=", 0, Some((true, a)), None);
+        assert_eq!(e.doc().atoms.len(), 3, "{tool}");
+        assert_eq!(e.tool.name(), tool);
+    }
+    // acetic acid from ethane in two keys over the same atom: the second substituent takes the free corner
+    let mut e = from("CC");
+    let a = e.doc().atoms[1].id;
+    e.key_over("=", 0, Some((true, a)), None);
+    e.key_over("o", ALT, Some((true, a)), None);
+    let d = e.doc();
+    let (c, x) = (d.atom(a).unwrap(), &d.atoms);
+    let ang = |i: usize| {
+        (x[i].y - c.y)
+            .atan2(x[i].x - c.x)
+            .to_degrees()
+            .rem_euclid(360.0)
+    };
+    let mut angles = [ang(0), ang(2), ang(3)];
+    angles.sort_by(f64::total_cmp);
+    assert!(
+        (angles[1] - angles[0] - 120.0).abs() < 0.1 && (angles[2] - angles[1] - 120.0).abs() < 0.1
+    );
+    // over nothing, with no focus, the key is no key
+    let mut e = from("CC");
+    assert_eq!(e.key("=", 0), 0);
+    assert_eq!(e.key_over("o", ALT, None, None), 0);
+    assert_eq!(e.doc().atoms.len(), 2);
+}
+
+#[test]
+fn the_sprout_keys_take_the_focused_atom_and_leave_the_focus_on_it() {
+    let mut e = from("CC");
+    let a = e.doc().atoms[1].id;
+    let f = e.key_over("o", ALT, None, Some((a, None)));
+    assert_eq!(f & (CHANGED | FOCUS), CHANGED | FOCUS);
+    assert_eq!(
+        e.over.focus,
+        Some(a),
+        "the focus stays: the next key decorates the same atom"
+    );
+    e.key_over("=", 0, None, Some((a, None)));
+    assert_eq!(e.doc().atoms.len(), 4);
+    // the pointer wins over the focus
+    let other = e.doc().atoms[0].id;
+    e.key_over("n", ALT, Some((true, other)), Some((a, None)));
+    let n = e.doc().atoms.last().unwrap().id;
+    assert!(e.doc().bond_between(other, n).is_some());
+}
+
+#[test]
+fn a_sprout_is_refused_where_the_atom_has_no_valence_left_for_it() {
+    // a carbon with three bonds: one valence left, a single bond goes, a double one does not
+    let mut e = from("CC(C)C");
+    let branch = degree(&e, 3);
+    refused(&mut e, "=", 0, (true, branch), "error.draw2.hotValence");
+    e.key_over("o", ALT, Some((true, branch)), None);
+    assert_eq!(e.doc().atoms.len(), 5);
+    refused(&mut e, "o", ALT, (true, branch), "error.draw2.hotValence");
+    // a labelled atom is a group of its own
+    let mut e = from("CC");
+    let end = e.doc().atoms[0].id;
+    e.key_over("m", 0, Some((true, end)), None);
+    refused(&mut e, "=", 0, (true, end), "error.draw2.hotValence");
+    // the oxygen of an alcohol has one valence left
+    let mut e = from("CO");
+    let o = e.doc().atoms.iter().find(|a| a.el == "O").unwrap().id;
+    refused(&mut e, "=", 0, (true, o), "error.draw2.hotValence");
+    e.key_over("c", ALT, Some((true, o)), None);
+    assert_eq!(e.doc().atoms.len(), 3);
+}
+
+#[test]
+fn what_a_mouse_click_draws_is_under_the_pointer_at_once() {
+    use mzdraw::editor::{MOUSE, TOUCH};
+    use mzdraw::editor_touch::{DOWN, UP};
+    // a click of the bond tool on empty space draws a bond whose first atom is where the mouse is: a key acts on it with no move
+    let mut e = Editor::default();
+    e.pointer_event(DOWN, 1, 300.0, 300.0, MOUSE, 0, 0.0);
+    e.pointer_event(UP, 1, 300.0, 300.0, MOUSE, 0, 10.0);
+    assert_eq!(e.doc().atoms.len(), 2);
+    let first = e.doc().atoms[0].id;
+    assert_eq!(e.over.hover_atom, Some(first));
+    assert_ne!(e.key("o", ALT) & CHANGED, 0);
+    let o = e.doc().atoms.last().unwrap();
+    assert_eq!(o.el, "O");
+    assert!(e.doc().bond_between(first, o.id).is_some());
+    // a finger does not hover: after a tap nothing is under a pointer, the keys keep their other meanings
+    let mut e = Editor::default();
+    e.pointer_event(DOWN, 1, 300.0, 300.0, TOUCH, 0, 0.0);
+    e.pointer_event(UP, 1, 300.0, 300.0, TOUCH, 0, 10.0);
+    assert_eq!(e.doc().atoms.len(), 2);
+    assert_eq!(e.over.hover_atom, None);
+    assert_eq!(e.key("o", ALT), 0);
+    assert_eq!(e.doc().atoms.len(), 2);
+}
+
+#[test]
+fn a_mouse_that_leaves_the_canvas_is_over_nothing() {
+    use mzdraw::editor::{MOUSE, PEN};
+    use mzdraw::editor_touch::{DOWN, LEAVE, MOVE, UP};
+    let mut e = Editor::default();
+    e.pointer_event(DOWN, 1, 300.0, 300.0, MOUSE, 0, 0.0);
+    e.pointer_event(UP, 1, 300.0, 300.0, MOUSE, 0, 10.0);
+    assert!(e.over.hover_atom.is_some());
+    // off the canvas (to a palette, say): a key pressed later does not act on the atom the mouse was over
+    assert_ne!(e.pointer_event(LEAVE, 1, -20.0, 300.0, MOUSE, 0, 20.0), 0);
+    assert_eq!(e.over.hover_atom, None);
+    assert_eq!(e.key("o", ALT), 0);
+    assert_eq!(e.doc().atoms.len(), 2);
+    // nothing under it: nothing to repaint; back over the atom, the hover is back
+    assert_eq!(e.pointer_event(LEAVE, 1, -20.0, 300.0, MOUSE, 0, 30.0), 0);
+    e.pointer_event(MOVE, 1, 300.0, 300.0, MOUSE, 0, 40.0);
+    assert!(e.over.hover_atom.is_some());
+    // a press in progress is not dropped by a leave, and the leave of a pen (its lift) changes nothing
+    e.pointer_event(DOWN, 1, 300.0, 300.0, MOUSE, 0, 50.0);
+    assert_eq!(e.pointer_event(LEAVE, 1, -20.0, 300.0, MOUSE, 0, 60.0), 0);
+    e.pointer_event(UP, 1, 300.0, 300.0, MOUSE, 0, 70.0);
+    assert_eq!(e.doc().atoms.len(), 3, "the click still drew its bond");
+    assert_eq!(e.pointer_event(LEAVE, 1, 300.0, 300.0, PEN, 0, 80.0), 0);
+    assert!(e.over.hover_atom.is_some());
+}
+
+#[test]
+fn the_hover_read_after_a_mouse_release_moves_nothing() {
+    use mzdraw::editor::MOUSE;
+    use mzdraw::editor_touch::{DOWN, MOVE, UP};
+    // a bond drawn by a click (its first atom is at the click), then the select tool drags that atom and lets go
+    let mut e = Editor::default();
+    e.pointer_event(DOWN, 1, 300.0, 300.0, MOUSE, 0, 0.0);
+    e.pointer_event(UP, 1, 300.0, 300.0, MOUSE, 0, 10.0);
+    let drawn = saved(&e);
+    let first = e.doc().atoms[0].clone();
+    e.set_tool("select");
+    e.pointer_event(DOWN, 1, 300.0, 300.0, MOUSE, 0, 20.0);
+    e.pointer_event(MOVE, 1, 330.0, 300.0, MOUSE, 0, 30.0);
+    e.pointer_event(MOVE, 1, 360.0, 320.0, MOUSE, 0, 40.0);
+    let f = e.pointer_event(UP, 1, 360.0, 320.0, MOUSE, 0, 50.0);
+    assert_ne!(f & CHANGED, 0);
+    let (moved, log) = (saved(&e), e.session.log_json());
+    let now = e.doc().atom(first.id).unwrap().clone();
+    // the atom went where the drag went, once: 60 px right and 20 px down are 1.5 and -0.5 bond lengths
+    assert!((now.x - first.x - 1.5).abs() < 1e-6 && (now.y - first.y + 0.5).abs() < 1e-6);
+    // the release read the hover at its point: the dragged atom is under the pointer, and nothing else happened
+    assert_eq!(e.over.hover_atom, Some(first.id));
+    // a further move at the same point, as the release made, changes neither the drawing nor the log
+    assert_eq!(
+        e.pointer_event(MOVE, 1, 360.0, 320.0, MOUSE, 0, 60.0) & CHANGED,
+        0
+    );
+    assert_eq!((saved(&e), e.session.log_json()), (moved, log));
+    // the drag is one undo step back to the drawing as the click left it
+    assert!(e.undo() > 0);
+    assert_eq!(saved(&e), drawn);
 }
