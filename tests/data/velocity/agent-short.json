@@ -1,6 +1,6 @@
 {
  "format": "velocity-agent/1",
- "note": "Hand-written draw_edit/1 patches that draw a task with the shorthand operations `ring`, `chain` and `sprout`. Every `sprout` carries the place of its new atom (`x`, `y`: the CLI shape agreed with mzLab; here they are the sprout point this editor computes, filled in by replaying the patch), so the patch replays the same in any reader of the language; the ids are those the counter gives (atoms and bonds take ids from one counter in the order they are made). The harness replays them as rows with \"variant\": \"short\" next to the explicit patches of agent.json.",
+ "note": "Hand-written draw_edit/1 patches that draw a task with the shorthand operations `ring`, `chain` and `sprout`, and the list forms of `atom.set` and `bond.set` (`ids`: the same fields on several atoms or bonds in one operation). Every `sprout` carries the place of its new atom (`x`, `y`: the CLI shape agreed with mzLab; here they are the sprout point this editor computes, filled in by replaying the patch), so the patch replays the same in any reader of the language; the ids are those the counter gives (atoms and bonds take ids from one counter in the order they are made). The harness replays them as rows with \"variant\": \"short\" next to the explicit patches of agent.json.",
  "tasks": {
   "ethanol": [
    {
@@ -130,32 +130,20 @@
    },
    {
     "op": "atom.set",
-    "id": 2,
-    "el": "N"
-   },
-   {
-    "op": "atom.set",
-    "id": 4,
-    "el": "N"
-   },
-   {
-    "op": "atom.set",
-    "id": 13,
-    "el": "N"
-   },
-   {
-    "op": "atom.set",
-    "id": 15,
+    "ids": [
+     2,
+     4,
+     13,
+     15
+    ],
     "el": "N"
    },
    {
     "op": "bond.set",
-    "id": 11,
-    "o": 2
-   },
-   {
-    "op": "bond.set",
-    "id": 18,
+    "ids": [
+     11,
+     18
+    ],
     "o": 2
    },
    {

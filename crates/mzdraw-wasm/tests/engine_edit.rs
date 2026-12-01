@@ -323,31 +323,81 @@ fn both_sides_refuse_a_sprout_they_cannot_place_and_differ_where_the_note_says()
 }
 
 #[test]
-fn the_list_forms_of_atom_set_and_bond_set_are_read_by_the_engine_only() {
-    // mzLab reads `ids` on `atom.set` and `bonds` (pairs of atoms) on `bond.set`: one operation for several targets. This
-    // editor does not read them yet (its own slice): a log that holds them is refused whole here, by the key of a field outside
-    // the row, never half applied. Recorded as a difference in docs/built/pin-bump-6.md
-    let atoms = r#"[{"op":"atom.set","ids":[0,2],"el":"N"}]"#;
-    let s = scene("CCC", atoms).unwrap();
-    let els: Vec<String> = engine_atoms(&s).into_iter().map(|a| a.0).collect();
-    assert_eq!(els, ["N", "C", "N"]);
-    let bonds = r#"[{"op":"bond.set","bonds":[[0,1],[1,2]],"o":2}]"#;
-    let s = scene("CCC", bonds).unwrap();
+fn the_list_forms_of_atom_set_and_bond_set_are_read_on_both_sides() {
+    // mzLab reads `ids` on `atom.set` and `bonds` (pairs of atoms) on `bond.set`: one operation for several targets. This editor
+    // reads the same two fields (speed-03): the same patch, with each side's own numbers (the engine counts atoms from 0, a
+    // document from 1), gives the same elements and the same orders
+    let s = scene("CCC", r#"[{"op":"atom.set","ids":[0,2],"el":"N"}]"#).unwrap();
+    let theirs: Vec<String> = engine_atoms(&s).into_iter().map(|a| a.0).collect();
+    assert_eq!(theirs, ["N", "C", "N"]);
+    let ours = |patch: &str| {
+        let mut e = Editor::default();
+        e.import("CCC").unwrap();
+        let steps = e.session.replay(patch).map(|_| e.session.log_json());
+        (e, steps)
+    };
+    let (e, log) = ours(r#"[{"op":"atom.set","ids":[1,3],"el":"N"}]"#);
+    let els: Vec<&str> = e.doc().atoms.iter().map(|a| a.el.as_str()).collect();
+    assert_eq!(els, theirs);
+    // the log holds one single operation per target (what the engine's own inverse is made of too)
+    let log: Value = serde_json::from_str(&log.unwrap()).unwrap();
+    let sets: Vec<&Value> = (log.as_array().unwrap().iter())
+        .filter(|o| o["op"] == "atom.set")
+        .collect();
+    assert_eq!(sets.len(), 2);
+    assert!(sets
+        .iter()
+        .all(|o| o.get("ids").is_none() && o["el"] == "N"));
+
+    let s = scene("CCC", r#"[{"op":"bond.set","bonds":[[0,1],[1,2]],"o":2}]"#).unwrap();
     assert!(
         s["bonds"].as_array().unwrap().iter().all(|b| b["o"] == 2),
         "{}",
         s["bonds"]
     );
-    for patch in [
-        r#"[{"op":"atom.set","ids":[1,3],"el":"N"}]"#,
-        r#"[{"op":"bond.set","bonds":[[1,2],[2,3]],"o":2}]"#,
+    let (e, log) = ours(r#"[{"op":"bond.set","bonds":[[1,2],[2,3]],"o":2}]"#);
+    assert!(log.is_ok());
+    assert!(e.doc().bonds.iter().all(|b| b.o == 2));
+    // a pair is a bond whichever atom is named first, on both sides
+    let (e, _) = ours(r#"[{"op":"bond.set","bonds":[[2,1]],"o":3}]"#);
+    assert_eq!(e.doc().bond_between(1, 2).unwrap().o, 3);
+    assert!(scene("CCC", r#"[{"op":"bond.set","bonds":[[1,0]],"o":3}]"#).is_ok());
+
+    // refused whole on both sides, nothing applied here: a target with a list, an empty list, a pair that is no bond, an atom
+    // that is not there (each side by its own key: the keys are not shared, as for the other operations)
+    for (theirs, patch, key) in [
+        (
+            r#"[{"op":"atom.set","id":0,"ids":[1],"el":"N"}]"#,
+            r#"[{"op":"atom.set","id":1,"ids":[2],"el":"N"}]"#,
+            "error.draw2.targets",
+        ),
+        (
+            r#"[{"op":"atom.set","ids":[],"el":"N"}]"#,
+            r#"[{"op":"atom.set","ids":[],"el":"N"}]"#,
+            "error.draw2.targets",
+        ),
+        (
+            r#"[{"op":"bond.set","bonds":[[0,2]],"o":2}]"#,
+            r#"[{"op":"bond.set","bonds":[[1,3]],"o":2}]"#,
+            "error.draw2.noBond",
+        ),
+        (
+            r#"[{"op":"atom.set","ids":[0,9],"el":"N"}]"#,
+            r#"[{"op":"atom.set","ids":[1,9],"el":"N"}]"#,
+            "error.draw2.noAtom",
+        ),
     ] {
-        let mut e = Editor::default();
-        e.import("CCC").unwrap();
-        let before = e.doc().to_json();
-        let request = format!(r#"{{"import":"CCC","log":{patch}}}"#);
-        let err = mzdraw::replay::replay(&request).unwrap_err();
-        assert_eq!(err.key, "error.draw2.opField", "{patch}");
-        assert_eq!(e.doc().to_json(), before);
+        assert!(scene("CCC", theirs).is_err(), "the engine refuses {theirs}");
+        let (e, steps) = ours(patch);
+        assert_eq!(steps.unwrap_err().key, key, "{patch}");
+        let mut plain = Editor::default();
+        plain.import("CCC").unwrap();
+        assert_eq!(
+            e.doc().to_json(),
+            plain.doc().to_json(),
+            "{patch} left nothing"
+        );
     }
+    // this editor's own list on `bond.set`, the ids of the bonds, is not the engine's (it names bonds by their atoms)
+    assert!(scene("CCC", r#"[{"op":"bond.set","ids":[0],"o":2}]"#).is_err());
 }

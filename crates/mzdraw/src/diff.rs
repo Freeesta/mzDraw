@@ -638,7 +638,8 @@ fn splittable(op: &Op) -> bool {
         | Op::Flip { .. }
         | Op::Ring { .. }
         | Op::Chain { .. }
-        | Op::Sprout { .. } => false,
+        | Op::Sprout { .. }
+        | Op::Each { .. } => false,
         Op::AtomAdd { id, .. } | Op::BondAdd { id, .. } | Op::ObjAdd { id, .. } => id.is_some(),
         _ => !touched(op).is_empty(),
     }
@@ -697,6 +698,9 @@ pub(crate) fn touched(op: &Op) -> Vec<u32> {
         Op::Ring { atom, bond, .. } => atom.iter().chain(bond).copied().collect(),
         Op::Chain { atom, .. } => atom.iter().copied().collect(),
         Op::Sprout { atom, .. } => vec![*atom],
+        Op::Each { ids, pairs, .. } => (ids.iter().copied())
+            .chain(pairs.iter().flat_map(|p| [p.0, p.1]))
+            .collect(),
     }
 }
 

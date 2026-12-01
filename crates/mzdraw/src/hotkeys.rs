@@ -37,6 +37,9 @@ pub enum Cmd {
     /// A new atom of this element sprouts from the atom on a bond of this order (`sprout`, at the sprout angle): a substituent in
     /// one key.
     Sprout(&'static str, u8),
+    /// The atom takes this element (`atom.set el`). Not a row of the table: the letters of the elements set it
+    /// (`Editor::element_key`); it is a command so that the repeat key can do it again.
+    Element(&'static str),
 }
 
 /// What a hover key would do to its object.
@@ -148,6 +151,7 @@ pub fn help_json() -> String {
                 Cmd::Chain(n) => ("chain", format!("\"n\":{n}")),
                 Cmd::Ring(n) => ("ring", format!("\"n\":{n}")),
                 Cmd::Sprout(el, o) => ("sprout", format!("\"el\":\"{el}\",\"n\":{o}")),
+                Cmd::Element(el) => ("element", format!("\"el\":\"{el}\"")),
             };
             format!(
                 "{{\"target\":\"{t}\",\"key\":\"{}\",\"shift\":{},\"alt\":{},\"focus\":{},\"cmd\":\"{cmd}\",{param}}}",
@@ -269,6 +273,12 @@ impl Editor {
                     _ => Check::Go,
                 }
             }
+            // what the letter of an element does to an atom: nothing when it is that element already, with no label over it
+            Cmd::Element(el) => match d.atom(id) {
+                Some(a) if a.el == el && a.lab.is_empty() => Check::Nothing,
+                Some(_) => Check::Go,
+                None => Check::Nothing,
+            },
         }
     }
 
@@ -289,8 +299,9 @@ impl Editor {
         }
     }
 
-    fn hot_run(&mut self, cmd: Cmd, id: u32) -> u32 {
-        match cmd {
+    /// The operation of a command on one object, with what is said of it: `None` when the object is not there.
+    fn hot_op(&self, cmd: Cmd, id: u32) -> Option<(Op, &'static str, String)> {
+        Some(match cmd {
             Cmd::Order(o) => {
                 let set = Op::BondSet {
                     id,
@@ -300,12 +311,10 @@ impl Editor {
                     k: None,
                     rev: false,
                 };
-                self.run(&[set], "draw2.say.order", &o.to_string())
+                (set, "draw2.say.order", o.to_string())
             }
             Cmd::Wedge(s) => {
-                let Some(b) = self.doc().bond(id) else {
-                    return 0;
-                };
+                let b = self.doc().bond(id)?;
                 // the same wedge again turns it around; another order becomes single with the wedge
                 let again = b.o == 1 && b.s == s;
                 let set = Op::BondSet {
@@ -321,7 +330,7 @@ impl Editor {
                 } else {
                     "draw2.say.wedge"
                 };
-                self.run(&[set], say, "")
+                (set, say, "".to_string())
             }
             Cmd::Group(label) => {
                 let set = Op::AtomSet {
@@ -335,12 +344,10 @@ impl Editor {
                     lab: Some(label.into()),
                     lp: None,
                 };
-                self.run(&[set], "draw2.say.label", label)
+                (set, "draw2.say.label", label.to_string())
             }
             Cmd::Chain(n) => {
-                let Some(a) = self.doc().atom(id) else {
-                    return 0;
-                };
+                let a = self.doc().atom(id)?;
                 let deg = build::sprout_angle(self.doc(), id) * 180.0 / PI;
                 let op = Op::Chain {
                     n,
@@ -349,7 +356,7 @@ impl Editor {
                     y: a.y,
                     deg,
                 };
-                self.run(&[op], "draw2.say.chain", &n.to_string())
+                (op, "draw2.say.chain", n.to_string())
             }
             Cmd::Ring(n) => {
                 let op = Op::Ring {
@@ -360,7 +367,7 @@ impl Editor {
                     x: 0.0,
                     y: 0.0,
                 };
-                self.run(&[op], "draw2.say.ring", &n.to_string())
+                (op, "draw2.say.ring", n.to_string())
             }
             Cmd::Sprout(el, o) => {
                 // the place is filled in here (the sprout point of the atom), as every sprout this editor makes carries it
@@ -378,9 +385,109 @@ impl Editor {
                 } else {
                     "draw2.say.sprout"
                 };
-                self.run(&[op], say, el)
+                (op, say, el.to_string())
+            }
+            Cmd::Element(el) => {
+                let set = Op::AtomSet {
+                    map: None,
+                    id,
+                    el: Some(el.into()),
+                    chg: None,
+                    iso: None,
+                    rad: None,
+                    h: None,
+                    lab: None,
+                    lp: None,
+                };
+                (set, "draw2.say.element", el.to_string())
+            }
+        })
+    }
+
+    fn hot_run(&mut self, cmd: Cmd, id: u32) -> u32 {
+        let Some((op, say, what)) = self.hot_op(cmd, id) else {
+            return 0;
+        };
+        let f = self.run(&[op], say, &what);
+        if f & crate::editor::CHANGED != 0 {
+            self.last_hot = Some(cmd);
+        }
+        f
+    }
+
+    /// The repeat key: the last command of a hover key (or the last element set by a letter) again, on the object under the
+    /// pointer; else on every selected atom (or bond, for a command of bonds) as one undo step; else on the focused atom or the
+    /// bond just walked. All or nothing: one object the command would lose something on refuses it for all (the keyed note of
+    /// that object); objects it changes nothing on are left out, and when it changes none the page says so.
+    pub(crate) fn repeat_key(&mut self) -> u32 {
+        let Some(cmd) = self.last_hot else {
+            self.error = "error.draw2.repeatNone";
+            return REPAINT;
+        };
+        let on_bonds = matches!(cmd, Cmd::Order(_) | Cmd::Wedge(_));
+        let d = self.doc();
+        let (pointer, selected, focus) = if on_bonds {
+            let sel: Vec<u32> = (self.over.sel_bonds.iter().copied())
+                .filter(|&b| d.bond(b).is_some())
+                .collect();
+            let walked = self
+                .walked_bond()
+                .filter(|_| self.over.hover_atom.is_none());
+            (self.over.hover_bond, sel, walked)
+        } else {
+            let sel: Vec<u32> = (self.over.sel_atoms.iter().copied())
+                .filter(|&a| d.atom(a).is_some())
+                .collect();
+            let focus = self.over.focus.filter(|_| self.over.hover_bond.is_none());
+            (self.over.hover_atom, sel, focus)
+        };
+        let by_focus = pointer.is_none() && selected.is_empty() && !on_bonds;
+        let targets: Vec<u32> = match (pointer, selected.is_empty(), focus) {
+            (Some(id), ..) => vec![id],
+            (None, false, _) => selected,
+            (None, true, Some(id)) => vec![id],
+            (None, true, None) => {
+                self.error = "error.draw2.repeatTarget";
+                return REPAINT;
+            }
+        };
+        let mut go = Vec::new();
+        for &id in &targets {
+            match self.hot_check(cmd, id) {
+                Check::Go => go.push(id),
+                Check::Nothing => {}
+                Check::Refuse(key) => {
+                    self.error = key;
+                    return REPAINT;
+                }
             }
         }
+        let ops: Vec<(Op, &'static str, String)> =
+            go.iter().filter_map(|&id| self.hot_op(cmd, id)).collect();
+        let Some((_, say, what)) = ops.first().cloned() else {
+            self.said = ("draw2.say.hotNoChange", String::new());
+            self.error = "";
+            return REPAINT;
+        };
+        // the same fields on several objects are one operation with the list of them (`ids`); a command whose operation differs
+        // from object to object (a wedge that turns, a chain, a ring, a sprout) is one operation each, in the same step
+        let uniform = matches!(cmd, Cmd::Order(_) | Cmd::Group(_) | Cmd::Element(_));
+        let ops: Vec<Op> = if uniform && go.len() > 1 {
+            vec![Op::Each {
+                ids: go.clone(),
+                pairs: Vec::new(),
+                single: None,
+                set: Box::new(ops[0].0.clone()),
+            }]
+        } else {
+            ops.into_iter().map(|o| o.0).collect()
+        };
+        let f = if go.len() > 1 {
+            self.run(&ops, "draw2.say.repeat", &go.len().to_string())
+        } else {
+            self.run(&ops, say, &what)
+        };
+        f | if by_focus { FOCUS } else { 0 }
     }
 
     /// Runs one key as if the pointer were over the atom (`(true, id)`) or the bond (`(false, id)`) `hover`, and the keyboard focus

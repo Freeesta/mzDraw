@@ -187,6 +187,7 @@ fn the_keyboard_route_acts_on_the_walked_bond_and_the_focused_atom() {
 #[test]
 fn the_table_has_no_clash_and_every_row_is_valid() {
     let reserved = [
+        "g",
         "arrowright",
         "arrowleft",
         "arrowup",
@@ -254,6 +255,9 @@ fn the_table_has_no_clash_and_every_row_is_valid() {
             Cmd::Ring(n) => assert!((3..=8).contains(&n) && h.shift && !h.alt),
             Cmd::Order(n) => assert!((1..=3).contains(&n) && h.target == Target::Bond),
             Cmd::Wedge(n) => assert!((1..=3).contains(&n) && h.target == Target::Bond),
+            Cmd::Element(el) => {
+                panic!("{el}: an element is set by its letter, not by a row of the table")
+            }
             Cmd::Sprout(el, o) => {
                 assert!(mzlab_mol::is_element(el), "{el}");
                 assert!((1..=3).contains(&o) && h.target == Target::Atom && h.focus);
@@ -719,4 +723,118 @@ fn the_hover_read_after_a_mouse_release_moves_nothing() {
     // the drag is one undo step back to the drawing as the click left it
     assert!(e.undo() > 0);
     assert_eq!(saved(&e), drawn);
+}
+
+#[test]
+fn the_repeat_key_does_the_last_command_again_on_the_object_under_the_pointer() {
+    let mut e = from("CCCC");
+    let ids: Vec<u32> = e.doc().atoms.iter().map(|a| a.id).collect();
+    // nothing done yet: the key says so and changes nothing
+    refused(&mut e, "g", 0, (true, ids[0]), "error.draw2.repeatNone");
+    // an element by its letter, then the same on another atom with one key
+    e.key_over("n", 0, Some((true, ids[0])), None);
+    let said = one_step(&mut e, "g", 0, (true, ids[3]));
+    assert_eq!(said, ("draw2.say.element", "N".to_string()));
+    assert_eq!(e.doc().atom(ids[3]).unwrap().el, "N");
+    // again on an atom that is nitrogen already: nothing to change, no step
+    let log = e.session.log_json();
+    e.key_over("g", 0, Some((true, ids[3])), None);
+    assert_eq!(e.said.0, "draw2.say.hotNoChange");
+    assert_eq!(e.session.log_json(), log);
+    // a hover key of the table: the carbonyl sprout, repeated on another carbon; refused where no valence is left
+    e.key_over("=", 0, Some((true, ids[1])), None);
+    one_step(&mut e, "g", 0, (true, ids[2]));
+    assert_eq!(e.doc().atoms.iter().filter(|a| a.el == "O").count(), 2);
+    refused(&mut e, "g", 0, (true, ids[2]), "error.draw2.hotValence");
+    // a command of bonds repeats on the bond under the pointer; over an atom it has no object
+    let bonds: Vec<u32> = e.doc().bonds.iter().map(|b| b.id).collect();
+    let mut e = from("CCCC");
+    e.key_over("2", 0, Some((false, bonds[0])), None);
+    one_step(&mut e, "g", 0, (false, bonds[2]));
+    assert_eq!(e.doc().bond(bonds[2]).unwrap().o, 2);
+    refused(&mut e, "g", 0, (true, ids[0]), "error.draw2.repeatTarget");
+    // the key picks no tool: it acts with any tool, and with nothing under the pointer and no selection it says where to go
+    e.set_tool("ring:6");
+    e.key_over("g", 0, Some((false, bonds[1])), None);
+    assert_eq!(
+        (e.doc().bond(bonds[1]).unwrap().o, e.tool.name()),
+        (2, "ring:6".to_string())
+    );
+    let before = saved(&e);
+    assert_ne!(e.key("g", 0), 0);
+    assert_eq!((saved(&e), e.error), (before, "error.draw2.repeatTarget"));
+}
+
+#[test]
+fn the_repeat_key_acts_on_the_whole_selection_as_one_step_through_one_list_operation() {
+    let mut e = from("CCCCC");
+    let ids: Vec<u32> = e.doc().atoms.iter().map(|a| a.id).collect();
+    let bonds: Vec<u32> = e.doc().bonds.iter().map(|b| b.id).collect();
+    let before = saved(&e);
+    e.key_over("o", 0, Some((true, ids[0])), None);
+    let one = saved(&e);
+    // three atoms selected, one of them oxygen already: the two others change, in one undo step
+    e.over.sel_atoms = vec![ids[0], ids[2], ids[4]];
+    let f = e.key("g", 0);
+    assert_ne!(f & CHANGED, 0);
+    assert_eq!(e.said, ("draw2.say.repeat", "2".to_string()));
+    let els: String = e.doc().atoms.iter().map(|a| a.el.as_str()).collect();
+    assert_eq!(els, "OCOCO");
+    // the log holds one atom.set per atom (the list operation is the shorthand that made them)
+    assert!(e.session.log_json().ends_with(&format!(
+        r#"{{"op":"atom.set","id":{},"el":"O"}},{{"op":"atom.set","id":{},"el":"O"}}]"#,
+        ids[2], ids[4]
+    )));
+    assert!(e.undo() > 0);
+    assert_eq!(saved(&e), one);
+    assert!(e.undo() > 0);
+    assert_eq!(saved(&e), before);
+    // bonds: an order on two selected bonds; the pointer over a bond wins over the selection
+    let mut e = from("CCCCC");
+    e.key_over("2", 0, Some((false, bonds[0])), None);
+    e.over.sel_bonds = vec![bonds[2], bonds[3]];
+    e.key("g", 0);
+    let orders: Vec<u8> = e.doc().bonds.iter().map(|b| b.o).collect();
+    assert_eq!(orders, [2, 1, 2, 2]);
+    assert!(e.undo() > 0);
+    e.key_over("g", 0, Some((false, bonds[1])), None);
+    let orders: Vec<u8> = e.doc().bonds.iter().map(|b| b.o).collect();
+    assert_eq!(orders, [2, 2, 1, 1], "only the bond under the pointer");
+    // all or nothing: one selected atom that would lose something refuses the command for all
+    let mut e = from("CC(C)(C)C");
+    let quaternary = degree(&e, 4);
+    let end = e
+        .doc()
+        .atoms
+        .iter()
+        .find(|a| a.id != quaternary)
+        .unwrap()
+        .id;
+    e.key_over("o", ALT, Some((true, end)), None);
+    let before = (saved(&e), e.session.log_json());
+    let other = (e.doc().atoms.iter())
+        .find(|a| a.id != quaternary && a.id != end && a.el == "C")
+        .unwrap()
+        .id;
+    e.over.sel_atoms = vec![other, quaternary];
+    assert_eq!(e.key("g", 0) & CHANGED, 0);
+    assert_eq!(e.error, "error.draw2.hotValence");
+    assert_eq!((saved(&e), e.session.log_json()), before);
+    // without the atom that cannot take it, the sprouts are drawn, one step
+    e.over.sel_atoms = vec![other];
+    let n = e.doc().atoms.len();
+    e.key("g", 0);
+    assert_eq!(e.doc().atoms.len(), n + 1);
+}
+
+#[test]
+fn the_repeat_key_takes_the_focused_atom_when_nothing_is_pointed_at_or_selected() {
+    let mut e = from("CCC");
+    let ids: Vec<u32> = e.doc().atoms.iter().map(|a| a.id).collect();
+    e.key_over("s", 0, None, Some((ids[0], None)));
+    assert_eq!(e.doc().atom(ids[0]).unwrap().el, "S");
+    let f = e.key_over("g", 0, None, Some((ids[2], None)));
+    assert_eq!(f & (CHANGED | FOCUS), CHANGED | FOCUS);
+    assert_eq!(e.doc().atom(ids[2]).unwrap().el, "S");
+    assert_eq!(e.over.focus, Some(ids[2]));
 }

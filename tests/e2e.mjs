@@ -5861,6 +5861,69 @@ try {
       await pg.keyboard.press("="); await want(pg, { atoms: 3, bonds: 2 });
       eq(await els(), "CCO");
     });
+    // speed-03: the repeat key G does the last key command again, on the object under the pointer or on the whole selection (one step)
+    await step("repeat key by mouse: N over an atom, G over another sets it too; with every atom selected and the pointer over nothing G sets them all in one undo step; 2 over a bond then G over another; the help names the key", async () => {
+      await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "chain");
+      await pg.mouse.click(cx, cy); await want(pg, { atoms: 3, bonds: 2 }); await tool(pg, "select");
+      const first = await doc(), at = id => atomPx(id);
+      await pg.mouse.move(...await at(first.atoms[0].id), { steps: 3 }); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("n"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms[0].el === 'N'");
+      await pg.mouse.move(...await at(first.atoms[2].id), { steps: 3 });
+      await pg.keyboard.press("g"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms[2].el === 'N'");
+      eq(await els(), "NCN");
+      eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.element', { what: 'N' })"));
+      // the whole selection: an oxygen on one atom, then every atom selected and the pointer away from the drawing
+      await pg.mouse.move(...await at(first.atoms[1].id), { steps: 3 }); await pg.keyboard.press("o");
+      await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms[1].el === 'O'");
+      await pg.mouse.move(cx + 300, cy + 200, { steps: 3 }); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Control+a"); await want(pg, { selected: 5 });
+      await pg.keyboard.press("g"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms.every(a => a.el === 'O')");
+      eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.repeat', { what: '2' })"));
+      await shot(pg, "repeat-key");
+      await pg.keyboard.press("Control+z"); eq(await els(), "NON");                                   // one undo step for the two atoms
+      await pg.keyboard.press("Escape");
+      // a command of bonds: the order 2 over one bond, G over the other
+      const mid = async k => { const d = await doc(), b = d.bonds[k], [p, q] = [await at(b.a), await at(b.b)]; return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; };
+      await pg.mouse.move(...await mid(0), { steps: 3 }); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("2"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).bonds[0].o === 2");
+      await pg.mouse.move(...await mid(1), { steps: 3 });
+      await pg.keyboard.press("g"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).bonds[1].o === 2");
+      assert((await pg.textContent('[data-i18n="draw2.keys.repeat"]')).startsWith("G:"), "the help names the repeat key");   // (the help may be folded: its text, not what is painted)
+    });
+    await step("repeat key by keyboard alone: a letter on the focused atom, the focus walked to another, G sets that one; with a selection made by the keyboard G sets every selected atom", async () => {
+      await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "select");
+      await pg.mouse.move(5, 5); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("Enter"); await pg.keyboard.press("Enter"); await pg.keyboard.press("Enter"); await want(pg, { atoms: 3, bonds: 2, focus: 3 });
+      await pg.keyboard.press("s"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms[2].el === 'S'");
+      await pg.keyboard.press("Home"); await want(pg, { focus: 1 });
+      await pg.keyboard.press("g"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms[0].el === 'S'");
+      eq(await els(), "SCS");
+      await pg.keyboard.press("p"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms[0].el === 'P'");
+      await pg.keyboard.press("Control+a"); await want(pg, { selected: 5 });
+      await pg.keyboard.press("g"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms.every(a => a.el === 'P')");
+      await pg.keyboard.press("Control+z"); eq(await els(), "PCS");
+    });
+    await step("repeat key by touch and pen: a finger has no hover, so its route is the selection: a tap with the select tool selects an atom and G repeats on it; a pen that hovers over an atom is a pointer over it, so G repeats there", async () => {
+      await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "chain");
+      await palmOver(pg, penAt);                            // the pen of the step "sprout keys by touch and pen" (two short steps ago)
+      await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 3, bonds: 2 }); await pg.focus("#d2-canvas");
+      // a command to repeat, made by the keyboard: a nitrogen on the first atom; Escape leaves the focus and picks the select tool
+      await pg.keyboard.press("Home"); await pg.keyboard.press("n"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms[0].el === 'N'");
+      await pg.keyboard.press("Escape"); await want(pg, { focus: 0, tool: "select" });
+      const d = await doc(), [x, y] = await atomPx(d.atoms[1].id);
+      await pg.touchscreen.tap(x, y); await want(pg, { selected: 1 }); await pg.focus("#d2-canvas");
+      await pg.keyboard.press("g"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms[1].el === 'N'");
+      eq(await els(), "NNC");
+      // nothing selected and no pointer over the drawing: the key says where to go and changes nothing
+      await pg.keyboard.press("Escape"); await want(pg, { selected: 0 });
+      await pg.keyboard.press("g"); await until(pg, "JSON.parse(window.MZDRAW.state()).error === 'error.draw2.repeatTarget'");
+      eq(await els(), "NNC");
+      const cdp = await ctx.newCDPSession(pg), [px, py] = await atomPx(d.atoms[2].id);
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: px, y: py, pointerType: "pen", button: "none", buttons: 0 });
+      penAt = await pg.evaluate("performance.now()");
+      await pg.focus("#d2-canvas");
+      await pg.keyboard.press("g"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms.every(a => a.el === 'N')");
+    });
   }
 
   await ctx.close();

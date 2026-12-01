@@ -411,7 +411,7 @@ fn random_step(s: &Session, r: &mut Rng) -> Vec<Op> {
         )
     };
     let els = ["C", "N", "O", "S", "Cl", "Fe"];
-    match r.next(24) {
+    match r.next(28) {
         18 => {
             // a curved arrow: anchors on atoms, bonds, lone pairs and points; many of these are refused (no pair, same end twice)
             let ((x, y), (x2, y2)) = (xy(r), xy(r));
@@ -734,6 +734,38 @@ fn random_step(s: &Session, r: &mut Rng) -> Vec<Op> {
                 bond,
                 x,
                 y,
+            }]
+        }
+        // the list forms: the same fields on several atoms or bonds, by id and by the two atoms of a bond
+        24 | 25 => vec![Op::Each {
+            ids: (0..1 + r.next(3)).map(|_| atom(r)).collect(),
+            pairs: vec![],
+            single: None,
+            set: Box::new(Op::AtomSet {
+                id: 0,
+                el: Some(els[r.next(els.len())].into()),
+                chg: (r.next(2) == 1).then_some(r.next(3) as i8 - 1),
+                iso: None,
+                rad: None,
+                h: None,
+                lab: None,
+                map: None,
+                lp: None,
+            }),
+        }],
+        26 | 27 => {
+            let pairs = match d.bonds.get(r.next(d.bonds.len().max(1))) {
+                Some(b) if r.next(2) == 1 => vec![(b.b, b.a)],
+                _ => vec![],
+            };
+            let ids = (0..r.next(3) + usize::from(pairs.is_empty()))
+                .map(|_| bond_id(r))
+                .collect();
+            vec![Op::Each {
+                ids,
+                pairs,
+                single: None,
+                set: Box::new(set_order(0, 1 + r.next(3) as u8)),
             }]
         }
         20 | 21 => {
@@ -1919,4 +1951,110 @@ fn a_sprout_goes_where_it_is_told_or_to_the_sprout_point_and_is_undone_whole() {
         sprout(1, "O", 1, None).to_json(),
         r#"{"op":"sprout","atom":1,"el":"O","o":1}"#
     );
+}
+
+#[test]
+fn a_list_of_targets_is_one_step_all_or_nothing_and_logs_one_set_per_target() {
+    let mut s = ethanol();
+    let before = s.doc.to_json();
+    let steps = s.log_json();
+    // `ids` on atom.set: the same fields on every atom, one undo step, one single operation per atom in the log
+    s.replay(r#"[{"op":"atom.set","ids":[1,3],"el":"S","chg":-1}]"#)
+        .unwrap();
+    let got: Vec<(&str, i8)> = s.doc.atoms.iter().map(|a| (a.el.as_str(), a.chg)).collect();
+    assert_eq!(got, [("S", -1), ("C", 0), ("S", -1)]);
+    let log = s.log_json();
+    assert!(log.ends_with(
+        r#"{"op":"atom.set","id":1,"el":"S","chg":-1},{"op":"atom.set","id":3,"el":"S","chg":-1}]"#
+    ));
+    assert!(s.undo());
+    assert_eq!(
+        (s.doc.to_json(), s.log_json()),
+        (before.clone(), steps.clone())
+    );
+    assert!(s.redo());
+    assert_eq!(s.log_json(), log);
+    assert!(s.undo());
+    // `ids` (bond ids) and `bonds` (pairs of atoms, either order) on bond.set, together
+    s.replay(r#"[{"op":"bond.set","ids":[4],"bonds":[[3,2]],"o":2}]"#)
+        .unwrap();
+    assert!(s.doc.bonds.iter().all(|b| b.o == 2));
+    assert!(s.undo());
+    assert_eq!(s.doc.to_json(), before);
+    // refused whole, the first target that fails by the error of the single form, nothing left behind
+    for (patch, key, id) in [
+        (
+            r#"[{"op":"atom.set","ids":[1,9,3],"el":"N"}]"#,
+            "error.draw2.noAtom",
+            9,
+        ),
+        (
+            r#"[{"op":"atom.set","ids":[1,2],"el":"Xx"}]"#,
+            "error.draw2.element",
+            1,
+        ),
+        (
+            r#"[{"op":"atom.set","ids":[],"el":"N"}]"#,
+            "error.draw2.targets",
+            0,
+        ),
+        (
+            r#"[{"op":"atom.set","id":2,"ids":[1],"el":"N"}]"#,
+            "error.draw2.targets",
+            2,
+        ),
+        (
+            r#"[{"op":"bond.set","ids":[4,77],"o":2}]"#,
+            "error.draw2.noBond",
+            77,
+        ),
+        (
+            r#"[{"op":"bond.set","bonds":[[1,3]],"o":2}]"#,
+            "error.draw2.noBond",
+            1,
+        ),
+        (
+            r#"[{"op":"bond.set","bonds":[],"o":2}]"#,
+            "error.draw2.targets",
+            0,
+        ),
+        (
+            r#"[{"op":"bond.set","id":4,"bonds":[[1,2]],"o":2}]"#,
+            "error.draw2.targets",
+            4,
+        ),
+        (
+            r#"[{"op":"bond.set","ids":[4,5],"o":4}]"#,
+            "error.draw2.bond",
+            4,
+        ),
+    ] {
+        let e = s.replay(patch).unwrap_err();
+        assert_eq!((e.key, e.id), (key, id), "{patch}");
+        assert_eq!(
+            (s.doc.to_json(), s.log_json()),
+            (before.clone(), steps.clone()),
+            "{patch}"
+        );
+    }
+    // a list that is not a list of ids, or a pair that is not two ids, is an unreadable log
+    for patch in [
+        r#"[{"op":"atom.set","ids":[1,"2"],"el":"N"}]"#,
+        r#"[{"op":"atom.set","ids":3,"el":"N"}]"#,
+        r#"[{"op":"bond.set","bonds":[[1,2,3]],"o":2}]"#,
+        r#"[{"op":"bond.set","bonds":[1,2],"o":2}]"#,
+        r#"[{"op":"atom.set","bonds":[[1,2]],"el":"N"}]"#,
+    ] {
+        assert!(s.replay(patch).is_err(), "{patch}");
+        assert_eq!(s.doc.to_json(), before, "{patch}");
+    }
+    // written back as it was read: the lists in the place of the id
+    for text in [
+        r#"{"op":"atom.set","ids":[1,3],"el":"S","chg":-1}"#,
+        r#"{"op":"bond.set","ids":[4],"bonds":[[3,2]],"o":2}"#,
+        r#"{"op":"bond.set","bonds":[[1,2]],"s":1,"rev":true}"#,
+    ] {
+        let op: Op = serde_json::from_str(text).unwrap();
+        assert_eq!(op.to_json(), text);
+    }
 }
