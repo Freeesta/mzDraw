@@ -33,8 +33,7 @@ fn batch(flags: &[String]) -> ! {
         mzdraw::replay::Engines::default(),
         opts,
     );
-    // a closed stdout is the end of the caller: not an error of the batch
-    std::process::exit(done.map_or(0, |s| s.exit));
+    std::process::exit(mzdraw::batch::exit_of(done));
 }
 
 fn main() {

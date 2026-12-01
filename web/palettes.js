@@ -204,7 +204,7 @@ function palette(id) {
   el.append(grip(id), items); altKeys(el, id);
   for (const [name] of Object.entries(OPENERS)) { const b = rest.find((/** @type {HTMLElement} */ x) => x.dataset.opens === name); if (b) flyout(name, b, id, $(P + "fly-" + name) || undefined); }
   const arrange = flys.arrange?.fly;
-  if (id === "edit" && arrange) arrange.append(...ARRANGE.map(c => button(c, id)), ...ctx.field("rotate"));
+  if (id === "edit" && arrange) arrange.append(...ARRANGE.map(c => button(c, id)), ...ctx.field("rotate"), ...ctx.field("scale"));
   return el;
 }
 

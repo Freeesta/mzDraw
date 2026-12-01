@@ -41,7 +41,7 @@ impl Grade {
 
 /// The checks of this slice, in the order of the study: key and grade. The page, the documentation and the tests read this list;
 /// the text of a key is the i18n key `draw2.` + the key (`draw2.std.stereo.notCentre`).
-pub const CHECKS: [(&str, Grade); 16] = [
+pub const CHECKS: [(&str, Grade); 17] = [
     ("std.stereo.wideEndCentre", Grade::Warn),
     ("std.stereo.notCentre", Grade::Warn),
     ("std.stereo.opposite", Grade::Warn),
@@ -52,6 +52,7 @@ pub const CHECKS: [(&str, Grade); 16] = [
     ("std.stereo.doubleCollinear", Grade::Warn),
     ("std.stereo.allene", Grade::Warn),
     ("std.stereo.hashLines", Grade::Warn),
+    ("std.stereo.crossedDouble", Grade::Info),
     ("std.scheme.anchor", Grade::Warn),
     ("std.scheme.gapRaised", Grade::Info),
     ("std.scheme.free", Grade::Info),
@@ -297,6 +298,13 @@ pub fn report(doc: &Document) -> Report {
 /// is not on a terminal atom is a `std.stereo.hashLines` (IUPAC 2008 ST-0.3 allows parallel hashed lines only towards a terminal
 /// atom).
 pub fn report_with(doc: &Document, hash_lines: bool) -> Report {
+    report_styled(doc, hash_lines, false)
+}
+
+/// `report_with` for a drawing printed with `style.either_double=crossed` (`either_crossed`): every double bond marked "either" is
+/// drawn crossed, which IUPAC 2006 ST-4.4 does not accept except where software requires it, so each one is a
+/// `std.stereo.crossedDouble` (info; the wavy single bond at an end of the double bond, which the recommendation prefers, is what the default look says).
+pub fn report_styled(doc: &Document, hash_lines: bool, either_crossed: bool) -> Report {
     let mut out: Vec<Finding> = Vec::new();
     let ctx = sites(doc);
     let allenes = ctx.allenes();
@@ -309,6 +317,13 @@ pub fn report_with(doc: &Document, hash_lines: bool) -> Report {
         }
         if wedge && !ctx.is_centre(b.a) && !at_allene_end(b.a) {
             out.push(Finding::new("std.stereo.notCentre", &[b.a], &[b.id]));
+        }
+        if either_crossed && b.o == 2 && b.either() {
+            out.push(Finding::new(
+                "std.stereo.crossedDouble",
+                &[b.a, b.b],
+                &[b.id],
+            ));
         }
         if hash_lines && b.s == WEDGE_DOWN && doc.neighbours(b.b).len() > 1 {
             out.push(Finding::new("std.stereo.hashLines", &[b.b], &[b.id]));
@@ -380,8 +395,9 @@ pub fn report_with(doc: &Document, hash_lines: bool) -> Report {
         let (na, nb) = (ctx.nbs(a), ctx.nbs(b));
         let others = |l: &[Nb], skip: u32| l.iter().filter(|n| n.atom != skip).count();
         // an end with nothing drawn on it: the double bond cannot be read as E or Z
-        let stated = (doc.bonds.iter())
-            .any(|x| x.s == WEDGE_WAVY && [x.a, x.b].iter().any(|e| [a, b].contains(e)));
+        let stated = db.either()
+            || (doc.bonds.iter())
+                .any(|x| x.s == WEDGE_WAVY && [x.a, x.b].iter().any(|e| [a, b].contains(e)));
         if !stated && (others(&na, b) == 0 || others(&nb, a) == 0) {
             out.push(Finding::new("std.stereo.undefined", &[a, b], &[db.id]));
         }

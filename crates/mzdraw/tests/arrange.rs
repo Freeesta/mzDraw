@@ -433,7 +433,8 @@ fn bad_commands_are_not_commands() {
         "align:",
         "align:up",
         "distribute:x",
-        "scale:2",
+        // (`scale:2` stood here while the command waited for `atoms.xy`; it is a command now, `tests/arrange_scale.rs`)
+        "scale",
         "arrange:left",
         "rotate",
         "nudge",
@@ -446,7 +447,10 @@ fn bad_commands_are_not_commands() {
     }
     assert!(mzdraw::arrange::parse("rotate:-45.5").is_ok());
     assert!(mzdraw::arrange::parse("nudge:0.5,-1").is_ok());
-    assert!(!mzdraw::arrange::is_arrange("scale:2"));
+    // `scale:<f>` is an arrange command since `atoms.xy` is an operation
+    assert!(mzdraw::arrange::is_arrange("scale:2"));
+    assert!(mzdraw::arrange::parse("scale:2").is_ok());
+    assert!(!mzdraw::arrange::is_arrange("stretch:2"));
 }
 
 #[test]

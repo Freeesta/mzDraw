@@ -582,6 +582,11 @@ impl Painter<'_> {
             return self.wedge(b.s, s, e, w);
         }
         match b.o {
+            2 if self.m.either_crossed && b.either() => {
+                // a double bond of unknown geometry drawn crossed (`style.either_double=crossed`): the two lines swap sides
+                self.seg(shift(s, 0.5), shift(e, -0.5), w);
+                self.seg(shift(s, -0.5), shift(e, 0.5), w);
+            }
             2 => {
                 let side = match b.pos().as_str() {
                     "c" => 0.0,

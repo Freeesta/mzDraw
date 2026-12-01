@@ -185,6 +185,42 @@ async function displayModes(pg, pick, tapAt) {
   await until(pg, "!/carbon_labels|hash_style|hydrogens/.test(window.MZDRAW.style())");
   await pg.locator("#d2-style-more summary").click();
 }
+/** the crossed form of a double bond of unknown geometry (`style.either_double`): a SMILES without E/Z is added (its double bond is marked
+ * "either"), the word is picked with `pick` (keyboard, finger or pen), the two lines of the double bond cross in the SVG and the canvas, the
+ * check says it, and going back to the plain word gives the first bytes */
+async function eitherCrossed(pg, pick) {
+  const svg = () => pg.evaluate("window.MZDRAW.save('svg')");
+  const crossings = text => {
+    const l = [...text.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)"/g)].map(m => m.slice(1).map(Number));
+    const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    let n = 0;
+    for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
+      const [a, b] = [l[i], l[j]], a1 = [a[0], a[1]], a2 = [a[2], a[3]], b1 = [b[0], b[1]], b2 = [b[2], b[3]];
+      if (side(b1, b2, a1) * side(b1, b2, a2) < -1e-12 && side(a1, a2, b1) * side(a1, a2, b2) < -1e-12) n++;
+    }
+    return n;
+  };
+  const ink = () => pg.evaluate("(() => { const c = document.querySelector('#d2-canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; })()");
+  await tool(pg, "clear"); await want(pg, { atoms: 0 });
+  await pg.evaluate(() => { /** @type {HTMLTextAreaElement} */ (document.getElementById("d2-text")).value = "CC=CC"; document.getElementById("d2-add")?.click(); }); await want(pg, { atoms: 4 });
+  await pg.locator("#d2-style-more summary").click();
+  const schema = JSON.parse(await pg.evaluate("window.MZDRAW.settings_schema()")), c = schema.choices.find(x => x.key === "style.either_double");
+  eq(c.values, ["plain", "crossed"]);
+  eq(await pg.inputValue('[id="d2-style-style.either_double"]'), "plain");
+  const plain = await svg(), inkPlain = await ink();
+  eq(crossings(plain), 0);
+  assert(!(await pg.evaluate("window.MZDRAW.style()")).includes("either_double"), "the default is not written");
+  await pick("style.either_double", "crossed");
+  await until(pg, "JSON.parse(window.MZDRAW.style()).style.either_double === 'crossed'");
+  eq(crossings(await svg()), 1);
+  assert((await ink()) !== inkPlain, "the canvas paints the crossed lines");
+  assert(JSON.parse(await pg.evaluate("window.MZDRAW.save('std')")).checks.some(k => k.key === "std.stereo.crossedDouble"), "the check says the crossed form");
+  await shot(pg, "arch-std-11-either-crossed-" + pick.how);
+  await pick("style.either_double", "plain");
+  await until(pg, "!/either_double/.test(window.MZDRAW.style())");
+  eq(await svg(), plain);
+  await pg.locator("#d2-style-more summary").click();
+}
 /** the crossing gap (`style.crossing_gap`): two bonds are drawn across each other with one pointer (`how`: `down`, `move`, `up` in page pixels),
  * the gap is turned on with `put` (a field of the page), the rear bond is two pieces in the SVG and the canvas paints them, a gap under
  * twice the line width is refused in words, and turning it off gives the first bytes back */
@@ -1289,6 +1325,32 @@ try {
     await tool(pg, "undo"); eq(await save(), start);
   });
 
+  await step("scale (arrange): the field Scale by scales everything, or the selection, about its centre by keyboard and after a mouse click; one undo step, the bytes of the command scale; a factor that is none is refused in words", async () => {
+    const gold = JSON.parse(readFileSync(path.join(root, "tests/data/log/arrange.json"), "utf8")).cases;
+    const g = name => gold.find(c => c.name === name);
+    await pg.evaluate(text => /** @type {any} */ (window).MZDRAW.open(text), gold[0].request.import); await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 9, objects: 1 });
+    const start = await pg.evaluate("window.MZDRAW.save('mzdraw')"), save = () => pg.evaluate("window.MZDRAW.save('mzdraw')");
+    // keyboard: nothing selected, the factor typed in its field, Enter
+    await pg.focus("#d2-canvas"); await pg.keyboard.press("Escape");
+    await reveal(pg, "#d2-scale"); await pg.focus("#d2-scale"); await pg.keyboard.type("1.5"); await shot(pg, "arrange-scale"); await pg.keyboard.press("Enter"); await frames(pg);
+    eq(await save(), g("whole drawing: scale by 1.5").out.mzdraw);
+    eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.scaled', { what: '1.5' })"));
+    await pg.keyboard.press("Escape"); await tool(pg, "fit"); await frames(pg); await shot(pg, "arrange-scale-after");
+    await tool(pg, "undo"); eq(await save(), start);                               // one step
+    // a factor that is none is refused in words and nothing changes
+    for (const bad of ["0", "abc", "1000"]) {
+      await reveal(pg, "#d2-scale"); await pg.fill("#d2-scale", bad); await pg.press("#d2-scale", "Enter"); await frames(pg);
+      eq(await pg.getAttribute("#d2-scale", "aria-invalid"), "true"); eq(await save(), start);
+      eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('error.draw2.arrangeScale')"));
+    }
+    await pg.keyboard.press("Escape"); await pg.focus("#d2-canvas");
+    // mouse: a click on the canvas away from everything, then the field: the whole drawing again, the same bytes
+    await tool(pg, "select"); await pg.mouse.click(cx, cy + 300); await want(pg, { selected: 0 });
+    await reveal(pg, "#d2-scale"); await pg.click("#d2-scale"); await pg.fill("#d2-scale", "1.5"); await pg.press("#d2-scale", "Enter"); await frames(pg);
+    eq(await save(), g("whole drawing: scale by 1.5").out.mzdraw);
+    await tool(pg, "undo"); eq(await save(), start);
+  });
+
   await step("clean up (arch-std-15): Ctrl+L, the button Clean up by keyboard and by mouse lay a drawing out of shape out again; one undo step each, the bytes of the command clean, a clean drawing says so", async () => {
     const gold = JSON.parse(readFileSync(path.join(root, "tests/data/log/clean-up.json"), "utf8")).cases.find(c => c.name === "page: a drawing out of shape, cleaned whole");
     const save = () => pg.evaluate("window.MZDRAW.save('mzdraw')"), live = () => pg.innerText("#d2-live");
@@ -1529,6 +1591,7 @@ try {
     };
     pick.how = "keyboard";
     await displayModes(pg, pick, () => pg.mouse.click(cx, cy));
+    await eitherCrossed(pg, pick);
   });
 
   await step("keyboard alone: a molecule is drawn, walked and edited without the pointer; the outline and the focus are said in words", async () => {
@@ -1630,6 +1693,7 @@ try {
     pick.how = "touch";
     await pg.locator("#d2-style-more summary").tap(); await pg.locator("#d2-style-more summary").tap();       // a tap on the summary: open, shut
     await displayModes(pg, pick, () => pg.touchscreen.tap(cx, cy));
+    await eitherCrossed(pg, pick);
   });
   await step("display modes by pen: the hashed bond is drawn with the pen and shown as parallel lines of one length", async () => {
     const cdp = await pg.context().newCDPSession(pg);
@@ -1637,6 +1701,7 @@ try {
     const pick = async (id, word) => { await pg.locator(`[id="d2-style-${id}"]`).selectOption(word); };
     pick.how = "pen";
     await displayModes(pg, pick, async () => { await pen("mouseMoved", cx, cy); await pen("mousePressed", cx, cy); await pen("mouseReleased", cx, cy); });
+    await eitherCrossed(pg, pick);
   });
   await step("crossing gap by mouse and keyboard: two bonds drawn across each other, the gap typed into its field with the keys, the rear bond is cut in the canvas and the SVG, a gap under twice the line width is refused", async () => {
     const how = { down: async (x, y) => { await pg.mouse.move(x, y); await pg.mouse.down(); }, move: (x, y) => pg.mouse.move(x, y, { steps: 3 }), up: () => pg.mouse.up() };
@@ -2277,6 +2342,28 @@ try {
     await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: px, y: py, pointerType: "pen", button: "left", buttons: 0, clickCount: 1 });
     await frames(pg);
     eq(await save(), g("whole drawing: distribute across"));
+    await tool(pg, "undo"); eq(await save(), start);
+  });
+
+  await step("tablet with a pen and a finger: the field Scale by scales the drawing after a pen tap and after a finger tap on the field; the bytes of the command, each undone", async () => {
+    const gold = JSON.parse(readFileSync(path.join(root, "tests/data/log/arrange.json"), "utf8")).cases;
+    const want15 = gold.find(c => c.name === "whole drawing: scale by 1.5").out.mzdraw;
+    await pg.evaluate(text => /** @type {any} */ (window).MZDRAW.open(text), gold[0].request.import); await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 9, objects: 1 });
+    const save = () => pg.evaluate("window.MZDRAW.save('mzdraw')"), start = await save();
+    const cdp = await pg.context().newCDPSession(pg);
+    // a pen taps the field (the pen first: a finger right after a pen is a resting palm), the factor is typed, Enter
+    await reveal(pg, "#d2-scale");
+    const b = await pg.locator("#d2-scale").boundingBox(), px = b.x + b.width / 2, py = b.y + b.height / 2;
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: px, y: py, pointerType: "pen", button: "none", buttons: 0 });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: px, y: py, pointerType: "pen", button: "left", buttons: 1, clickCount: 1 });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: px, y: py, pointerType: "pen", button: "left", buttons: 0, clickCount: 1 });
+    await pg.fill("#d2-scale", "1.5"); await shot(pg, "arrange-scale-touch"); await pg.press("#d2-scale", "Enter"); await frames(pg);
+    eq(await save(), want15);
+    await tool(pg, "undo"); eq(await save(), start);
+    // a finger taps the field
+    await hold(pg, 800);
+    await reveal(pg, "#d2-scale"); await pg.tap("#d2-scale"); await pg.fill("#d2-scale", "1.5"); await pg.press("#d2-scale", "Enter"); await frames(pg);
+    eq(await save(), want15);
     await tool(pg, "undo"); eq(await save(), start);
   });
 
@@ -4954,6 +5041,42 @@ try {
     for (const [type, buttons] of [["mouseMoved", 0], ["mousePressed", 1], ["mouseReleased", 0]]) await cdp.send("Input.dispatchMouseEvent", { type, x: px, y: py, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
     await want(pg, { atoms: 39 }); await tool(pg, "fit"); await frames(pg);
     await same("pen");
+  });
+  // tp-dir-down: the direction "down" of the pathway layout goes DOWN the page (it went up: the document's y is up and the frame was only transposed);
+  // the binary tree of tests/data/log/pathway-page.json, by keyboard, by touch and by a pen
+  await step("pathway direction down: the direction is chosen by keyboard, Arrange pathway is pressed by keyboard, tapped and pressed with a pen; the drawing is the golden, every arrow points down the page on the canvas and each press is one undo step", async () => {
+    const g = JSON.parse(readFileSync(path.join(root, "tests/data/log/pathway-page.json"), "utf8")).cases[1];
+    const PT = '[data-testid="d2-pathway-tree"]', DIR = '[id="d2-style-pathway.dir"]';
+    await ctx.close(); ({ ctx, pg, cx, cy } = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, hasTouch: true }));
+    await want(pg, { atoms: 0 });
+    const saved = what => pg.evaluate(`window.MZDRAW.save(${JSON.stringify(what)})`);
+    await pg.evaluate(t => /** @type {any} */ (window).MZDRAW.open(t), g.request.import); await tool(pg, "fit"); await tool(pg, "select"); await frames(pg);
+    const messy = await saved("mzdraw");
+    // by keyboard: the select of the direction reached with the focus, End picks the last choice, "down"
+    if (!(await pg.evaluate("document.querySelector('#d2-style-more').open"))) await pg.click("#d2-style-more summary");
+    await pg.focus(DIR); await pg.keyboard.press("End"); eq(await pg.inputValue(DIR), "down");
+    await until(pg, "JSON.parse(window.MZDRAW.style()).style['pathway.dir'] === 'down'");
+    // the shafts the canvas paints for the anchored arrows (the display list, pixels with y down): the head below the tail
+    const down = async what => {
+      eq(await saved("mzdraw"), g.out.mzdraw, what + ": the document is the golden"); eq(await saved("svg"), g.out.svg, what + ": the SVG is the golden");
+      const doc = JSON.parse(await saved("mzdraw")), arrows = doc.objects.filter(o => o.t === "arrow" && o.from && o.to);
+      assert(arrows.length === 14 && arrows.every(o => o.y2 < o.y - 0.5), what + ": every arrow of the document points to a smaller y (y is up)");
+      const heads = await pg.evaluate("(() => { const d = Array.from(window.MZDRAW.scene()), out = []; let last = null; for (let i = 0; i < d.length;) { const op = d[i]; if (op === 1) { last = [d[i + 2], d[i + 4]]; i += 7; } else if (op === 6) { if (last) out.push([last[0], d[i + 2]]); last = null; i += 8; } else { last = null; i += op === 2 ? 7 : op === 7 ? 13 : op === 3 ? 6 : op === 8 ? 4 : op === 9 ? 1 : 5; } } return out; })()");
+      assert(heads.length === 14 && heads.every(([tail, head]) => head > tail + 5), what + ": on the canvas the head of every arrow is below its tail");
+    };
+    await reveal(pg, PT); await pg.focus(PT); await pg.keyboard.press("Enter"); await frames(pg);
+    await down("keyboard"); await tool(pg, "fit"); await shot(pg, "tp-dir-down");                           // deviceScaleFactor 2
+    await tool(pg, "undo"); eq(await saved("mzdraw"), messy, "one undo step");
+    // by touch
+    await reveal(pg, PT); await pg.tap(PT); await frames(pg); await down("tap");
+    await tool(pg, "undo"); eq(await saved("mzdraw"), messy);
+    // by a pen
+    const cdp = await pg.context().newCDPSession(pg);
+    await reveal(pg, PT);
+    const b = await pg.locator(PT).boundingBox(), px = b.x + b.width / 2, py = b.y + b.height / 2;
+    for (const [type, buttons] of [["mouseMoved", 0], ["mousePressed", 1], ["mouseReleased", 0]]) await cdp.send("Input.dispatchMouseEvent", { type, x: px, y: py, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+    await frames(pg); await down("pen");
+    await pg.selectOption(DIR, "right");
   });
   // tp-table-canvas: the button TP table turns the pathway into a table on the canvas (the command `tp:table` with the headers in the words of the page); the
   // drawing is the replay of the golden request of tests/data/log/tp-table-canvas.json, by mouse, by touch and by a pen; the keyboard undoes it

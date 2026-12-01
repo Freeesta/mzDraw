@@ -218,9 +218,15 @@ pub(crate) fn label_width(text: &str, style: &Style) -> f64 {
     crate::scene::width(&crate::steplabel::display(text), m.font * 0.85)
 }
 
-/// Transposes a box (the frame of `pathway.dir=down`).
+/// A box in the frame of `pathway.dir=down`: the layers go along the frame's x, which is DOWN the page (the document's y is up, so
+/// the frame's x is minus y), and the rows along the frame's y, which is the document's x. `unframe` is the way back for a point.
 fn flip(r: Rect) -> Rect {
-    [r[1], r[0], r[3], r[2]]
+    [-r[3], r[0], -r[1], r[2]]
+}
+
+/// A point of the frame of `pathway.dir=down` in the document (`flip`).
+fn unflip(c: (f64, f64)) -> (f64, f64) {
+    (c.1, -c.0)
 }
 
 /// The layout of the whole pathway of `doc` for the settings of `style` (`pathway.*`, the label ink and the route margin).
@@ -761,7 +767,7 @@ pub fn layout(doc: &Document, style: &Style) -> Result<Layout, Refusal> {
     // back out of the frame
     let centres: Vec<(f64, f64)> = centre
         .into_iter()
-        .map(|c| if o.down { (c.1, c.0) } else { c })
+        .map(|c| if o.down { unflip(c) } else { c })
         .collect();
     Ok(Layout {
         nodes,
@@ -1467,7 +1473,7 @@ pub fn findings(lay: &Layout) -> Vec<Finding> {
 
 /// The report `std/1` of a drawing with the findings of its pathway layout (none when the drawing has no pathway to lay out).
 pub fn report_with(doc: &Document, style: &Style) -> Report {
-    let mut r = crate::conform::report_with(doc, style.hash_lines);
+    let mut r = crate::conform::report_styled(doc, style.hash_lines, style.either_crossed);
     if let Ok(lay) = layout(doc, style) {
         r.checks.extend(findings(&lay));
     }

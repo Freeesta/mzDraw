@@ -528,16 +528,16 @@ pub const OPS: &[OpSpec] = &[
         name: "sprout",
         fields: &[
             f("atom", "uint", true, "", "the atom the new atom is bonded to"),
-            f("el", "string", false, "", "an element symbol, default C"),
+            f("el", "string", false, "", "an element symbol, default C (always written in a log; the reader of mzLab requires it)"),
             f("o", "uint", false, "", "1..=3, default 1"),
-            f("s", "uint", false, "", "wedge mark 0..=3 of a single bond, narrow end at `atom`, default 0"),
-            f("x", "number", false, BL, "the place of the new atom, with `y` (both or neither, else error.draw2.sproutPlace); without them the place is the sprout point of `atom`, which only this editor computes yet: a log for another reader carries `x` and `y`"),
+            nf("s", "uint", false, "", "wedge mark 0..=3 of a single bond, narrow end at `atom`, default 0 (not written when 0; the reader of mzLab has no such field)"),
+            f("x", "number", false, BL, "the place of the new atom, with `y` (both or neither, else error.draw2.sproutPlace); without them the place is the sprout point of `atom`: one bond length away, 120 degrees from its one bond, else the middle of its widest free angle. The reader of mzLab has the same rule and gives the same place, except from an atom with no bond (30 degrees here, east there) and where two free angles are equally wide (each side takes the first in its own order): a log for another reader carries `x` and `y` in those cases; the log of this editor writes a sprout as the `atom.add` and the `bond.add` it stands for, with the place"),
             f("y", "number", false, BL, "see `x`"),
         ],
         inverse: "DropAtom, DropBond, Next",
         since: crate::brand::FIRST_DOCUMENT_ID,
         mzdraw: true,
-        mzlab: false,
+        mzlab: true,
     },
     // Not read here yet (arch-web-09 adds it); the fields are those mzLab reads.
     OpSpec {
@@ -584,6 +584,7 @@ pub const REQUEST: &[RequestSpec] = &[
     r("request", "import_base64", "string", "the bytes of a file to start from in base64 (a binary CDX, or a PNG or PDF saved by {name}), read after `import`"),
     r("request", "paste", "string", "a structure text pasted as the page pastes it, after `commands`: at the view centre when that place is free, else at the nearest free place to its right and below"),
     r("request", "canvas", "number[2]", "the canvas size `[w, h]` in pixels the paste takes the view centre from (default `[400, 400]`)"),
+    r("request", "view", "object[]", "the zoom, pan and fit of the page, run in order after `canvas` and before `paste` and `events`: `[{\"zoom\":[x,y,factor]},{\"pan\":[dx,dy]},{\"fit\":[w,h]}]` (pixels; a zoom keeps the point under `x`,`y` still and keeps 8 to 240 pixels per bond, a fit centres the drawing in a `w` x `h` canvas at most 40 pixels per bond and also sets the canvas size); the view decides where a pointer event of `events` lands in the drawing, and where a paste goes. A step that is none, a number that is not finite or a size or factor that is not above 0 is `error.draw2.request`"),
     r("request", "style", "string|object", "the style of the SVG: a preset name or a settings file"),
     r("request", "set", "string[]", "settings applied after `style`, each `<section>.<key>=<value>`"),
     r("set", "display.titles", "off|on", "draw the title of each structure (`atom.title`, the first line of its molfile and SDF record) under it as its legend, the first line of its caption, before the values of `display.values` or `atom.cap` (default off; key `titles` of the settings file, written when on); in the canvas, the SVG, the PDF, the PNG and the CDXML captions; a value that is none is `error.draw2.styleValue`"),

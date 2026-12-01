@@ -101,7 +101,7 @@ fn the_mark_is_written_as_either_and_read_back_from_every_file_that_holds_it() {
 fn the_files_that_cannot_hold_the_mark_say_so() {
     let d = doc("CC=CC");
     for (format, lost) in [
-        ("ket", true),
+        ("ket", false),
         ("cml", true),
         ("molfile", false),
         ("molfile-v3000", false),

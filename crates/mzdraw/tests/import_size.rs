@@ -352,6 +352,8 @@ fn the_text_of_the_page_takes_both_numbers_from_the_params_and_writes_none() {
         .find(|l| l.contains("\"error.draw2.importSize\""))
         .expect("the page has a text for the key");
     assert!(line.contains("{max}") && line.contains("{atoms}"), "{line}");
-    let text = line.split(": ").nth(1).unwrap();
+    // the whole message, after the key and its colon (the text itself has a colon)
+    let text = line.split_once("\": ").map(|(_, t)| t).unwrap();
+    assert!(text.contains("reads: nothing was drawn"), "{text}");
     assert!(!text.chars().any(|c| c.is_ascii_digit()), "{text}");
 }
