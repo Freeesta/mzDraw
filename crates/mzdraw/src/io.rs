@@ -1127,6 +1127,8 @@ fn smiles_molecule(smiles: &str, info: &mut Imported) -> Option<Document> {
     let (mut d, placeholder) = labelled(&m, labels, info);
     d.set_maps(crate::maps::of_smiles(&plain), info);
     info.placeholder |= placeholder;
+    // the `?` and the `return None` below are defensive: no text is known that reaches them (`rsmiles::datives` and the reader refuse a
+    // dative bond that does not fit first), and they stay so that an unforeseen one is a broken line and never a panic of the `.wasm`
     for (donor, acceptor) in pairs {
         let (x, y) = (d.atoms.get(donor)?.id, d.atoms.get(acceptor)?.id);
         let b = (d.bonds.iter_mut()).find(|b| (b.a, b.b) == (x, y) || (b.a, b.b) == (y, x))?;
@@ -1683,8 +1685,9 @@ mod size_tests {
         // the same with the broken line first
         let (_, info) = import("C1->C1C |^1:0,(0,0,;1,0,),Sg:n:0,1::ht|\nCC |^1:0|").unwrap();
         assert_eq!((info.cx_radicals, info.cx_fields, info.sgroups), (1, 0, 0));
-        // as a reaction, a molecule of it refused: the reaction is broken, and no radical is counted for it
-        let (_, info) = import("CC |^1:0|\nC1->C1C |^1:0|>>CC").unwrap();
-        assert_eq!(info.cx_radicals, 1);
+        // the molecules of a reaction carry no tail of their own (the tail of a reaction line is the generic `reactionTail`), so a refused
+        // molecule of a reaction has none to count either: only the kept line's radical is counted
+        let (_, info) = import("CC |^1:0|\nC1->C1C>>CC").unwrap();
+        assert_eq!((info.cx_radicals, info.smiles_lines.len()), (1, 1));
     }
 }

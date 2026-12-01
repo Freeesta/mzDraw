@@ -270,9 +270,25 @@ fn known(key: &str) -> bool {
     KEYS.contains(&key) || FIELDS.iter().any(|f| f.key == key)
 }
 
+/// Whether `Style::set`, `set_display` and `set_pathway` take `key` in their section: a key of `KEYS` (spelled as the setting name
+/// `set_name` makes of it) or a number of `FIELDS`. The setters ask this BEFORE their `match`, so `KEYS` is the one table: an arm for a key
+/// that is not in it can never run, and a test of the new setting fails until the key is listed (and so is a row of the schema).
+fn listed(section: &str, key: &str) -> bool {
+    match section {
+        "style" => {
+            FIELDS.iter().any(|f| f.key == key)
+                || KEYS.iter().any(|k| set_name(k) == format!("style.{key}"))
+        }
+        "display" => KEYS.iter().any(|k| set_name(k) == format!("display.{key}")),
+        _ => {
+            KEYS.iter().any(|k| set_name(k) == format!("pathway.{key}"))
+                || FIELDS.iter().any(|f| f.key == format!("pathway.{key}"))
+        }
+    }
+}
+
 /// The name `Editor::set` takes for a key of the `style` object of the settings file (`maps` is `display.maps`, `hash_style` is
 /// `style.hash_style`, `pathway.dir` stays as it is).
-#[cfg(test)]
 pub(crate) fn set_name(key: &str) -> String {
     match key {
         "maps" | "ids" | "stereo_labels" | "titles" | "cip" | "lens" => format!("display.{key}"),
@@ -602,6 +618,10 @@ impl Style {
     /// whole style and keeps the unknown keys). A value outside the bounds, or a key that is none, changes nothing; the error is
     /// an i18n key.
     pub fn set(&mut self, key: &str, value: &str) -> Result<(), &'static str> {
+        // (`set_pathway` hands a number of the pathway on as `pathway.<key>`: a key of `FIELDS`, listed)
+        if !listed("style", key) {
+            return Err("error.draw2.styleKey");
+        }
         let mut next = self.clone();
         match (key, value.trim()) {
             ("preset", name) => {
@@ -640,6 +660,9 @@ impl Style {
 
     /// Sets a display option from its text: `maps` is `on` or `off` (`display.maps`), `lens` is `off`, `tint` or `tint+ghost` (`display.lens`).
     pub fn set_display(&mut self, key: &str, value: &str) -> Result<(), &'static str> {
+        if !listed("display", key) {
+            return Err("error.draw2.styleKey");
+        }
         match (key, value.trim()) {
             ("maps", "on") => self.maps = true,
             ("maps", "off") => self.maps = false,
@@ -669,6 +692,9 @@ impl Style {
     /// Sets one key of the section `pathway` from its text (`--set pathway.<key>=<value>`): `dir` is `right` or `down`, `derive` is `on` or `off` (the page's "Derive TP"), `order` is
     /// `id`, `mz` or `rt` (and `reverse-id`, for tests), the numbers are the fields `pathway.<key>` of `FIELDS`.
     pub fn set_pathway(&mut self, key: &str, value: &str) -> Result<(), &'static str> {
+        if !listed("pathway", key) {
+            return Err("error.draw2.styleKey");
+        }
         match (key, value.trim()) {
             ("dir", "right") => self.pathway_down = false,
             ("dir", "down") => self.pathway_down = true,
@@ -1055,6 +1081,38 @@ impl Style {
             ids: self.ids,
             stereo: self.stereo,
             lens: self.lens,
+        }
+    }
+}
+
+#[cfg(test)]
+mod one_table_tests {
+    use super::*;
+
+    #[test]
+    fn a_key_that_is_not_in_the_one_table_is_refused_by_every_setter() {
+        // `KEYS` and `FIELDS` are the gate: the setters ask them before their match, so an arm without an entry could never run
+        let mut s = Style::default();
+        assert_eq!(s.set("nope", "1"), Err("error.draw2.styleKey"));
+        assert_eq!(s.set_display("nope", "on"), Err("error.draw2.styleKey"));
+        assert_eq!(s.set_pathway("nope", "1"), Err("error.draw2.styleKey"));
+        // a display key is no style key and a style key no display key
+        assert_eq!(s.set("maps", "off"), Err("error.draw2.styleKey"));
+        assert_eq!(s.set_display("colour", "mono"), Err("error.draw2.styleKey"));
+        // every listed key reaches its arm (a bad value is the value's error, never the key's)
+        for k in KEYS.iter().copied().chain(FIELDS.iter().map(|f| f.key)) {
+            let name = set_name(k);
+            let (section, key) = name.split_once('.').unwrap();
+            let r = match section {
+                "style" => s.set(key, "\u{1}"),
+                "display" => s.set_display(key, "\u{1}"),
+                _ => s.set_pathway(key, "\u{1}"),
+            };
+            assert_ne!(
+                r,
+                Err("error.draw2.styleKey"),
+                "{name} is listed but no arm takes it"
+            );
         }
     }
 }
