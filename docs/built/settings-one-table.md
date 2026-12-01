@@ -1,0 +1,7 @@
+# One table for the keys of the settings (follow-up of the schema review)
+
+`style.either_double` was accepted by `Editor::set` and had no row in `"out":"schema"`, because the arms of `Style::set`, `set_display` and `set_pathway` (code) and the list the schema is made from (data) were two places. Now `settings::KEYS` (with the numbers of `FIELDS`) is the gate: each of the three setters asks `listed(section, key)` BEFORE its `match` and answers `error.draw2.styleKey` for a key the table does not hold, so an arm for a key that is not in the table can never run, and the test of that setting fails until the key is listed. The other way was already held: every key of `KEYS` and `FIELDS` must be a row of the schema and be taken by `Editor::set` (`schema::tests`), and every listed key must reach an arm (`settings::one_table_tests`: a bad value is the value's error, never the key's).
+
+What is not one table yet: the arms themselves still parse their words by hand, and the words offered by the page (`prefs::WORDS`, `CHOICES`) are another list; a word added to an arm and not to those is not caught here.
+
+Also in this PR, from the review of #183: the third assertion of `a_line_that_is_refused_leaves_no_count_of_its_tail` is reworded (the molecules of a reaction carry no tail of their own, so a refused one has none to count), and the defensive `?` and `return None` of `smiles_molecule` say why they stay (no known text reaches them; they keep a `.wasm` from panicking).
