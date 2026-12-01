@@ -1254,10 +1254,10 @@ try {
     const start = await pg.evaluate("window.MZDRAW.save('mzdraw')"), save = () => pg.evaluate("window.MZDRAW.save('mzdraw')");
     // keyboard: nothing selected, the factor typed in its field, Enter
     await pg.focus("#d2-canvas"); await pg.keyboard.press("Escape");
-    await reveal(pg, "#d2-scale"); await pg.focus("#d2-scale"); await pg.keyboard.type("1.5"); await pg.keyboard.press("Enter"); await frames(pg);
+    await reveal(pg, "#d2-scale"); await pg.focus("#d2-scale"); await pg.keyboard.type("1.5"); await shot(pg, "arrange-scale"); await pg.keyboard.press("Enter"); await frames(pg);
     eq(await save(), g("whole drawing: scale by 1.5").out.mzdraw);
     eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.scaled', { what: '1.5' })"));
-    await shot(pg, "arrange-scale");
+    await pg.keyboard.press("Escape"); await tool(pg, "fit"); await frames(pg); await shot(pg, "arrange-scale-after");
     await tool(pg, "undo"); eq(await save(), start);                               // one step
     // a factor that is none is refused in words and nothing changes
     for (const bad of ["0", "abc", "1000"]) {
@@ -2251,9 +2251,8 @@ try {
     await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: px, y: py, pointerType: "pen", button: "none", buttons: 0 });
     await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: px, y: py, pointerType: "pen", button: "left", buttons: 1, clickCount: 1 });
     await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: px, y: py, pointerType: "pen", button: "left", buttons: 0, clickCount: 1 });
-    await pg.fill("#d2-scale", "1.5"); await pg.press("#d2-scale", "Enter"); await frames(pg);
+    await pg.fill("#d2-scale", "1.5"); await shot(pg, "arrange-scale-touch"); await pg.press("#d2-scale", "Enter"); await frames(pg);
     eq(await save(), want15);
-    await shot(pg, "arrange-scale-touch");
     await tool(pg, "undo"); eq(await save(), start);
     // a finger taps the field
     await hold(pg, 800);
