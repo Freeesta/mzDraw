@@ -27,5 +27,5 @@ Not built: the codes of `mzlab-cli mol draw` (another repository: it should take
 
 ## Added with the batch (follow-ups of the batch review)
 
-- `error.draw2.write`: the line `examples/replay --batch` writes on stderr, `{"error_key":"error.draw2.write","params":{"id":0},"class":"refused","exit":1}`, when stdout cannot be written to (a full disk, `/dev/full`) and the batch ends with exit 1; a closed stdout (broken pipe) ends with 0 and no line. It is a CLI key: the page has no text for it. Held through the process by `tests/parity.mjs`.
+- `error.draw2.write`: the line `examples/replay --batch` writes on stderr, `{"error_key":"error.draw2.write","params":{"id":0},"class":"refused","exit":1}`, when stdout cannot be written to (a full disk, `/dev/full`) and the batch ends with exit 1; a closed stdout (broken pipe) ends with 0 and no line. `params.id` is always 0: it is the line's placeholder for the id of an operation, never the id of a request or of a line of the batch. It is a CLI key: the page has no text for it. Held through the process by `tests/parity.mjs`.
 - 2 (stdin unreadable) wins over the code of an earlier request of a batch (`batch::run`, `batch::exit_of`).
