@@ -14,6 +14,8 @@ pub const MOVE: u32 = 1;
 pub const UP: u32 = 2;
 /// The system took the pointer away (a call, a system gesture): nothing is committed.
 pub const CANCEL: u32 = 3;
+/// The pointer left the canvas: a mouse is over nothing any more (`Editor::pointer_leave`).
+pub const LEAVE: u32 = 4;
 
 /// Modifier bit: the eraser end or eraser button of a pen.
 pub const ERASER: u32 = 4;
@@ -70,6 +72,9 @@ impl Editor {
         mods: u32,
         t: f64,
     ) -> u32 {
+        if phase == LEAVE {
+            return self.pointer_leave(kind);
+        }
         if let Some(f) = self.step_pointer(phase, id, x, y, kind, mods) {
             return f;
         }
@@ -84,6 +89,23 @@ impl Editor {
         f | self.settle_proposal()
     }
 
+    /// The pointer left the canvas. A mouse that is not pressed is over nothing of the drawing any more, so the hover keys have no
+    /// object (a stale one would take a key pressed later with the canvas in focus). A press in progress is not touched (the
+    /// page captures the pointer, so a drag does not leave); a pen or a finger that leaves is its lift, which `UP` has handled.
+    fn pointer_leave(&mut self, kind: u32) -> u32 {
+        if kind != MOUSE || self.press.is_some() || self.gesture.aux.is_some() {
+            return 0;
+        }
+        let over = &mut self.over;
+        let was = (over.hover_atom, over.hover_bond, over.hover_obj);
+        (over.hover_atom, over.hover_bond, over.hover_obj) = (None, None, None);
+        if was == (None, None, None) {
+            0
+        } else {
+            REPAINT
+        }
+    }
+
     /// One pointer on its own, as the tools take it.
     fn single(&mut self, phase: u32, x: f64, y: f64, kind: u32, mods: u32) -> u32 {
         if kind == MOUSE
@@ -94,6 +116,9 @@ impl Editor {
         match phase {
             DOWN => self.pointer_down(x, y, kind, mods),
             MOVE => self.pointer_move(x, y, kind),
+            // a mouse stays where it was released: what the release drew under it (the first atom of a click on empty space, the
+            // end of a dragged bond) is under the pointer at once, so a hover key acts on it without a move first
+            UP if kind == MOUSE => self.pointer_up(x, y) | self.pointer_move(x, y, kind),
             UP => self.pointer_up(x, y),
             _ => self.cancel_press(),
         }

@@ -18,7 +18,7 @@ fn calls() -> usize {
 }
 
 /// A labeller for the tests: atom 2 is S and the bond 7 (when there is one) is E, whatever the drawing.
-fn fake(d: &Document) -> Result<Vec<CipLabel>, &'static str> {
+fn fake(d: &Document) -> Result<mzdraw::cip::Answer, mzdraw::cip::Refusal> {
     CALLS.with(|c| c.set(c.get() + 1));
     let mut out = vec![CipLabel {
         atom: 2,
@@ -32,7 +32,7 @@ fn fake(d: &Document) -> Result<Vec<CipLabel>, &'static str> {
             text: "E".into(),
         });
     }
-    Ok(out)
+    Ok(out.into())
 }
 
 fn editor(text: &str) -> Editor {
@@ -163,29 +163,29 @@ thread_local! {
 }
 
 /// A labeller that records what it is given, labels the first atom of each structure `R`, and refuses a structure with a nitrogen.
-fn by_piece(d: &Document) -> Result<Vec<CipLabel>, &'static str> {
+fn by_piece(d: &Document) -> Result<mzdraw::cip::Answer, mzdraw::cip::Refusal> {
     GIVEN.with(|g| g.borrow_mut().push(d.atoms.len()));
     if d.atoms.iter().any(|a| a.el == "N") {
-        return Err("error.draw2.cipEngine");
+        return Err("error.draw2.cipEngine".into());
     }
     Ok(vec![CipLabel {
         atom: d.atoms[0].id,
         bond: 0,
         text: "R".into(),
-    }])
+    }]
+    .into())
 }
 
 #[test]
 fn the_engine_is_given_each_structure_on_its_own_and_what_it_refuses_or_is_not_given_is_said() {
-    // three structures: one labelled, one refused (a nitrogen), one with too many open sites (a chain of 17 undrawn centres)
-    let open = format!("C{}C", "C(C)".repeat(mzdraw::cip::MAX_OPEN + 1));
-    let text = format!("C[C@H](O)CC.CCN.{open}");
+    // three structures: one labelled, one refused (a nitrogen), one with too many atoms (a chain one atom past the cap)
+    let big = "C".repeat(mzdraw::cip::MAX_ATOMS + 1);
+    let text = format!("C[C@H](O)CC.CCN.{big}");
     let mut e = Editor::default();
     e.import(&text).unwrap();
     let pieces = mzdraw::layout::pieces(e.doc());
     assert_eq!(pieces.len(), 3);
-    assert!(mzdraw::cip::open_sites(e.doc(), &pieces[2]) > mzdraw::cip::MAX_OPEN);
-    assert!(mzdraw::cip::open_sites(e.doc(), &pieces[0]) <= 1);
+    assert!(pieces[2].len() > mzdraw::cip::MAX_ATOMS);
     e.labeller = Some(by_piece);
     e.set("display.cip=on").unwrap();
     GIVEN.with(|g| g.borrow_mut().clear());
@@ -229,4 +229,180 @@ fn one_structure_per_call_whatever_the_number_of_structures() {
         let given = GIVEN.with(|g| g.borrow().clone());
         assert_eq!(given, vec![size; n], "{n} structures");
     }
+}
+
+/// A labeller that answers as the engine `cip/1` does past its limits, by the element of the first atom: `F` past the work limit of
+/// the stage `sites`, `Cl` past it at `labels`, `Br` past the node cap, `I` skipped as too big, `S` a centre left out of an answer.
+fn limited(d: &Document) -> Result<mzdraw::cip::Answer, mzdraw::cip::Refusal> {
+    use mzdraw::cip::Refusal;
+    let p = |stage: &str| {
+        vec![
+            ("stage".to_string(), stage.to_string()),
+            ("atoms".to_string(), d.atoms.len().to_string()),
+            ("elements".to_string(), "32".to_string()),
+            ("work".to_string(), "8000001".to_string()),
+            ("limit".to_string(), "8000000".to_string()),
+        ]
+    };
+    match d.atoms[0].el.as_str() {
+        "F" => Err(Refusal::engine("error.cip.tooComplex", &p("sites"))),
+        "Cl" => Err(Refusal::engine("error.cip.tooComplex", &p("labels"))),
+        "Br" => Err(Refusal::engine("error.cip.digraphTooBig", &p("")[1..])),
+        "I" => Err(Refusal::skipped("tooBig", d.atoms.len())),
+        "S" => Ok(mzdraw::cip::Answer {
+            labels: Vec::new(),
+            capped: vec![d.atoms[0].id],
+        }),
+        _ => Ok(Vec::new().into()),
+    }
+}
+
+#[test]
+fn a_refusal_of_the_engine_is_read_by_its_key_stage_and_atoms_alone() {
+    use mzdraw::cip::{Refusal, FAILED, SKIPPED, TOO_BIG, TOO_COMPLEX};
+    let p = |list: &[(&str, &str)]| -> Vec<(String, String)> {
+        (list.iter())
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    };
+    let r = Refusal::engine(
+        "error.cip.tooComplex",
+        &p(&[
+            ("stage", "sites"),
+            ("atoms", "136"),
+            ("elements", "32"),
+            ("work", "9"),
+            ("limit", "8"),
+        ]),
+    );
+    assert_eq!((r.key, r.stage, r.atoms), (TOO_COMPLEX, "sites", 136));
+    // the numbers that move with the engine are not part of it: other work, limit and elements, the same refusal
+    let other = Refusal::engine(
+        "error.cip.tooComplex",
+        &p(&[
+            ("limit", "1"),
+            ("work", "2"),
+            ("atoms", "136"),
+            ("stage", "sites"),
+        ]),
+    );
+    assert_eq!(r, other);
+    // another stage or another size is another refusal
+    for (stage, atoms) in [("labels", "136"), ("sites", "137")] {
+        let x = Refusal::engine(
+            "error.cip.tooComplex",
+            &p(&[("stage", stage), ("atoms", atoms)]),
+        );
+        assert_ne!(x, r);
+        assert_eq!(x.key, TOO_COMPLEX);
+    }
+    // a stage this version does not know is kept as no stage, never made up
+    let x = Refusal::engine(
+        "error.cip.tooComplex",
+        &p(&[("stage", "later"), ("atoms", "5")]),
+    );
+    assert_eq!((x.key, x.stage, x.atoms), (TOO_COMPLEX, "", 5));
+    // the node cap: the engine names no stage, it is `digraph`
+    let x = Refusal::engine(
+        "error.cip.digraphTooBig",
+        &p(&[
+            ("atoms", "42"),
+            ("elements", "1"),
+            ("nodes", "40001"),
+            ("limit", "40000"),
+        ]),
+    );
+    assert_eq!((x.key, x.stage, x.atoms), (TOO_BIG, "digraph", 42));
+    // any other key is the plain failure, with nothing read from its params
+    let x = Refusal::engine("error.cip.molfile", &p(&[("atoms", "3")]));
+    assert_eq!((x.key, x.stage, x.atoms), (FAILED, "", 0));
+    // a skip keeps its reason; an unknown reason is kept as none
+    let x = Refusal::skipped("kekule", 12);
+    assert_eq!((x.key, x.stage, x.atoms), (SKIPPED, "kekule", 12));
+    assert_eq!(Refusal::skipped("later", 1).stage, "");
+}
+
+#[test]
+fn what_the_engine_refuses_by_its_limits_is_lost_by_key_stage_and_atoms() {
+    use mzdraw::cip::{CENTRES, SKIPPED, TOO_BIG, TOO_COMPLEX};
+    // two structures past the work limit at `sites` with the same atoms, one of another size, one at `labels`, one past the node
+    // cap, one skipped, one with a centre left out, one labelled plainly
+    let text = "FCC.FCC.FCCC.ClCC.BrCC.ICC.SC.CC";
+    let mut e = Editor::default();
+    e.import(text).unwrap();
+    e.labeller = Some(limited);
+    e.set("display.cip=on").unwrap();
+    let done = e.cip_labelled();
+    assert_eq!((done.capped, done.failed), (0, 0));
+    let got: Vec<(&str, &str, usize, usize)> = (done.refused.iter())
+        .map(|(r, n)| (r.key, r.stage, r.atoms, *n))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (TOO_BIG, "digraph", 3, 1),
+            (SKIPPED, "tooBig", 3, 1),
+            (TOO_COMPLEX, "labels", 3, 1),
+            (TOO_COMPLEX, "sites", 3, 2),
+            (TOO_COMPLEX, "sites", 4, 1),
+        ]
+    );
+    assert_eq!(done.centres.len(), 1);
+    // the page's notes: one per key, the structures of a key together
+    assert_eq!(
+        e.cip_notes(),
+        [(TOO_COMPLEX, 4), (TOO_BIG, 1), (SKIPPED, 1), (CENTRES, 1)]
+    );
+    // the result of a picture: one item per key, stage and atoms; the numbers of the engine's work are not in it
+    let engines = mzdraw::replay::Engines {
+        measure: None,
+        cip: Some(limited),
+    };
+    let req = |out: &str| {
+        json!({"import": text, "set": ["display.cip=on"], "out": out, "report": true}).to_string()
+    };
+    let lost = |out: &str| -> serde_json::Value {
+        let r = mzdraw::replay::replay_engines(&req(out), 0, engines).unwrap();
+        serde_json::from_str::<serde_json::Value>(&r.text).unwrap()["lost"].clone()
+    };
+    let want = json!([
+        {"key": TOO_COMPLEX, "n": 1, "stage": "labels", "atoms": 3},
+        {"key": TOO_COMPLEX, "n": 2, "stage": "sites", "atoms": 3},
+        {"key": TOO_COMPLEX, "n": 1, "stage": "sites", "atoms": 4},
+        {"key": TOO_BIG, "n": 1, "stage": "digraph", "atoms": 3},
+        {"key": SKIPPED, "n": 1, "stage": "tooBig", "atoms": 3},
+        {"key": CENTRES, "n": 1},
+    ]);
+    assert_eq!(lost("svg"), want);
+    // the same bytes each time, and nothing of it for a format that is no picture
+    assert_eq!(lost("svg"), lost("svg"));
+    assert_eq!(lost("molfile"), serde_json::Value::Null);
+}
+
+#[test]
+fn a_drawing_opened_in_place_of_another_gets_its_own_labels_and_notes() {
+    // the labels are kept per change of the drawing; opening another document starts the count of changes again, and the labels
+    // and notes of the drawing that was there must not be taken for those of the new one (they were: the page drew the old
+    // labels, and a structure the engine refuses had no note)
+    let first = {
+        let mut e = Editor::default();
+        e.import("SC").unwrap();
+        e.doc().to_json()
+    };
+    let second = {
+        let mut e = Editor::default();
+        e.import("FCC.CC").unwrap();
+        e.doc().to_json()
+    };
+    let mut e = Editor::default();
+    e.labeller = Some(limited);
+    e.set("display.cip=on").unwrap();
+    e.open(&first).unwrap();
+    assert_eq!(e.cip_notes(), [(mzdraw::cip::CENTRES, 1)]);
+    // the second document has as many changes behind it as the first had (none): its own notes all the same
+    e.open(&second).unwrap();
+    assert_eq!(e.cip_notes(), [(mzdraw::cip::TOO_COMPLEX, 1)]);
+    assert!(e.cip_labelled().centres.is_empty());
+    e.open(&first).unwrap();
+    assert_eq!(e.cip_notes(), [(mzdraw::cip::CENTRES, 1)]);
 }

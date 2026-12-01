@@ -146,7 +146,7 @@ pub fn name() -> String {
     mzdraw::NAME.to_string()
 }
 
-/// A pointer event: `phase` 0 down, 1 move, 2 up, 3 cancel; `kind` 0 mouse, 1 pen, 2 finger; `mods` bit 1 Shift, bit 2 Ctrl/Cmd,
+/// A pointer event: `phase` 0 down, 1 move, 2 up, 3 cancel, 4 the pointer left the canvas; `kind` 0 mouse, 1 pen, 2 finger; `mods` bit 1 Shift, bit 2 Ctrl/Cmd,
 /// bit 4 the eraser end of a pen, bit 8 Alt, bit 16 the secondary button (right button of a mouse, barrel button of a pen), bit 32 the middle
 /// button; `id` the pointer id and `t` its time stamp in milliseconds (several fingers, a resting palm and a
 /// long press are told apart in Rust). Returns flags (1 repaint, 2 changed, 4 tool changed, 8 handled, 512 open the context menu: a finger or a pen held still, the secondary button released without a drag, the barrel button of a pen; a drag with the
@@ -164,7 +164,7 @@ pub fn key(key: &str, mods: u32, t: f64) -> u32 {
 }
 
 /// `what`: `undo`, `redo`, `clear`, `all` (select all), `delete` (the selection), `copy`, `cut`, `paste` (the editor's own
-/// clipboard), `duplicate`, `rotate-l` / `rotate-r` (15 degrees), `flip-h`, `flip-v`, `scheme-row` (the one-line scheme layout), `structure-grid` (the structures in a grid with room for their legends), `pathway-tree` (arranges the pathway of anchored arrows as a tree), `align:left|centre|right|top|middle|bottom`, `distribute:h|v`, `rotate:<deg>`, `nudge:<dx>,<dy>` (arrange the selection, or everything), `scheme-orient` (each structure after an arrow turned onto the one before it), `move-here` (toggles the mode in which a click brings the selection there), or a tool name (`select`, `atom:N`, `bond:2`,
+/// clipboard), `duplicate`, `rotate-l` / `rotate-r` (15 degrees), `flip-h`, `flip-v`, `scheme-row` (the one-line scheme layout), `structure-grid` (the structures in a grid with room for their legends), `pathway-tree` (arranges the pathway of anchored arrows as a tree), `align:left|centre|right|top|middle|bottom`, `distribute:h|v`, `rotate:<deg>`, `nudge:<dx>,<dy>` (arrange the selection, or everything), `scheme-orient` (each structure after an arrow turned onto the one before it), `clean` (the clean-up of the selected atoms, or of every structure), `move-here` (toggles the mode in which a click brings the selection there), or a tool name (`select`, `atom:N`, `bond:2`,
 /// `bond:up`, `label:Ph`, `arrow`, `plus`, `text:<one line>`, ...).
 #[wasm_bindgen]
 pub fn command(what: &str) -> u32 {
@@ -186,6 +186,7 @@ pub fn command(what: &str) -> u32 {
         "structure-grid" => e.grid(),
         "pathway-tree" => e.pathway_tree(),
         "scheme-orient" => e.scheme_orient(),
+        "clean" => e.clean(),
         "lonepairs-place" => e.place_lone_pairs(),
         w if w.starts_with("group:") => e.group_click(&w["group:".len()..]),
         "pathway-label" => e.pathway_label_page(""),
@@ -827,7 +828,7 @@ pub fn strings() -> Vec<String> {
     with(|p| p.scene.strings.clone())
 }
 
-/// What the page shows around the canvas: `{tool, style, outline: [{formula, atoms, bonds, anchor, data, ann: {level, known, identifier, evidence, note, entries} | null}], focus: {id, name, index, of, bonds, hydrogens, charge} | null, atoms, bonds, objects, undo, redo, selected, moveHere, clip, say: {key, what}, notice: {key, what}, error, check, std, proposal, values: {adducts, error, structures: [{anchor, atoms, formula, charge, composition, mass, average, ionMz, mz, error}], selection: {of, atoms, formula, ...} | null}}` (`check` is
+/// What the page shows around the canvas: `{tool, style, outline: [{formula, atoms, bonds, anchor, data, ann: {level, known, identifier, evidence, note, entries} | null}], focus: {id, name, index, of, bonds, hydrogens, charge, group} | null, atoms, bonds, objects, undo, redo, selected, moveHere, clip, say: {key, what}, notice: {key, what}, error, check, std, proposal, values: {adducts, error, structures: [{anchor, atoms, formula, charge, composition, mass, average, ionMz, mz, error}], selection: {of, atoms, formula, ...} | null}}` (`check` is
 /// the `check/1` document or null; `std` is `{none, lines}`: `lines` lists the drawing checks that have findings, `[{key, grade, n}]`, as `Editor::save("std")` reports them, and `none` is true when something is drawn and there are none).
 #[wasm_bindgen]
 pub fn state() -> String {
@@ -887,14 +888,15 @@ pub fn state() -> String {
             .collect();
         let focus = e.over.focus.and_then(|a| mzdraw::outline::focus(e.doc(), a)).map_or("null".into(), |f| {
             format!(
-                r#"{{"id":{},"name":{},"index":{},"of":{},"bonds":{},"hydrogens":{},"charge":{}}}"#,
+                r#"{{"id":{},"name":{},"index":{},"of":{},"bonds":{},"hydrogens":{},"charge":{},"group":{}}}"#,
                 f.id,
                 q(&f.name),
                 f.index,
                 f.of,
                 f.bonds,
                 f.hydrogens,
-                f.charge
+                f.charge,
+                q(&f.group)
             )
         });
         let selected = e.over.sel_atoms.len() + e.over.sel_bonds.len() + e.over.sel_objs.len();

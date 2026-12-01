@@ -25,6 +25,9 @@
 //!   structure, the finding `std.scheme.crossing` of tp-05), `edge_crossings` (`pathway.edgeCrossing`: two arrows cross) and
 //!   `label_box_overlaps` (`pathway.labelOverlap`: the box of an arrow's text, ESTIMATED as the width the painter sets above the middle of the
 //!   shaft, meets a structure, another text or another arrow's shaft). `pathway.layout` (error): the layout is refused (a cycle, too many).
+//!   A fourth, `under_box_overlaps` (`pathway.underOverlap`, warn): the box of the lines under a structure (its name, its caption with
+//!   the numbers at their widest: `route::under`, the room the layout keeps) meets another structure, the lines under another one or
+//!   the visible segment of an arrow.
 //! - `pathway.engine`: no engine, so no mass, no ion and no numeric label was checked. The summary says `checked: false` and
 //!   `counts.unchecked`; the finding is info, and an error with `require_engine`.
 //!
@@ -194,7 +197,11 @@ fn read_label(text: &str) -> Label {
     }
     // the isomer word, alone or after the words of a reaction type (`ring flip isomer`)
     if t.eq_ignore_ascii_case("isomer")
-        || (t.to_ascii_lowercase().ends_with(" isomer") && !t.contains(['+', '(', ')']))
+        || (t.to_ascii_lowercase().ends_with(" isomer")
+            && !t.contains(['+', '(', ')'])
+            && !t
+                .char_indices()
+                .any(|(i, c)| c == '-' && term_start(&t[i + 1..])))
     {
         return Label::Isomer;
     }
@@ -852,6 +859,49 @@ pub fn report(
             }
         }
     }
+    // the lines under a structure (its name, its caption) on another structure, on the lines under another one or on an arrow
+    let mut under_overlap = 0usize;
+    {
+        let room = crate::route::under(doc, style);
+        let unders: Vec<(usize, [f64; 4])> = boxes
+            .iter()
+            .map(|&(k, b)| {
+                (
+                    k,
+                    crate::route::under_box(doc, &scan.structures[k].ids, b, &room),
+                )
+            })
+            .filter(|(k, u)| boxes.iter().any(|(j, b)| j == k && b != u))
+            .collect();
+        for (i, (k, u)) in unders.iter().enumerate() {
+            let mut hit: Vec<String> = Vec::new();
+            hit.extend(
+                (boxes.iter())
+                    .filter(|(j, b)| j != k && boxes_meet(u, b))
+                    .map(|(j, _)| ids[j].to_string()),
+            );
+            hit.extend(
+                (unders[i + 1..].iter())
+                    .filter(|(_, v)| boxes_meet(u, v))
+                    .map(|(j, _)| ids[j].to_string()),
+            );
+            hit.extend(
+                (arrows.iter())
+                    .filter(|q| segment_meets_box((q.x, q.y, q.x2, q.y2), u))
+                    .map(|q| pair(q)),
+            );
+            for other in hit {
+                under_overlap += 1;
+                find(
+                    &mut findings,
+                    "warn",
+                    "pathway.underOverlap",
+                    &format!("{},{}", ids[k], other),
+                    String::new(),
+                );
+            }
+        }
+    }
     let count = |s: &str| findings.iter().filter(|f| f.severity == s).count();
     let ok = count("error") == 0;
     // what could not be looked at: every node's masses and ions without the engine, and each edge left unchecked
@@ -869,7 +919,7 @@ pub fn report(
         "checked": engine.is_some(),
         "polarity": polarity,
         "tolerance": {"ppm": opts.ppm, "da": opts.da},
-        "counts": {"nodes": nodes.len(), "edges": edges.len(), "error": count("error"), "warn": count("warn"), "info": count("info"), "unchecked": unchecked, "arrow_box_crossings": arrow_box, "edge_crossings": edge_cross, "label_box_overlaps": label_overlap},
+        "counts": {"nodes": nodes.len(), "edges": edges.len(), "error": count("error"), "warn": count("warn"), "info": count("info"), "unchecked": unchecked, "arrow_box_crossings": arrow_box, "edge_crossings": edge_cross, "label_box_overlaps": label_overlap, "under_box_overlaps": under_overlap},
         "nodes": nodes,
         "edges": edges,
         "findings": findings.iter().map(|f| json!({"severity": f.severity, "key": f.key, "item": f.item, "detail": f.detail})).collect::<Vec<_>>(),

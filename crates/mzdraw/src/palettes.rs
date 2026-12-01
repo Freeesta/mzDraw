@@ -8,7 +8,7 @@
 //! user did not move. Keys and palette ids this version does not know are kept and written back.
 
 use crate::doc::Writer;
-use crate::tool_groups::{Group, Heads, Slot, ROWS, SLOTS};
+use crate::tool_groups::{rows_for, Group, Heads, Slot, SLOTS};
 use serde_json::Value;
 
 /// An edge of the page a palette is docked on, or none (`Float`).
@@ -1149,8 +1149,17 @@ impl Layout {
 
     /// The layout as JSON for the page: `{"preset", "all_hidden", "area": [x, y, w, h], "palettes": [{"id", "x", "y", "w", "h",
     /// "dock", "horizontal", "collapsed", "hidden", "capped"}]}`.
+    /// `rows` is the number of places along the general tools palette (`tool_groups::rows_for`): 8 on a tall page, fewer on a short one.
     pub fn arranged_json(&mut self, w: f64, h: f64, sizes: &[(String, f64, f64)]) -> String {
         let (rects, area) = self.arrange(w, h, sizes);
+        // the places along the general tools palette follow the room it has: the height between the top and the bottom rows when
+        // it stands on a side, the height of the page when it floats, the width of the page when it lies
+        let (vw, vh) = self.view;
+        let rows = match rects.iter().find(|r| r.id == "tools") {
+            Some(r) if r.horizontal => rows_for(vw),
+            Some(r) if matches!(r.dock, Dock::Left | Dock::Right) => rows_for(area[3]),
+            _ => rows_for(vh),
+        };
         // the palette a pointer is dragging, and the edge it docks on if let go now (the one `release` uses)
         let held = (self.grab.clone())
             .filter(|g| g.pointer && g.moved)
@@ -1199,7 +1208,7 @@ impl Layout {
         }
         let slots = self.slots_cache.as_ref().map_or("[]", |c| c.1.as_str());
         o.raw("slots", slots);
-        o.int("rows", ROWS as i64);
+        o.int("rows", rows as i64);
         o.0 + "}"
     }
 
