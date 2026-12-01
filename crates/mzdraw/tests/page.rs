@@ -78,11 +78,19 @@ fn the_wheel_zooms_in_when_pushed_away_and_out_otherwise_about_the_pointer() {
 fn the_page_holds_none_of_the_numbers() {
     let page = std::fs::read_to_string(root().join("web/mzdraw.js")).unwrap();
     let ctx = std::fs::read_to_string(root().join("web/context.js")).unwrap();
-    for gone in ["1.25", "0.8)", "1.1", ", 1000)", "}, 500)", "ed.fit(", "ed.zoom("] {
+    for gone in [
+        "1.25", "0.8)", "1.1", ", 1000)", "}, 500)", "ed.fit(", "ed.zoom(",
+    ] {
         assert!(!page.contains(gone), "web/mzdraw.js still holds {gone}");
     }
     assert!(!ctx.contains("ed.fit("), "web/context.js fits by itself");
-    for asked in ["ed.view_command(", "ed.wheel(", "autosave_ms", "settings_ms", "info.flags"] {
+    for asked in [
+        "ed.view_command(",
+        "ed.wheel(",
+        "autosave_ms",
+        "settings_ms",
+        "info.flags",
+    ] {
         assert!(page.contains(asked), "web/mzdraw.js does not ask {asked}");
     }
 }
