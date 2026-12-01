@@ -38,7 +38,13 @@ fn title_at(d: &Document, atom: u32) -> String {
 fn cells(d: &Document, st: &Style) -> Vec<(u32, f64, f64, [f64; 4])> {
     let scale = st.bond_length;
     let cf = mzdraw::values::caption_font(st.metrics(scale, false).font);
-    let caps = mzdraw::values::captions_titled(d, st.values, &st.adducts, &[], st.titles);
+    let caps = mzdraw::values::captions_titled(
+        d,
+        st.values,
+        &st.adducts,
+        &[],
+        mzdraw::values::Legend::of(st),
+    );
     mzdraw::layout::pieces(d)
         .into_iter()
         .map(|p| {

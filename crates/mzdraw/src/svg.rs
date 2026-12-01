@@ -19,7 +19,7 @@ pub(crate) fn paint(index: f32) -> String {
 }
 
 /// A number with at most two decimals, trailing zeros left out. Written through `mzlab_mol::fixed`: one `f64` given to the
-/// formatter of the standard library (`{}`, `to_string`) costs 22 kB of module.
+/// formatter of the standard library (`{}`, `to_string`) pulls its float formatting into the module.
 pub(crate) fn num(v: f32) -> String {
     let s = fixed(v as f64, 2);
     let s = s.trim_end_matches('0').trim_end_matches('.');
@@ -160,8 +160,13 @@ pub(crate) fn laid_out_with(
     let scale = style.bond_length;
     let m = style.metrics(scale, false);
     // the calculated values under the structures take room: the page grows to hold them
-    let captions =
-        crate::values::captions_titled(doc, style.values, &style.adducts, measured, style.titles);
+    let captions = crate::values::captions_titled(
+        doc,
+        style.values,
+        &style.adducts,
+        measured,
+        crate::values::Legend::of(style),
+    );
     let cf = crate::values::caption_font(m.font);
     for c in &captions {
         let depth = crate::values::caption_first(scale, cf, c.below)

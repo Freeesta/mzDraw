@@ -56,6 +56,7 @@ const ADDUCT_WORDS: &[&str] = &[
 ];
 const LENS: &[&str] = &["off", "tint", "tint+ghost"];
 const IDS: &[&str] = &["off", "atoms", "bonds", "both"];
+const STEREO: &[&str] = &["words", "groups", "off"];
 const DIR: &[&str] = &["right", "down"];
 const ORDER: &[&str] = &["id", "mz", "rt"];
 const NUMBER: &[&str] = &["layout", "mz", "rt"];
@@ -76,7 +77,7 @@ const fn p(setting: &'static str, group: &'static str, label: &'static str, kind
 }
 
 /// The options, in the order of the panel. The numbers of the style come after this table (`all`), from `FIELDS`.
-const WORDS: [Pref; 20] = [
+const WORDS: [Pref; 21] = [
     p(
         "style.colour",
         "display",
@@ -94,6 +95,12 @@ const WORDS: [Pref; 20] = [
         "display",
         "draw2.prefs.display.ids",
         Kind::Words(IDS),
+    ),
+    p(
+        "display.stereo_labels",
+        "display",
+        "draw2.prefs.display.stereo_labels",
+        Kind::Words(STEREO),
     ),
     p(
         "display.titles",

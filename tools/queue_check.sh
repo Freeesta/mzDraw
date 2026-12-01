@@ -36,5 +36,9 @@ tp=$( { grep -nE '^\|.*this PR' "$queue" || true; } | cut -d: -f1 | tr '\n' ' ')
 while IFS= read -r ref; do
   [ -f "$root/docs/built/$ref" ] || { echo "queue_check: a MERGED row cites built/$ref, which does not exist" >&2; bad=1; }
 done < <(awk -F' [|] ' '/^\| / && $3=="MERGED"' "$queue" | { grep -oE 'built/[A-Za-z0-9._-]+\.md' || true; } | sed 's|^built/||' | sort -u)
+# Rule 8: no document or comment writes a size figure of the module (the build prints the real size and checks the cap).
+# docs/built/size.md is the frozen history of the old hand-written figures; the two queue_check scripts name the pattern.
+figs=$(cd "$root" && { grep -rnE '([0-9]{1,3}(,[0-9]{3})+ ?B\b|\b[0-9]{5,7} ?B\b|[0-9.]+ ?kB\b)' crates docs/built docs/mzdraw.md README.md tools --include='*.rs' --include='*.md' --include='*.sh' --include='*.mjs' 2>/dev/null || true; } | grep -vE '^(docs/built/size.md|tools/(test_)?queue_check.sh):' | grep -iE 'wasm|module|\bcap\b' || true)
+[ -z "$figs" ] || { echo "queue_check: a size figure is written (rule 8; say \"build_site ok, under the cap\"):" >&2; printf '%s\n' "$figs" >&2; bad=1; }
 [ "$bad" = 0 ] || exit 1
 echo "queue_check: ok ($(printf '%s\n' "$files" | wc -l | tr -d ' ') prompts, one row each)"

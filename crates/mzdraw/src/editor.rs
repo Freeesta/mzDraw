@@ -906,7 +906,7 @@ impl Editor {
                 self.style.values,
                 &self.style.adducts,
                 &self.measured,
-                self.style.titles,
+                crate::values::Legend::of(&self.style),
             )),
             "cml" => self.doc().to_cml(),
             "rxn" => self.doc().to_rxn()?,
@@ -1180,6 +1180,9 @@ impl Editor {
     pub fn open(&mut self, text: &str) -> Result<(), &'static str> {
         let doc = Document::from_json(text.trim())?;
         self.session = Session::new(doc);
+        // the labels kept are those of the drawing that was there: the count of changes starts again with the new session, so
+        // it alone would take them for the labels of this one
+        *self.cip_cache.borrow_mut() = None;
         self.over = Overlay::default();
         self.press = None;
         self.nudge = None;
@@ -1556,7 +1559,7 @@ impl Editor {
                 self.style.values,
                 &self.style.adducts,
                 &self.measured,
-                self.style.titles,
+                crate::values::Legend::of(&self.style),
             ),
             cip: self.cip_labels(),
             ..self.over.clone()
