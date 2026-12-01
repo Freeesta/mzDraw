@@ -363,11 +363,15 @@ impl Editor {
                 self.run(&[op], "draw2.say.ring", &n.to_string())
             }
             Cmd::Sprout(el, o) => {
+                // the place is filled in here (the sprout point of the atom), as every sprout this editor makes carries it
+                let at = build::sprout_point(self.doc(), id);
                 let op = Op::Sprout {
                     atom: id,
                     el: el.into(),
                     o,
                     s: 0,
+                    x: at.map(|p| p.0),
+                    y: at.map(|p| p.1),
                 };
                 let say = if o == 2 {
                     "draw2.say.sproutDouble"

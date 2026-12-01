@@ -1,6 +1,6 @@
 {
  "format": "velocity-agent/1",
- "note": "Hand-written draw_edit/1 patches that draw a task with the shorthand operations `ring`, `chain` and `sprout`: no coordinate is computed by hand beyond the start, the ids are those the counter gives (atoms and bonds take ids from one counter in the order they are made). The harness replays them as rows with \"variant\": \"short\" next to the explicit patches of agent.json.",
+ "note": "Hand-written draw_edit/1 patches that draw a task with the shorthand operations `ring`, `chain` and `sprout`. Every `sprout` carries the place of its new atom (`x`, `y`: the CLI shape agreed with mzLab; here they are the sprout point this editor computes, filled in by replaying the patch), so the patch replays the same in any reader of the language; the ids are those the counter gives (atoms and bonds take ids from one counter in the order they are made). The harness replays them as rows with \"variant\": \"short\" next to the explicit patches of agent.json.",
  "tasks": {
   "ethanol": [
    {
@@ -13,7 +13,9 @@
    {
     "op": "sprout",
     "atom": 2,
-    "el": "O"
+    "el": "O",
+    "x": 1.732,
+    "y": 0.0
    }
   ],
   "isobutanol": [
@@ -27,12 +29,16 @@
    {
     "op": "sprout",
     "atom": 2,
-    "el": "C"
+    "el": "C",
+    "x": 0.866,
+    "y": 1.5
    },
    {
     "op": "sprout",
     "atom": 6,
-    "el": "O"
+    "el": "O",
+    "x": 1.732,
+    "y": 2.0
    }
   ],
   "ibuprofen": [
@@ -46,48 +52,66 @@
    {
     "op": "sprout",
     "atom": 1,
-    "el": "C"
+    "el": "C",
+    "x": 0.0,
+    "y": 2.0
    },
    {
     "op": "sprout",
     "atom": 13,
-    "el": "C"
+    "el": "C",
+    "x": 0.866,
+    "y": 2.5
    },
    {
     "op": "sprout",
     "atom": 15,
-    "el": "C"
+    "el": "C",
+    "x": 1.732,
+    "y": 2.0
    },
    {
     "op": "sprout",
     "atom": 15,
-    "el": "C"
+    "el": "C",
+    "x": 0.866,
+    "y": 3.5
    },
    {
     "op": "sprout",
     "atom": 4,
-    "el": "C"
+    "el": "C",
+    "x": 0.0,
+    "y": -2.0
    },
    {
     "op": "sprout",
     "atom": 21,
-    "el": "C"
+    "el": "C",
+    "x": -0.866,
+    "y": -2.5
    },
    {
     "op": "sprout",
     "atom": 21,
-    "el": "C"
+    "el": "C",
+    "x": 0.866,
+    "y": -2.5
    },
    {
     "op": "sprout",
     "atom": 25,
     "el": "O",
-    "o": 2
+    "o": 2,
+    "x": 0.866,
+    "y": -3.5
    },
    {
     "op": "sprout",
     "atom": 25,
-    "el": "O"
+    "el": "O",
+    "x": 1.732,
+    "y": -2.0
    }
   ],
   "caffeine": [
@@ -138,28 +162,38 @@
     "op": "sprout",
     "atom": 1,
     "el": "O",
-    "o": 2
+    "o": 2,
+    "x": 0.0,
+    "y": 2.0
    },
    {
     "op": "sprout",
     "atom": 3,
     "el": "O",
-    "o": 2
+    "o": 2,
+    "x": -1.732,
+    "y": -1.0
    },
    {
     "op": "sprout",
     "atom": 2,
-    "el": "C"
+    "el": "C",
+    "x": -1.732,
+    "y": 1.0
    },
    {
     "op": "sprout",
     "atom": 4,
-    "el": "C"
+    "el": "C",
+    "x": 0.0,
+    "y": -2.0
    },
    {
     "op": "sprout",
     "atom": 13,
-    "el": "C"
+    "el": "C",
+    "x": 2.1262,
+    "y": 1.76
    }
   ],
   "butanediol-rr": [
@@ -174,13 +208,17 @@
     "op": "sprout",
     "atom": 2,
     "el": "O",
-    "s": 1
+    "s": 1,
+    "x": 0.866,
+    "y": 1.5
    },
    {
     "op": "sprout",
     "atom": 3,
     "el": "O",
-    "s": 1
+    "s": 1,
+    "x": 1.7321,
+    "y": -1.0
    }
   ],
   "glycine-zwitterion": [
@@ -201,12 +239,16 @@
     "op": "sprout",
     "atom": 3,
     "el": "O",
-    "o": 2
+    "o": 2,
+    "x": 1.7321,
+    "y": -1.0
    },
    {
     "op": "sprout",
     "atom": 3,
-    "el": "O"
+    "el": "O",
+    "x": 2.5981,
+    "y": 0.5
    },
    {
     "op": "atom.set",

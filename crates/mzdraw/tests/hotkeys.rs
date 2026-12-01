@@ -687,3 +687,36 @@ fn a_mouse_that_leaves_the_canvas_is_over_nothing() {
     assert_eq!(e.pointer_event(LEAVE, 1, 300.0, 300.0, PEN, 0, 80.0), 0);
     assert!(e.over.hover_atom.is_some());
 }
+
+#[test]
+fn the_hover_read_after_a_mouse_release_moves_nothing() {
+    use mzdraw::editor::MOUSE;
+    use mzdraw::editor_touch::{DOWN, MOVE, UP};
+    // a bond drawn by a click (its first atom is at the click), then the select tool drags that atom and lets go
+    let mut e = Editor::default();
+    e.pointer_event(DOWN, 1, 300.0, 300.0, MOUSE, 0, 0.0);
+    e.pointer_event(UP, 1, 300.0, 300.0, MOUSE, 0, 10.0);
+    let drawn = saved(&e);
+    let first = e.doc().atoms[0].clone();
+    e.set_tool("select");
+    e.pointer_event(DOWN, 1, 300.0, 300.0, MOUSE, 0, 20.0);
+    e.pointer_event(MOVE, 1, 330.0, 300.0, MOUSE, 0, 30.0);
+    e.pointer_event(MOVE, 1, 360.0, 320.0, MOUSE, 0, 40.0);
+    let f = e.pointer_event(UP, 1, 360.0, 320.0, MOUSE, 0, 50.0);
+    assert_ne!(f & CHANGED, 0);
+    let (moved, log) = (saved(&e), e.session.log_json());
+    let now = e.doc().atom(first.id).unwrap().clone();
+    // the atom went where the drag went, once: 60 px right and 20 px down are 1.5 and -0.5 bond lengths
+    assert!((now.x - first.x - 1.5).abs() < 1e-6 && (now.y - first.y + 0.5).abs() < 1e-6);
+    // the release read the hover at its point: the dragged atom is under the pointer, and nothing else happened
+    assert_eq!(e.over.hover_atom, Some(first.id));
+    // a further move at the same point, as the release made, changes neither the drawing nor the log
+    assert_eq!(
+        e.pointer_event(MOVE, 1, 360.0, 320.0, MOUSE, 0, 60.0) & CHANGED,
+        0
+    );
+    assert_eq!((saved(&e), e.session.log_json()), (moved, log));
+    // the drag is one undo step back to the drawing as the click left it
+    assert!(e.undo() > 0);
+    assert_eq!(saved(&e), drawn);
+}

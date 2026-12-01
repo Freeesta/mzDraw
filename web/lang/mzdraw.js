@@ -461,6 +461,7 @@ I18N.add("en", {
   "draw2.say.sprout": "Atom {what} added on a new bond.",
   "draw2.say.sproutDouble": "Atom {what} added on a new double bond.",
   "error.draw2.sproutTaken": "There is already an atom where the new one would go.",
+  "error.draw2.sproutPlace": "The place of the new atom needs both x and y, or neither.",
   "draw2.say.chainCount": "Chain of {what} bonds: press Enter to draw it.",
   "draw2.say.charge": "Charge set to {what}.",
   "draw2.say.moved": "Atoms moved: {what}.",

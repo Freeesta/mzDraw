@@ -168,6 +168,8 @@ fn full_ops() -> Vec<Op> {
             el: "O".into(),
             o: 1,
             s: 1,
+            x: Some(2.5),
+            y: Some(-1.5),
         },
     ]
 }

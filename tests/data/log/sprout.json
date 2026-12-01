@@ -27,7 +27,9 @@
           {
             "atom": 2,
             "el": "O",
-            "op": "sprout"
+            "op": "sprout",
+            "x": 1.732,
+            "y": 0.0
           }
         ]
       }
@@ -60,12 +62,16 @@
             "atom": 2,
             "el": "O",
             "o": 2,
-            "op": "sprout"
+            "op": "sprout",
+            "x": 1.732,
+            "y": 0.0
           },
           {
             "atom": 2,
             "el": "O",
-            "op": "sprout"
+            "op": "sprout",
+            "x": 0.866,
+            "y": 1.5
           }
         ]
       }
@@ -95,30 +101,40 @@
           },
           {
             "atom": 1,
-            "op": "sprout"
+            "op": "sprout",
+            "x": 0.866,
+            "y": 0.5
           },
           {
             "atom": 2,
             "el": "C",
-            "op": "sprout"
+            "op": "sprout",
+            "x": 1.732,
+            "y": 0.0
           },
           {
             "atom": 4,
             "el": "N",
             "o": 3,
-            "op": "sprout"
+            "op": "sprout",
+            "x": 1.732,
+            "y": -1.0
           },
           {
             "atom": 2,
             "el": "O",
             "op": "sprout",
-            "s": 2
+            "s": 2,
+            "x": 0.866,
+            "y": 1.5
           },
           {
             "atom": 2,
             "el": "Cl",
             "op": "sprout",
-            "s": 1
+            "s": 1,
+            "x": 0.0,
+            "y": 1.0
           }
         ]
       }
@@ -164,23 +180,31 @@
           {
             "atom": 1,
             "el": "Cl",
-            "op": "sprout"
+            "op": "sprout",
+            "x": 0.0,
+            "y": 2.0
           },
           {
             "atom": 4,
             "el": "N",
-            "op": "sprout"
+            "op": "sprout",
+            "x": 0.0,
+            "y": -2.0
           },
           {
             "atom": 15,
             "el": "O",
             "o": 2,
-            "op": "sprout"
+            "op": "sprout",
+            "x": -0.866,
+            "y": -2.5
           },
           {
             "atom": 15,
             "el": "O",
-            "op": "sprout"
+            "op": "sprout",
+            "x": 0.866,
+            "y": -2.5
           }
         ]
       }
@@ -341,7 +365,9 @@
           {
             "atom": 2,
             "el": "C",
-            "op": "sprout"
+            "op": "sprout",
+            "x": 0.866,
+            "y": 1.5
           },
           {
             "id": 1,
@@ -458,6 +484,40 @@
           ]
         ]
       }
+    },
+    {
+      "name": "a sprout to a place of the writer's choice: the oxygen goes where the operation says, not to the sprout point",
+      "out": {
+        "cdxml": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE CDXML SYSTEM \"http://www.camsoft.com/xml/cdxml.dtd\">\n<CDXML CreationProgram=\"mzDraw\" BondLength=\"30\">\n<fonttable><font id=\"3\" charset=\"iso-8859-1\" name=\"Arial\"/></fonttable>\n<page>\n<fragment id=\"1\">\n<n id=\"2\" p=\"30.00 75.00\"/>\n<n id=\"3\" p=\"55.98 60.00\"/>\n<n id=\"4\" p=\"55.98 30.00\" Element=\"8\" NumHydrogens=\"1\"><t><s font=\"3\" size=\"10\" face=\"0\">OH</s></t></n>\n<b id=\"5\" B=\"2\" E=\"3\"/>\n<b id=\"6\" B=\"3\" E=\"4\"/>\n</fragment>\n</page>\n</CDXML>\n",
+        "cml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<cml xmlns=\"http://www.xml-cml.org/schema\" xmlns:convention=\"http://www.xml-cml.org/convention/\" xmlns:mzdraw=\"https://freeesta.github.io/mzDraw/\" convention=\"convention:molecular\">\n<molecule id=\"m1\">\n<atomArray>\n<atom id=\"a1\" elementType=\"C\" x2=\"0.0000\" y2=\"0.0000\"/>\n<atom id=\"a2\" elementType=\"C\" x2=\"0.8660\" y2=\"0.5000\"/>\n<atom id=\"a3\" elementType=\"O\" x2=\"0.8660\" y2=\"1.5000\"/>\n</atomArray>\n<bondArray>\n<bond id=\"b1\" atomRefs2=\"a1 a2\" order=\"S\"/>\n<bond id=\"b2\" atomRefs2=\"a2 a3\" order=\"S\"/>\n</bondArray>\n</molecule>\n</cml>\n",
+        "ket": "{\"root\":{\"nodes\":[{\"$ref\":\"mol0\"}]},\"mol0\":{\"type\":\"molecule\",\"atoms\":[{\"label\":\"C\",\"location\":[0.0,0.0,0]},{\"label\":\"C\",\"location\":[0.866,0.5,0]},{\"label\":\"O\",\"location\":[0.866,1.5,0]}],\"bonds\":[{\"type\":1,\"atoms\":[0,1]},{\"type\":1,\"atoms\":[1,2]}]}}",
+        "log": "[{\"op\":\"atom.add\",\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0},{\"op\":\"atom.add\",\"id\":2,\"el\":\"C\",\"x\":0.866,\"y\":0.5},{\"op\":\"bond.add\",\"id\":3,\"a\":1,\"b\":2,\"o\":1},{\"op\":\"atom.add\",\"id\":4,\"el\":\"O\",\"x\":0.866,\"y\":1.5},{\"op\":\"bond.add\",\"id\":5,\"a\":2,\"b\":4,\"o\":1}]",
+        "molfile": "mzDraw\n  mzLab             2D\n\n  3  2  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    0.8660    0.5000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    0.8660    1.5000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0  0  0  0\n  2  3  1  0  0  0  0\nM  END\n",
+        "molfile-v3000": "mzDraw\n  mzLab             2D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 3 2 0 0 0\nM  V30 BEGIN ATOM\nM  V30 1 C 0.000000 0.000000 0.000000 0\nM  V30 2 C 0.866000 0.500000 0.000000 0\nM  V30 3 O 0.866000 1.500000 0.000000 0\nM  V30 END ATOM\nM  V30 BEGIN BOND\nM  V30 1 1 1 2\nM  V30 2 1 2 3\nM  V30 END BOND\nM  V30 END CTAB\nM  END\n",
+        "mzdraw": "{\"format\":\"mzdraw/1\",\"next\":6,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0},{\"id\":2,\"el\":\"C\",\"x\":0.866,\"y\":0.5},{\"id\":4,\"el\":\"O\",\"x\":0.866,\"y\":1.5}],\"bonds\":[{\"id\":3,\"a\":1,\"b\":2,\"o\":1},{\"id\":5,\"a\":2,\"b\":4,\"o\":1}]}",
+        "sdf": "mzDraw\n  mzLab             2D\n\n  3  2  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    0.8660    0.5000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    0.8660    1.5000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0  0  0  0\n  2  3  1  0  0  0  0\nM  END\n$$$$\n",
+        "smiles": "CCO",
+        "std": "{\"format\":\"std/1\",\"checks\":[]}",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"94.38pt\" height=\"113.4pt\" viewBox=\"0 0 94.38 113.4\" font-family=\"Arial, Helvetica, sans-serif\" stroke-linecap=\"round\" role=\"img\" aria-labelledby=\"t-c2447fc3 d-c2447fc3\" xml:lang=\"en\">\n<metadata id=\"mzdraw\">{\"format\":\"mzdraw/1\",\"next\":6,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0},{\"id\":2,\"el\":\"C\",\"x\":0.866,\"y\":0.5},{\"id\":4,\"el\":\"O\",\"x\":0.866,\"y\":1.5}],\"bonds\":[{\"id\":3,\"a\":1,\"b\":2,\"o\":1},{\"id\":5,\"a\":2,\"b\":4,\"o\":1}]}</metadata>\n<title id=\"t-c2447fc3\">C2H6O</title>\n<desc id=\"d-c2447fc3\">C2H6O.</desc>\n<line x1=\"34.2\" y1=\"79.2\" x2=\"60.18\" y2=\"64.2\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"60.18\" y1=\"64.2\" x2=\"60.18\" y2=\"41.64\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<text x=\"60.18\" y=\"34.2\" font-size=\"12\" fill=\"#c02020\" text-anchor=\"middle\" dominant-baseline=\"central\">O</text>\n<text x=\"64.38\" y=\"34.2\" font-size=\"12\" fill=\"#c02020\" text-anchor=\"start\" dominant-baseline=\"central\">H</text>\n</svg>\n"
+      },
+      "request": {
+        "log": [
+          {
+            "deg": 30,
+            "n": 1,
+            "op": "chain",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "atom": 2,
+            "el": "O",
+            "op": "sprout",
+            "x": 0.866,
+            "y": 1.5
+          }
+        ]
+      }
     }
   ],
   "refused": [
@@ -469,7 +529,9 @@
           {
             "atom": 99,
             "el": "O",
-            "op": "sprout"
+            "op": "sprout",
+            "x": 1.0,
+            "y": 1.0
           }
         ]
       }
@@ -489,7 +551,9 @@
           {
             "atom": 2,
             "el": "Xx",
-            "op": "sprout"
+            "op": "sprout",
+            "x": 1.732,
+            "y": 0.0
           }
         ]
       }
@@ -510,7 +574,9 @@
             "atom": 2,
             "el": "O",
             "o": 4,
-            "op": "sprout"
+            "op": "sprout",
+            "x": 1.732,
+            "y": 0.0
           }
         ]
       }
@@ -532,7 +598,9 @@
             "el": "O",
             "o": 2,
             "op": "sprout",
-            "s": 1
+            "s": 1,
+            "x": 1.732,
+            "y": 0.0
           }
         ]
       }
@@ -568,7 +636,9 @@
           {
             "atom": 1,
             "el": "O",
-            "op": "sprout"
+            "op": "sprout",
+            "x": -0.5,
+            "y": 0.866
           }
         ]
       }
@@ -587,7 +657,9 @@
           },
           {
             "el": "O",
-            "op": "sprout"
+            "op": "sprout",
+            "x": 1.0,
+            "y": 1.0
           }
         ]
       }
@@ -595,6 +667,27 @@
     {
       "error_key": "error.draw2.opField",
       "name": "a sprout with a field it does not have",
+      "request": {
+        "log": [
+          {
+            "deg": 30,
+            "n": 1,
+            "op": "chain",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "atom": 2,
+            "deg": 30,
+            "el": "O",
+            "op": "sprout"
+          }
+        ]
+      }
+    },
+    {
+      "error_key": "error.draw2.sproutPlace",
+      "name": "a sprout with one coordinate only",
       "request": {
         "log": [
           {

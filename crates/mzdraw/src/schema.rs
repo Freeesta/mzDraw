@@ -516,10 +516,12 @@ pub const OPS: &[OpSpec] = &[
     OpSpec {
         name: "sprout",
         fields: &[
-            f("atom", "uint", true, "", "the atom the new atom is bonded to; the new atom is one bond length away at the sprout angle (30 degrees on a bare atom, a zigzag after one bond, else the middle of the widest free angle)"),
+            f("atom", "uint", true, "", "the atom the new atom is bonded to"),
             f("el", "string", false, "", "an element symbol, default C"),
             f("o", "uint", false, "", "1..=3, default 1"),
             f("s", "uint", false, "", "wedge mark 0..=3 of a single bond, narrow end at `atom`, default 0"),
+            f("x", "number", false, BL, "the place of the new atom, with `y` (both or neither, else error.draw2.sproutPlace); without them the place is the sprout point of `atom`, which only this editor computes yet: a log for another reader carries `x` and `y`"),
+            f("y", "number", false, BL, "see `x`"),
         ],
         inverse: "DropAtom, DropBond, Next",
         since: crate::brand::FIRST_DOCUMENT_ID,

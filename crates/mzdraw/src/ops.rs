@@ -168,10 +168,18 @@ pub enum Op {
         y: f64,
         deg: f64,
     },
-    /// A substituent without coordinates: a new atom `el` bonded to the atom `atom` by a bond of order `o` (1-3) and wedge mark `s`
-    /// (narrow end at `atom`), one bond length away at the sprout angle of `atom` (`build::sprout_angle`: 30 degrees on a bare atom,
-    /// a zigzag after one bond, else the middle of the widest free angle). Shorthand for `atom.add` and `bond.add`.
-    Sprout { atom: u32, el: String, o: u8, s: u8 },
+    /// A substituent: a new atom `el` bonded to the atom `atom` by a bond of order `o` (1-3) and wedge mark `s` (narrow end at
+    /// `atom`). The new atom goes to (`x`, `y`) when the operation carries them (one without the other is `error.draw2.sproutPlace`); without them it goes one bond length away
+    /// at the sprout angle of `atom` (`build::sprout_angle`: 30 degrees on a bare atom, a zigzag after one bond, else the middle
+    /// of the widest free angle). Shorthand for `atom.add` and `bond.add`.
+    Sprout {
+        atom: u32,
+        el: String,
+        o: u8,
+        s: u8,
+        x: Option<f64>,
+        y: Option<f64>,
+    },
 }
 
 /// The operations as the JSON text of a command log. Written by hand (`Op::write`), as the reader is: the derived writer of the
@@ -473,12 +481,24 @@ impl Op {
                 w.num("y", *y);
                 w.num("deg", *deg);
             }
-            Op::Sprout { atom, el, o, s } => {
+            Op::Sprout {
+                atom,
+                el,
+                o,
+                s,
+                x,
+                y,
+            } => {
                 w.text("op", "sprout");
                 w.int("atom", i64::from(*atom));
                 w.text("el", el);
                 w.int("o", i64::from(*o));
                 int(&mut w, "s", (*s != 0).then_some(i64::from(*s)));
+                for (k, v) in [("x", x), ("y", y)] {
+                    if let Some(v) = v {
+                        w.num(k, *v);
+                    }
+                }
             }
         }
         *out = w.0;
@@ -732,6 +752,8 @@ impl Op {
                 el: g.s("el")?.unwrap_or_else(|| "C".into()),
                 o: g.u("o")?.unwrap_or(1),
                 s: g.u("s")?.unwrap_or(0),
+                x: g.f("x")?,
+                y: g.f("y")?,
             },
             _ => return Err(()),
         })
