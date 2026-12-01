@@ -1464,6 +1464,13 @@ mod size_tests {
             let (new, old) = (classes(&m, &adj, &all), classes_reference(&m, &adj));
             for &(i, j) in &all {
                 assert_eq!(new[i] == new[j], old[i] == old[j], "{smiles}: {i} {j}");
+                // asked for this pair alone the refinement stops as soon as the two are apart: the answer is the same
+                let one = classes(&m, &adj, &[(i, j)]);
+                assert_eq!(
+                    one[i] == one[j],
+                    old[i] == old[j],
+                    "{smiles}: {i} {j} alone"
+                );
             }
             checked += 1;
         }
