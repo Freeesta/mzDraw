@@ -299,3 +299,61 @@ fn the_request_route_sets_the_style_and_gives_the_same_bytes_as_the_editor() {
     };
     assert!(text.contains("error.draw2.styleValue"), "{text}");
 }
+
+#[test]
+fn the_room_kept_under_a_structure_counts_the_words_line() {
+    // the default style: no value, no title, no line kept. The words are the only caption line, and the room the layouts keep
+    // under the structure (`route::under`: the arrows and the pathway layout stay clear of it) has it
+    let e = drawn("C[C@H](N)C(=O)O |&1:1|");
+    assert_eq!(e.get("display.values").unwrap(), "off");
+    let room = mzdraw::route::under(e.doc(), &e.style);
+    assert_eq!(room.len(), 1, "{room:?}");
+    let under = room[&1];
+    let caps = mzdraw::values::captions_titled(
+        e.doc(),
+        e.style.values,
+        &e.style.adducts,
+        &[],
+        mzdraw::values::Legend::of(&e.style),
+    );
+    assert_eq!(caps[0].lines, [AND_ENANTIOMER.to_string()]);
+    assert!(under.depth > 0.3, "{under:?}");
+    // as wide as the words (fourteen letters at the caption size are more than one bond length across)
+    assert!(under.half > 0.5, "{under:?}");
+    // one more line (the formula) makes the room deeper by one line, not by two: the words were counted before
+    let mut with_formula = drawn("C[C@H](N)C(=O)O |&1:1|");
+    with_formula.set("display.values=formula").unwrap();
+    let two = mzdraw::route::under(with_formula.doc(), &with_formula.style)[&1];
+    let mut formula_only = drawn("C[C@H](N)C(=O)O");
+    formula_only.set("display.values=formula").unwrap();
+    let one = mzdraw::route::under(formula_only.doc(), &formula_only.style)[&1];
+    assert!(
+        two.depth > under.depth && two.depth > one.depth,
+        "{two:?} {under:?} {one:?}"
+    );
+    assert!(
+        (two.depth - under.depth - (two.depth - one.depth)).abs() < 1e-9,
+        "one line each way"
+    );
+    // no words, no room: the labels at the centres (`groups`), nothing drawn (`off`), no group, or a structure the words cannot
+    // say (its labels are at its atoms, not under it)
+    for style in ["display.stereo_labels=groups", "display.stereo_labels=off"] {
+        let mut e = drawn("C[C@H](N)C(=O)O |&1:1|");
+        e.set(style).unwrap();
+        assert!(
+            mzdraw::route::under(e.doc(), &e.style).is_empty(),
+            "{style}"
+        );
+    }
+    for smiles in ["C[C@H](N)C(=O)O", "C[C@H](F)[C@H](Cl)CC |&1:1,o1:3|"] {
+        let e = drawn(smiles);
+        assert!(
+            mzdraw::route::under(e.doc(), &e.style).is_empty(),
+            "{smiles}"
+        );
+    }
+    // two structures: only the one said in words has room under it
+    let e = drawn("C[C@H](N)C(=O)O.C[C@H](F)[C@H](Cl)CC |&1:1,&2:7,o1:9|");
+    let room = mzdraw::route::under(e.doc(), &e.style);
+    assert_eq!(room.keys().copied().collect::<Vec<u32>>(), [1]);
+}
