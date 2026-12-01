@@ -3983,6 +3983,40 @@ try {
     await pg.keyboard.press("Escape"); await pfShown(false);
   });
 
+  await step("stereo words (arch-std-12): the Preferences say an enhanced-stereo group in words under its structure (the default), as group labels or not at all, by keyboard, by touch and by pen; the page equals the goldens of stereo-words.json and Reset gives the words back", async () => {
+    const wGold = JSON.parse(readFileSync(path.join(root, "tests/data/log/stereo-words.json"), "utf8")).cases;
+    const cdp = await ctx.newCDPSession(pg);
+    const pen = (type, x, y) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+    const penTap = async (x, y) => { await pen("mouseMoved", x, y); await pen("mousePressed", x, y); await pen("mouseReleased", x, y); };
+    const SL = "display.stereo_labels";
+    await pg.evaluate("window.MZDRAW.set_style('mzlab')");
+    await pg.evaluate(text => { const m = /** @type {any} */ (window).MZDRAW; m.open(m.replay(JSON.stringify({ import: text, out: "mzdraw" }))); }, wGold[0].request.import);
+    await tool(pg, "fit"); await tool(pg, "select"); await frames(pg);
+    // the default: the words under the structure, no label at the centre
+    eq(await pg.evaluate(`window.MZDRAW.get('${SL}')`), "words");
+    await pfSame(wGold[0].out.svg, "words by default");
+    assert((await pfSvg()).includes(">and enantiomer<"), "the words are drawn");
+    await shot(pg, "arch-std-12-stereo-words");
+    await pg.focus('[data-testid="d2-prefs"]'); await pg.keyboard.press("Enter"); await pfShown(true);
+    eq(await pg.locator(pfSel(SL) + " option").allInnerTexts(), await pg.evaluate("['words', 'groups', 'off'].map(w => I18N.t('draw2.prefs.display.stereo_labels.' + w))"));
+    eq(await pg.inputValue(pfSel(SL)), "words");
+    // the keyboard: one step down from words is groups
+    await pg.focus(pfSel(SL)); await pg.keyboard.press("ArrowDown"); await frames(pg);
+    eq(await pg.evaluate(`window.MZDRAW.get('${SL}')`), "groups");
+    await pfSame(wGold[1].out.svg, "groups by keyboard");
+    await shot(pg, "arch-std-12-stereo-words-prefs");
+    // a finger: a tap on the row and the choice off draws nothing; the group is still in the SMILES
+    await pg.touchscreen.tap(...await pfAt(pfSel(SL))); await pg.selectOption(pfSel(SL), "off"); await frames(pg);
+    await pfSame(wGold[2].out.svg, "off by touch");
+    eq(await pg.evaluate("window.MZDRAW.save('smiles')"), wGold[2].out.smiles);
+    assert(wGold[2].out.smiles.includes("&1:1"), "the group is written whatever the style");
+    // a pen: Reset of the group Display gives the words back
+    await penTap(...await pfAt('#d2-fly-prefs [data-reset="display"]')); await frames(pg);
+    eq(await pg.evaluate(`window.MZDRAW.get('${SL}')`), "words");
+    await pfSame(wGold[0].out.svg, "words after the reset by pen");
+    await pg.keyboard.press("Escape"); await pfShown(false);
+  });
+
   await step("display cip (rdkit-compare 6): the Preferences draw the CIP labels of the engine cip by keyboard, by touch and by pen; the page equals the golden of cip.json (the glue door) and Reset hides them", async () => {
     const cGold = JSON.parse(readFileSync(path.join(root, "tests/data/log/cip.json"), "utf8")).values[0];
     const cdp = await ctx.newCDPSession(pg);
@@ -5421,6 +5455,7 @@ try {
       await draw();
       const cdp = await ctx.newCDPSession(pg), [x, y] = await atomPx((await doc()).bonds[0].b);
       await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, pointerType: "pen", button: "none", buttons: 0 });
+      penAt = await pg.evaluate("performance.now()");      // the last pen event of this step: a finger within half a second of it is a palm
       await pg.focus("#d2-canvas");
       await pg.keyboard.press("m"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms[1].lab === 'Me'");
     });
@@ -5465,11 +5500,15 @@ try {
     });
     await step("sprout keys by touch and pen: a tap is no hover, so Alt+O after a tap adds nothing; a pen that hovers over an atom is a pointer over it, so = adds the carbonyl oxygen", async () => {
       await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "bond:1");
+      // the pen of "hover keys by pen" hovered two short steps ago (about half a second on a quick machine): a finger inside the palm
+      // window of that pen event is ignored by the module, so the tap waits, on the page's clock, until the window is over
+      await palmOver(pg, penAt);
       await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 2, bonds: 1 }); await pg.focus("#d2-canvas");
       await pg.keyboard.press("Alt+o"); await pg.keyboard.press("=");
       eq(await els(), "CC");
       const cdp = await ctx.newCDPSession(pg), [x, y] = await atomPx((await doc()).bonds[0].b);
       await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, pointerType: "pen", button: "none", buttons: 0 });
+      penAt = await pg.evaluate("performance.now()");      // for a step after this one that starts with a finger
       await pg.focus("#d2-canvas");
       await pg.keyboard.press("="); await want(pg, { atoms: 3, bonds: 2 });
       eq(await els(), "CCO");
