@@ -11,8 +11,8 @@ repository = "https://github.com/Freeesta/mzdraw"
 
 # The molecule record and the structure check come from mzLab, pinned to ONE commit of its main: change the two `rev` together.
 [workspace.dependencies]
-mzlab-mol = { git = "https://github.com/Freeesta/mzlab", rev = "27e501fd0869b278f4cf2a39d537b332e04651ad" }
-mzlab-feat = { git = "https://github.com/Freeesta/mzlab", rev = "27e501fd0869b278f4cf2a39d537b332e04651ad", default-features = false }
+mzlab-mol = { git = "https://github.com/Freeesta/mzlab", rev = "3e3c47789961b690bdaed0f9ab9b6297bc1b7a80" }
+mzlab-feat = { git = "https://github.com/Freeesta/mzlab", rev = "3e3c47789961b690bdaed0f9ab9b6297bc1b7a80", default-features = false }
 
 [profile.release]
 panic = "abort"

@@ -326,7 +326,7 @@ fn the_table_and_the_list_of_mzlab_agree() {
     let list: BTreeSet<&str> = (text.lines())
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .collect();
-    assert_eq!(list.len(), 9);
+    assert_eq!(list.len(), 10);
     for name in &list {
         let row = schema::spec(name);
         assert!(row.is_some_and(|o| o.mzlab), "mzLab op {name} is a row");
