@@ -306,11 +306,24 @@ fn the_schema_is_served_by_replay_and_save_with_the_same_bytes() {
 #[test]
 fn the_table_and_the_list_of_mzlab_agree() {
     let text = std::fs::read_to_string(root().join("tests/data/mzlab_ops.txt")).unwrap();
-    assert!(text.contains("76a4703e6d7c26adce67d77caee744242317a280"));
+    // the list is read at the commit the root Cargo.toml pins: a pin that moves without the list is caught here
+    let pinned = std::fs::read_to_string(root().join("Cargo.toml")).unwrap();
+    let rev = pinned
+        .split("rev = \"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap();
+    assert_eq!(rev.len(), 40);
+    assert!(
+        text.contains(rev),
+        "tests/data/mzlab_ops.txt is not read at the pin {rev}"
+    );
     let list: BTreeSet<&str> = (text.lines())
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .collect();
-    assert_eq!(list.len(), 7);
+    assert_eq!(list.len(), 9);
     for name in &list {
         let row = schema::spec(name);
         assert!(row.is_some_and(|o| o.mzlab), "mzLab op {name} is a row");
