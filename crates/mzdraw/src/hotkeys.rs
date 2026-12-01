@@ -249,8 +249,8 @@ pub(crate) fn menu_cmds(target: Target) -> Vec<(String, String, Cmd)> {
 }
 
 impl Editor {
-    /// The items the menu of an atom or of a bond adds for the hover-key commands: a group "Add" (substituents, rings and
-    /// chains on an atom; fused rings on a bond), each item enabled when the key would act (`hot_check`), with its key; and
+    /// The items the menu of an atom or of a bond adds for the hover-key commands: a group "Grow" (substituents, rings and
+    /// chains on an atom; fused rings on a bond; no other item of these menus starts with G, so its letter reaches it), each item enabled when the key would act (`hot_check`), with its key; and
     /// "Repeat", the last key command again on this object (the key G), enabled when there is one for this kind of object.
     pub(crate) fn hot_menu(&self, target: Target, id: u32) -> Vec<serde_json::Value> {
         use serde_json::json;
@@ -272,7 +272,7 @@ impl Editor {
             on_bonds == (target == Bond) && matches!(self.hot_check(cmd, id), Check::Go)
         });
         vec![
-            json!({"id": "hot.add", "label": "Add", "enabled": true, "children": kids}),
+            json!({"id": "hot.add", "label": "Grow", "enabled": true, "children": kids}),
             item(
                 "hot.repeat",
                 "Repeat the last key command",

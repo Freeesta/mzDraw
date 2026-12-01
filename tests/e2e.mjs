@@ -3007,7 +3007,7 @@ try {
     await pg.focus("#d2-canvas");
     // a bond: its order and its wedge; the item that is already the state is checked
     await open(...bond, "bond");
-    eq((await menuNow(pg)).ids, ["bond.o.1", "bond.o.2", "bond.o.3", "bond.s.up", "bond.s.down", "bond.s.wavy", "bond.reverse", "bond.pos", "bond.pos.auto", "bond.pos.c", "bond.pos.l", "bond.pos.r", "bond.k", "bond.k.solid", "bond.k.dash", "bond.k.bdash", "bond.k.hash", "bond.k.bold", "bond.k.dative", "bond.k.hbond", "edit.colour", "colour.auto", "colour.black", "colour.red", "colour.orange", "colour.yellow", "colour.green", "colour.teal", "colour.blue", "colour.purple", "colour.magenta", "colour.brown", "colour.grey", "colour.custom", "hot.add", "hot.fuseBenzene", "hot.fuse.6", "hot.fuse.5", "hot.fuse.3", "hot.fuse.4", "hot.fuse.7", "hot.fuse.8", "hot.repeat", "bond.delete"]);   // the group Colour of colour-selection is folded in the menu and listed here with its children; then the group Add of the hover-key commands (fused rings) and Repeat
+    eq((await menuNow(pg)).ids, ["bond.o.1", "bond.o.2", "bond.o.3", "bond.s.up", "bond.s.down", "bond.s.wavy", "bond.reverse", "bond.pos", "bond.pos.auto", "bond.pos.c", "bond.pos.l", "bond.pos.r", "bond.k", "bond.k.solid", "bond.k.dash", "bond.k.bdash", "bond.k.hash", "bond.k.bold", "bond.k.dative", "bond.k.hbond", "edit.colour", "colour.auto", "colour.black", "colour.red", "colour.orange", "colour.yellow", "colour.green", "colour.teal", "colour.blue", "colour.purple", "colour.magenta", "colour.brown", "colour.grey", "colour.custom", "hot.add", "hot.fuseBenzene", "hot.fuse.6", "hot.fuse.5", "hot.fuse.3", "hot.fuse.4", "hot.fuse.7", "hot.fuse.8", "hot.repeat", "bond.delete"]);   // the group Colour of colour-selection is folded in the menu and listed here with its children; then the group Grow of the hover-key commands (fused rings) and Repeat
     // an item that is not offered is not on the keyboard walk
     await pg.focus("#d2-menu .ctx"); const walk = [];
     for (let i = 0; i < 12; i++) { await pg.keyboard.press("ArrowDown"); walk.push((await menuNow(pg)).active); }
@@ -3266,7 +3266,7 @@ try {
     await pg.keyboard.press("Escape"); await shown(pg, false);
   });
   // speed-05: the commands of the hover keys in the menu of an atom and of a bond: the route of a finger and a pen, which have no key
-  await step("hover-key commands in the menu: a finger held on an atom opens its menu, Add then =O adds a carbonyl oxygen in one undo step; Repeat does it again from the menu of another atom; a pen held on a bond fuses a benzene ring from Add; by the keyboard the Menu key reaches the same items; an item the key would refuse is disabled", async () => {
+  await step("hover-key commands in the menu: a finger held on an atom opens its menu, Grow then =O adds a carbonyl oxygen in one undo step; Repeat does it again from the menu of another atom; a pen held on a bond fuses a benzene ring from Grow; by the keyboard the Menu key reaches the same items; an item the key would refuse is disabled", async () => {
     const cdp = await ctx.newCDPSession(pg);
     const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ id: 1, x, y })) });
     const pen = (type, x, y) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
@@ -3277,7 +3277,7 @@ try {
     await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 3, bonds: 2 }); await tool(pg, "select");
     const d0 = JSON.parse(await doc()), px = id => { const A = d0.atoms[0], P = d0.atoms.find(x => x.id === id); return [cx + 40 * (P.x - A.x), cy - 40 * (P.y - A.y)]; };
     const tapItem = async id => { const [x, y] = await center(pg, item(id)); await pg.touchscreen.tap(x, y); };
-    // a finger held on the first atom: its menu; Add opens the group, =O runs the command of the key =
+    // a finger held on the first atom: its menu; Grow opens the group, =O runs the command of the key =
     await touch("touchStart", [px(d0.atoms[0].id)]); await hold(pg); await touch("touchEnd", []);
     await shown(pg); eq((await menuNow(pg)).target, "atom");
     eq(await pg.getAttribute(item("hot.repeat"), "aria-disabled"), "true", "nothing to repeat yet");
@@ -3299,14 +3299,14 @@ try {
     eq(await pg.getAttribute(item("hot.six"), "aria-disabled"), "true", "no valence left for a ring on this atom");
     await pg.keyboard.press("Escape"); await pg.keyboard.press("Escape"); await shown(pg, false);
     await pg.keyboard.press("Control+z"); await want(pg, { atoms: 4, bonds: 3 });                   // the =O of the middle atom is taken back
-    // a pen held on the second bond: Add, Fuse a benzene ring
+    // a pen held on the second bond: Grow, Fuse a benzene ring
     const b = d0.bonds[1], [p, q] = [px(b.a), px(b.b)], mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     await pen("mouseMoved", ...mid); await pen("mousePressed", ...mid); await hold(pg); await pen("mouseReleased", ...mid);
     penAt = await pg.evaluate("performance.now()");
     await shown(pg); eq([(await menuNow(pg)).kind, (await menuNow(pg)).target], ["pen", "bond"]);
     await pg.click(item("hot.add")); await pg.click(item("hot.fuseBenzene")); await shown(pg, false);
     await want(pg, { atoms: 8, bonds: 8 });
-    // the keyboard: the Menu key on the focused atom, the group Add by its letter, the first item by Enter
+    // the keyboard: the Menu key on the focused atom, the group Grow, its first item by Enter
     await pg.focus("#d2-canvas"); await pg.keyboard.press("Home"); await until(pg, `${STATE}.focus === 1`);
     await pg.keyboard.press("ContextMenu"); await shown(pg);
     assert((await menuNow(pg)).ids.includes("hot.add"), "the group is in the menu opened by the key");

@@ -788,16 +788,15 @@ fn the_menu_of_an_atom_offers_the_commands_of_the_hover_keys_and_runs_them_as_th
     let end = e.doc().atoms[0].id;
     let at = atom_px(&e, end);
     let m = parse(&e.context_menu(at.0, at.1));
-    // a group "Add" after the charges, with the substituents, the rings and the chains, each with the key that does the same
+    // a group "Grow" after the colour and before Copy, with the substituents, the rings and the chains, each with the key that does the same
     let all = ids(&m);
     let place = |id: &str| {
         all.iter()
             .position(|i| i == id)
             .unwrap_or_else(|| panic!("no {id}"))
     };
-    assert!(
-        place("atom.chg.minus") < place("hot.add") && place("hot.repeat") < place("atom.label")
-    );
+    assert!(place("colour.custom") < place("hot.add") && place("hot.repeat") < place("edit.copy"));
+    assert_eq!(find(&m, "hot.add")["label"], "Grow");
     let add = find(&m, "hot.add");
     let kids: Vec<&str> = (add["children"].as_array().unwrap().iter())
         .map(|k| k["id"].as_str().unwrap())

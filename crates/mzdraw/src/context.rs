@@ -607,16 +607,13 @@ impl Editor {
             items.insert(6, item("tp.derive", "Derive TP", "Shift+D", true));
             items.insert(7, item("tp.step", "Apply step...", "", true));
         }
-        // the commands of the hover keys, for a finger and a pen (and anyone who prefers the menu): after the charges
-        for v in self
-            .hot_menu(crate::hotkeys::Target::Atom, a)
-            .into_iter()
-            .rev()
-        {
-            put_before(&mut items, "atom.label", v);
-        }
         let now = self.doc().atom(a).map(|x| x.col());
         put_before(&mut items, "edit.copy", self.colour_group(now));
+        // the commands of the hover keys, for a finger and a pen (and anyone who prefers the menu): after the colour, before
+        // Copy, so that the items above keep their places and their letters
+        for v in self.hot_menu(crate::hotkeys::Target::Atom, a) {
+            put_before(&mut items, "edit.copy", v);
+        }
         if let Some(g) = self.stereo_group_items(&[a]) {
             put_before(&mut items, "atom.label", g);
         }
