@@ -194,10 +194,14 @@ async function crossingGap(pg, cx, cy, how, put, tag) {
   const drag = async (a, b) => { await how.down(...a); await how.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); await how.move(...b); await how.up(...b); };
   await tool(pg, "clear"); await want(pg, { atoms: 0 });
   await tool(pg, "bond:1");
-  await drag([cx - 90, cy - 60], [cx + 90, cy + 60]); await want(pg, { atoms: 2, bonds: 1 });
-  await drag([cx - 90, cy + 60], [cx + 90, cy - 60]); await want(pg, { atoms: 4, bonds: 2 });
+  // the bond tool draws a bond of one length at a snapped angle: the first one rises at 30 degrees, the second one starts just under its
+  // middle and rises straight up through it
+  const [x0, y0] = [cx - 90, cy - 60], [mx, my] = [x0 + 17.3, y0 - 10];
+  await drag([x0, y0], [x0 + 60, y0 - 35]); await want(pg, { atoms: 2, bonds: 1 });
+  await drag([mx, my + 18], [mx, my - 60]); await want(pg, { atoms: 4, bonds: 2 });
   await tool(pg, "select");
   const bare = await pg.evaluate("window.MZDRAW.save('svg')"), inkBare = await ink();
+  console.error("DBG", await pg.evaluate("window.MZDRAW.save('mzdraw')"));
   eq(lines(bare), 2);
   eq(JSON.parse(await pg.evaluate("window.MZDRAW.style()")).style.crossing_gap, 0);          // off by default
   await pg.locator("#d2-style-more summary").click();
