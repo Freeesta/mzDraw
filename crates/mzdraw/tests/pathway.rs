@@ -111,11 +111,14 @@ impl<'a> View<'a> {
         eps: f64,
     ) -> View<'a> {
         let down = lay.opts.down;
-        let t = |p: (f64, f64)| if down { (p.1, p.0) } else { p };
+        // the frame of `dir=down`: the layers go down the page, so the frame's x is minus the document's y (which is up), and
+        // the rows along the document's x; a size is only transposed
+        let t = |p: (f64, f64)| if down { (-p.1, p.0) } else { p };
+        let size = |p: (f64, f64)| if down { (p.1, p.0) } else { p };
         let sz = lay
             .nodes
             .iter()
-            .map(|n| t((n.rect[2] - n.rect[0], n.rect[3] - n.rect[1])))
+            .map(|n| size((n.rect[2] - n.rect[0], n.rect[3] - n.rect[1])))
             .collect();
         View {
             lay,
@@ -180,7 +183,7 @@ impl<'a> View<'a> {
                 let o = d.object(ed.arrow).unwrap();
                 let (p, q) = ((o.x, o.y), (o.x2, o.y2));
                 Some(if self.lay.opts.down {
-                    ((p.1, p.0), (q.1, q.0))
+                    ((-p.1, p.0), (-q.1, q.0))
                 } else {
                     (p, q)
                 })
@@ -1181,4 +1184,71 @@ fn a_thousand_nodes_in_time_for_layout_ops_and_the_std_report() {
     let _ = pathway::report_with(&d, &s);
     let report_ms = t.elapsed().as_secs_f64() * 1000.0;
     println!("1000 nodes: layout {layout_ms:.1} ms, ops {ops_ms:.1} ms ({} ops), std report {report_ms:.1} ms", ops.len());
+}
+
+#[test]
+fn down_lays_the_layers_down_the_page() {
+    // the document's y is up: with `dir=down` every product stands BELOW the structure it comes from (a smaller y), the first root
+    // keeps its place, and the rows of a layer run along x; with `dir=right` every product stands to the right of it
+    for name in ALL {
+        let d = doc(name);
+        for (sets, down) in [(vec!["dir=down"], true), (vec![], false)] {
+            let s = style(&sets);
+            let lay = pathway::layout(&d, &s).unwrap();
+            for e in &lay.edges {
+                let (p, c) = (lay.centres[e.from], lay.centres[e.to]);
+                if down {
+                    assert!(
+                        c.1 < p.1 - 0.5,
+                        "{name}: a product below its parent, {c:?} under {p:?}"
+                    );
+                } else {
+                    assert!(c.0 > p.0 + 0.5, "{name}: a product right of its parent");
+                }
+            }
+            // the first root of the first component keeps its place
+            let root = (0..lay.nodes.len())
+                .filter(|&v| lay.nodes[v].comp == 0 && lay.nodes[v].layer == 0)
+                .min_by_key(|&v| lay.nodes[v].id)
+                .unwrap();
+            let r = lay.nodes[root].rect;
+            let was = ((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0);
+            assert!(
+                (lay.centres[root].0 - was.0).abs() < 1e-9
+                    && (lay.centres[root].1 - was.1).abs() < 1e-9,
+                "{name}: the first root stays, {was:?} to {:?}",
+                lay.centres[root]
+            );
+            // a layer is one line across the page (down) or one column (right)
+            for comp in &lay.comps {
+                for &a in comp {
+                    for &b in comp {
+                        if lay.nodes[a].layer == lay.nodes[b].layer {
+                            let (ca, cb) = (lay.centres[a], lay.centres[b]);
+                            let same = if down { ca.1 - cb.1 } else { ca.0 - cb.0 };
+                            assert!(same.abs() < 1e-9, "{name}: one layer, one line");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // and in the saved document: the arrows of a chain point down the page
+    let (d, s) = (doc("chain4"), style(&["dir=down"]));
+    let out = saved(&d, &s);
+    let arrows: Vec<_> = out
+        .objects
+        .iter()
+        .filter(|o| o.from != 0 && o.to != 0)
+        .collect();
+    assert_eq!(arrows.len(), 3);
+    for o in arrows {
+        assert!(
+            o.y2 < o.y - 0.5,
+            "an arrow points down: from y {} to y {}",
+            o.y,
+            o.y2
+        );
+        assert!((o.x2 - o.x).abs() < 1e-3, "and straight down in a chain");
+    }
 }

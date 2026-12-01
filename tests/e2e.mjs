@@ -4899,6 +4899,42 @@ try {
     eq(await pg.evaluate("window.MZDRAW.save('mzdraw')"), before, "nothing was added");
     eq(JSON.parse(await pg.evaluate("window.MZDRAW.state()")).notice.what, "5", "the line of the failing edge");
   });
+  // tp-dir-down: the direction "down" of the pathway layout goes DOWN the page (it went up: the document's y is up and the frame was only transposed);
+  // the binary tree of tests/data/log/pathway-page.json, by keyboard, by touch and by a pen
+  await step("pathway direction down: the direction is chosen by keyboard, Arrange pathway is pressed by keyboard, tapped and pressed with a pen; the drawing is the golden, every arrow points down the page on the canvas and each press is one undo step", async () => {
+    const g = JSON.parse(readFileSync(path.join(root, "tests/data/log/pathway-page.json"), "utf8")).cases[1];
+    const PT = '[data-testid="d2-pathway-tree"]', DIR = '[id="d2-style-pathway.dir"]';
+    await ctx.close(); ({ ctx, pg, cx, cy } = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, hasTouch: true }));
+    await want(pg, { atoms: 0 });
+    const saved = what => pg.evaluate(`window.MZDRAW.save(${JSON.stringify(what)})`);
+    await pg.evaluate(t => /** @type {any} */ (window).MZDRAW.open(t), g.request.import); await tool(pg, "fit"); await tool(pg, "select"); await frames(pg);
+    const messy = await saved("mzdraw");
+    // by keyboard: the select of the direction reached with the focus, End picks the last choice, "down"
+    if (!(await pg.evaluate("document.querySelector('#d2-style-more').open"))) await pg.click("#d2-style-more summary");
+    await pg.focus(DIR); await pg.keyboard.press("End"); eq(await pg.inputValue(DIR), "down");
+    await until(pg, "JSON.parse(window.MZDRAW.style()).style['pathway.dir'] === 'down'");
+    // the shafts the canvas paints for the anchored arrows (the display list, pixels with y down): the head below the tail
+    const down = async what => {
+      eq(await saved("mzdraw"), g.out.mzdraw, what + ": the document is the golden"); eq(await saved("svg"), g.out.svg, what + ": the SVG is the golden");
+      const doc = JSON.parse(await saved("mzdraw")), arrows = doc.objects.filter(o => o.t === "arrow" && o.from && o.to);
+      assert(arrows.length === 14 && arrows.every(o => o.y2 < o.y - 0.5), what + ": every arrow of the document points to a smaller y (y is up)");
+      const heads = await pg.evaluate("(() => { const d = Array.from(window.MZDRAW.scene()), out = []; let last = null; for (let i = 0; i < d.length;) { const op = d[i]; if (op === 1) { last = [d[i + 2], d[i + 4]]; i += 7; } else if (op === 6) { if (last) out.push([last[0], d[i + 2]]); last = null; i += 8; } else { last = null; i += op === 2 ? 7 : op === 7 ? 13 : op === 3 ? 6 : op === 8 ? 4 : op === 9 ? 1 : 5; } } return out; })()");
+      assert(heads.length === 14 && heads.every(([tail, head]) => head > tail + 5), what + ": on the canvas the head of every arrow is below its tail");
+    };
+    await reveal(pg, PT); await pg.focus(PT); await pg.keyboard.press("Enter"); await frames(pg);
+    await down("keyboard"); await tool(pg, "fit"); await shot(pg, "tp-dir-down");                           // deviceScaleFactor 2
+    await tool(pg, "undo"); eq(await saved("mzdraw"), messy, "one undo step");
+    // by touch
+    await reveal(pg, PT); await pg.tap(PT); await frames(pg); await down("tap");
+    await tool(pg, "undo"); eq(await saved("mzdraw"), messy);
+    // by a pen
+    const cdp = await pg.context().newCDPSession(pg);
+    await reveal(pg, PT);
+    const b = await pg.locator(PT).boundingBox(), px = b.x + b.width / 2, py = b.y + b.height / 2;
+    for (const [type, buttons] of [["mouseMoved", 0], ["mousePressed", 1], ["mouseReleased", 0]]) await cdp.send("Input.dispatchMouseEvent", { type, x: px, y: py, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+    await frames(pg); await down("pen");
+    await pg.selectOption(DIR, "right");
+  });
   // tp-table-canvas: the button TP table turns the pathway into a table on the canvas (the command `tp:table` with the headers in the words of the page); the
   // drawing is the replay of the golden request of tests/data/log/tp-table-canvas.json, by mouse, by touch and by a pen; the keyboard undoes it
   await step("TP table on the canvas: a model is added by keyboard, the button TP table is clicked, tapped and pressed with a pen; each time the drawing and the SVG are the replay of the golden request, Ctrl+Z brings the scheme back; a second press is refused in words", async () => {
