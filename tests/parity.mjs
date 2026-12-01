@@ -184,12 +184,14 @@ for (const c of fx.batches) {
   const clean = spawnSync(path.join(root, "target/debug/examples/replay"), [], { input: JSON.stringify({ import: "CCO", out: "smiles" }), encoding: "utf8" });
   check(clean.status === 0 && clean.stderr === "", "plain route: a clean import says nothing on stderr");
 }
-// stdout that cannot be written to (a full disk): the batch ends with exit 1 and one exact diagnostic line; the answers were lost, so it is not 0
-if (existsSync("/dev/full")) {
+// stdout that cannot be written to (a full disk): the batch ends with exit 1 and one exact diagnostic line; the answers were lost, so it is not 0.
+// /dev/full is a Linux device: on Linux its absence fails the test, elsewhere the check is skipped and says so
+if (process.platform === "linux" || existsSync("/dev/full")) {
+  check(existsSync("/dev/full"), "/dev/full exists (Linux): the write-error check cannot run without it");
   const full = openSync("/dev/full", "w");
   const r = spawnSync(path.join(root, "target/debug/examples/replay"), ["--batch"], { input: '{"import":"CCO","out":"smiles"}\n', stdio: ["pipe", full, "pipe"], encoding: "utf8" });
   check(r.status === 1 && r.stderr === '{"error_key":"error.draw2.write","params":{"id":0},"class":"refused","exit":1}\n', `a batch whose stdout is full ends 1 with the write line (status ${r.status}, stderr ${JSON.stringify(r.stderr)})`);
-}
+} else console.log("skipped: no /dev/full on this platform (the write-error check of a batch)");
 // a flag that is none: exit 4 and one diagnostic line naming it, nothing read
 {
   const bad = spawnSync(path.join(root, "target/debug/examples/replay"), ["--bogus"], { input: '{"out":"smiles"}\n', encoding: "utf8" });

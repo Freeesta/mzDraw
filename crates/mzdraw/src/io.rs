@@ -1661,8 +1661,30 @@ mod size_tests {
         assert_eq!(d.atoms.len(), 4);
         assert_eq!((info.cx_unterminated, info.cx_radicals), (1, 0));
         assert!(info.notes().contains(&("draw2.import.cxUnterminated", 1)));
-        // a record that is not kept says nothing
-        let (_, info) = import("CC |^1:0\nnot a smiles").unwrap();
-        assert_eq!(info.cx_unterminated, 1);
+        // an unterminated line that is itself refused is not a record of the drawing: it says nothing (the other line is kept)
+        let (d, info) = import("C(( |^1:0\nCC").unwrap();
+        assert_eq!(
+            (d.atoms.len(), info.cx_unterminated, info.smiles_lines.len()),
+            (2, 0, 1)
+        );
+        assert!(!info
+            .notes()
+            .iter()
+            .any(|n| n.0 == "draw2.import.cxUnterminated"));
+    }
+
+    #[test]
+    fn a_line_that_is_refused_leaves_no_count_of_its_tail() {
+        // the ring closure of a dative bond that does not fit (`rsmiles::datives` refuses it) with a tail that would count radicals,
+        // fields and S-groups: the line is said as broken, and the counts are those of the line that was kept
+        let (d, info) = import("CC |^1:0|\nC1->C1C |^1:0,(0,0,;1,0,),Sg:n:0,1::ht|").unwrap();
+        assert_eq!((d.atoms.len(), info.smiles_lines.clone()), (2, vec![2]));
+        assert_eq!((info.cx_radicals, info.cx_fields, info.sgroups), (1, 0, 0));
+        // the same with the broken line first
+        let (_, info) = import("C1->C1C |^1:0,(0,0,;1,0,),Sg:n:0,1::ht|\nCC |^1:0|").unwrap();
+        assert_eq!((info.cx_radicals, info.cx_fields, info.sgroups), (1, 0, 0));
+        // as a reaction, a molecule of it refused: the reaction is broken, and no radical is counted for it
+        let (_, info) = import("CC |^1:0|\nC1->C1C |^1:0|>>CC").unwrap();
+        assert_eq!(info.cx_radicals, 1);
     }
 }
