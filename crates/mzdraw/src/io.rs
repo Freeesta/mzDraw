@@ -40,6 +40,9 @@ pub struct Imported {
     /// Atoms that a CXSMILES tail marks as radicals (`^1:0,2`): the tail's radicals are not read, the atoms are drawn without
     /// them (`draw2.import.cxRadicals`).
     pub cx_radicals: usize,
+    /// Lines whose CXSMILES tail opens with `|` and is never closed: the rest of the line is read as the name of the record, not as a
+    /// tail (`draw2.import.cxUnterminated`).
+    pub cx_unterminated: usize,
     /// Other fields of a CXSMILES tail that are not read (coordinates, atom labels, anything but the stereo groups, the S-groups
     /// and the radicals, which have their own counts): the structure is drawn without them (`draw2.import.cxFields`).
     pub cx_fields: usize,
@@ -145,6 +148,7 @@ impl Imported {
             ("draw2.import.reactionTail", self.reaction_tails),
             ("draw2.import.cxRadicals", self.cx_radicals),
             ("draw2.import.cxFields", self.cx_fields),
+            ("draw2.import.cxUnterminated", self.cx_unterminated),
         ])
         .filter(|n| n.1 > 0)
         .collect()
@@ -998,7 +1002,7 @@ fn read(text: &str, limit: usize) -> Result<(Document, Imported), &'static str> 
             info.skipped += 1;
             continue;
         }
-        let (smiles, name, cut) = smiles_record(line);
+        let (smiles, name, cut, open) = smiles_record(line);
         // the atoms are counted on the characters, before any reader runs
         admit(
             &mut info,
@@ -1034,6 +1038,7 @@ fn read(text: &str, limit: usize) -> Result<(Document, Imported), &'static str> 
         }
         info.records += 1;
         info.names_cut += usize::from(cut);
+        info.cx_unterminated += usize::from(open);
         all.append(d);
     }
     if info.records == 0 {
@@ -1059,7 +1064,8 @@ fn cx_unread(tail: &str) -> (usize, usize, usize) {
     let (mut pieces, mut from, mut round, mut dollar) = (Vec::new(), 0, 0usize, false);
     for (i, c) in body.char_indices() {
         match c {
-            '$' => dollar = !dollar,
+            // a dollar inside the brackets of the coordinates opens no label
+            '$' if round == 0 => dollar = !dollar,
             '(' if !dollar => round += 1,
             ')' if !dollar => round = round.saturating_sub(1),
             ',' if !dollar && round == 0 => {
@@ -1118,11 +1124,6 @@ fn smiles_molecule(smiles: &str, info: &mut Imported) -> Option<Document> {
     let plain = plain + tail;
     let (clean, labels) = formats::r_atoms(&plain);
     let m = Mol::from_smiles(&clean).ok()?;
-    // what the tail holds beyond the stereo groups is not read: said, never dropped without a word
-    let (radicals, fields, groups) = cx_unread(tail);
-    info.cx_radicals += radicals;
-    info.cx_fields += fields;
-    info.sgroups += groups;
     let (mut d, placeholder) = labelled(&m, labels, info);
     d.set_maps(crate::maps::of_smiles(&plain), info);
     info.placeholder |= placeholder;
@@ -1135,28 +1136,39 @@ fn smiles_molecule(smiles: &str, info: &mut Imported) -> Option<Document> {
         (b.a, b.b, b.s) = (x, y, 0);
         crate::bonddisp::k_put(&mut b.more, "dative");
     }
+    // what the tail holds beyond the stereo groups is not read: said, never dropped without a word. Counted here, when the record is
+    // kept, so a molecule refused above (a dative bond that does not fit) leaves no note for a record that is not in the drawing
+    let (radicals, fields, groups) = cx_unread(tail);
+    info.cx_radicals += radicals;
+    info.cx_fields += fields;
+    info.sgroups += groups;
     Some(d)
 }
 
 /// A line of a SMILES file: the SMILES (with its CXSMILES tail, `|...|`, when the first word after it opens one), the name of the
 /// record (the rest of the line: a control character, a tab included, is a space; at most `MAX_TITLE` characters) and whether the
-/// name was cut to that length.
-fn smiles_record(line: &str) -> (&str, String, bool) {
+/// name was cut to that length, and whether the name opens like a tail (`|`) that is never closed: it is the name all the same, and the
+/// import says so (`draw2.import.cxUnterminated`).
+fn smiles_record(line: &str) -> (&str, String, bool, bool) {
     let at = line.find([' ', '\t']).unwrap_or(line.len());
     let (mut smiles, mut rest) = line.split_at(at);
     let tail = rest.trim_start_matches([' ', '\t']);
-    if let Some(body) = tail.strip_prefix('|')
-        && let Some(close) = body.find('|')
-    {
-        let end = line.len() - rest.len() + (rest.len() - tail.len()) + close + 2;
-        (smiles, rest) = (&line[..end], &line[end..]);
+    let mut open = false;
+    if let Some(body) = tail.strip_prefix('|') {
+        match body.find('|') {
+            Some(close) => {
+                let end = line.len() - rest.len() + (rest.len() - tail.len()) + close + 2;
+                (smiles, rest) = (&line[..end], &line[end..]);
+            }
+            None => open = true,
+        }
     }
     let spaced: String = (rest.trim_matches([' ', '\t']).chars())
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
     let cut = spaced.chars().count() > crate::doc::MAX_TITLE;
     let name: String = spaced.chars().take(crate::doc::MAX_TITLE).collect();
-    (smiles, name.trim_end().to_string(), cut)
+    (smiles, name.trim_end().to_string(), cut, open)
 }
 
 /// The drawing of one molfile record (V2000 or V3000), and whether its positions are placeholders; what the drawing does not
@@ -1619,6 +1631,12 @@ mod size_tests {
             cx_unread(" |&1:1,(0,0,;1,0,),^1:2,3,$;;R$,o1:0|"),
             (2, 2, 0)
         );
+        // a tail that is not closed counts to the end of the line (the import does not call it a tail: see `smiles_record`)
+        assert_eq!(cx_unread(" |^1:0"), (1, 0, 0));
+        assert_eq!(cx_unread(" |^1:0,(0,0,;1,0,"), (1, 1, 0));
+        // a dollar inside the brackets of the coordinates opens no label: the comma after it still ends the field
+        assert_eq!(cx_unread(" |(1,$,2),^1:0|"), (1, 1, 0));
+        assert_eq!(cx_unread(" |$a,(b$,^1:0|"), (1, 1, 0));
         // on a structure: drawn without them, said
         let (d, info) = import("C[CH2] |^1:1,(0,0,;1.5,0,)|").unwrap();
         assert_eq!((d.atoms.len(), info.cx_radicals, info.cx_fields), (2, 1, 1));
@@ -1629,5 +1647,22 @@ mod size_tests {
         assert_eq!((info.cx_radicals, info.cx_fields, info.sgroups), (0, 0, 0));
         let (_, info) = import("*CC(*)C |$star_e;;;star_e;$,Sg:n:1,2,4::ht|").unwrap();
         assert_eq!((info.cx_fields, info.sgroups), (1, 1));
+    }
+
+    #[test]
+    fn a_tail_that_is_never_closed_is_the_name_of_the_record_and_is_said() {
+        let (smiles, name, _, open) = smiles_record("CC |^1:0");
+        assert_eq!((smiles, name.as_str(), open), ("CC", "|^1:0", true));
+        // a closed tail, a name with a bar inside and no tail are not
+        assert!(!smiles_record("CC |^1:0| ethane").3);
+        assert!(!smiles_record("CC ethane|x").3);
+        assert!(!smiles_record("CC").3);
+        let (d, info) = import("CC |^1:0\nCO methanol").unwrap();
+        assert_eq!(d.atoms.len(), 4);
+        assert_eq!((info.cx_unterminated, info.cx_radicals), (1, 0));
+        assert!(info.notes().contains(&("draw2.import.cxUnterminated", 1)));
+        // a record that is not kept says nothing
+        let (_, info) = import("CC |^1:0\nnot a smiles").unwrap();
+        assert_eq!(info.cx_unterminated, 1);
     }
 }

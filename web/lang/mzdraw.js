@@ -53,6 +53,7 @@ I18N.add("en", {
   "draw2.import.nameCut": "Names longer than 80 characters were cut to 80: {n}.",
   "draw2.import.reactionTail": "{n, plural, one {The CXSMILES tail of a reaction line was not read (its stereo groups, coordinates and labels): the reaction is drawn without it.} other {The CXSMILES tails of # reaction lines were not read (their stereo groups, coordinates and labels): the reactions are drawn without them.}}",
   "draw2.import.cxRadicals": "Radicals in the extension of a SMILES (CXSMILES, ^1: and the like) are not read; atoms drawn without their radical: {n}.",
+  "draw2.import.cxUnterminated": "A line has an extension of a SMILES (CXSMILES) that opens with | and is not closed: the rest of the line was read as the name of the structure: {n}.",
   "draw2.import.cxFields": "Parts of the extension of a SMILES (CXSMILES) that are not read, such as coordinates and atom labels (the stereo groups are read): {n}.",
   "draw2.import.smilesMore": "More lines that are not a SMILES (not named one by one): {n}.",
   "draw2.import.mapsDuplicate": "Structures with the same atom map number on more than one atom (kept as read): {n}.",
