@@ -362,4 +362,42 @@ impl Editor {
         self.prune();
         Ok(())
     }
+
+    /// Cleans the selected atoms up, or every structure when no atom is selected (the button "Clean up", Ctrl+L): `clean_up`. A
+    /// refusal is in `state().error`.
+    pub fn clean(&mut self) -> u32 {
+        let atoms = self.over.sel_atoms.clone();
+        match self.clean_up(&atoms) {
+            Ok(()) => REPAINT | CHANGED,
+            Err(e) => {
+                self.error = e.key;
+                REPAINT
+            }
+        }
+    }
+
+    /// `clean` on named atoms (the command of a request; the page gives the selection): the clean-up of `layout::clean_up` as one
+    /// undo step, the arrows anchored to a structure that changes following it. Nothing named: every atom. The live line says how
+    /// many atoms moved (and the wedges turned over, and a layout that stopped at its budget); when nothing moves, that it was
+    /// clean already, with no undo step. The stereo guard speaks after it as after any geometry step.
+    pub(crate) fn clean_up(&mut self, atoms: &[u32]) -> Result<(), crate::ops::OpError> {
+        let plan = crate::layout::clean_up(self.doc(), atoms)
+            .map_err(|(key, id)| crate::ops::OpError { key, id })?;
+        self.error = "";
+        if plan.ops.is_empty() {
+            self.said = ("draw2.say.cleanSame", String::new());
+            return Ok(());
+        }
+        let guard = crate::stereo_guard::before(self.doc(), &plan.ops);
+        let ops = self.following(&plan.ops);
+        self.session.run(&ops)?;
+        self.said = match (plan.cut, plan.wedges) {
+            (true, _) => ("draw2.say.cleanedCut", plan.moved.to_string()),
+            (false, 0) => ("draw2.say.cleaned", plan.moved.to_string()),
+            (false, w) => ("draw2.say.cleanedWedges", format!("{}, {w}", plan.moved)),
+        };
+        self.say_stereo(guard);
+        self.prune();
+        Ok(())
+    }
 }

@@ -71,6 +71,7 @@ pub mod textedit;
 pub mod tool_groups;
 pub mod tp;
 pub mod tp_list;
+pub mod tpcanvas;
 pub mod tptable;
 pub mod trasf;
 pub mod values;

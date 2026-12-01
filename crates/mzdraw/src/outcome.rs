@@ -397,6 +397,9 @@ pub struct Outcome {
     pub imported: Vec<(&'static str, usize)>,
     /// What the output format `out` cannot hold, as (i18n key, count): `draw2.export.mapsLost` for atom maps. Empty: nothing lost.
     pub lost: Vec<(&'static str, usize)>,
+    /// The structures the engine `cip` refused by a limit of its own, each refusal with the structures it stands for: in `lost`
+    /// they are written one item per key, stage and atoms (`{"key","n","stage","atoms"}`) in place of the item of their key.
+    pub refused: Vec<(crate::cip::Refusal, usize)>,
     pub failed: Option<Failed>,
     /// Only when a command of the request reports whether it changed the drawing (`commands::reports_change`): whether the commands
     /// changed it.
@@ -444,9 +447,21 @@ impl Outcome {
             s.push_str(&format!(",\"imported\":[{}]", items.join(",")));
         }
         if !self.lost.is_empty() {
-            let items: Vec<String> = (self.lost.iter())
-                .map(|(key, n)| format!("{{\"key\":{},\"n\":{n}}}", Value::from(*key)))
-                .collect();
+            let mut items = Vec::new();
+            for (key, n) in &self.lost {
+                let key_json = Value::from(*key);
+                let mut detailed = self.refused.iter().filter(|r| r.0.key == *key).peekable();
+                if detailed.peek().is_none() {
+                    items.push(format!("{{\"key\":{key_json},\"n\":{n}}}"));
+                }
+                for (r, n) in detailed {
+                    items.push(format!(
+                        "{{\"key\":{key_json},\"n\":{n},\"stage\":{},\"atoms\":{}}}",
+                        Value::from(r.stage),
+                        r.atoms
+                    ));
+                }
+            }
             s.push_str(&format!(",\"lost\":[{}]", items.join(",")));
         }
         if let Some(f) = &self.failed {

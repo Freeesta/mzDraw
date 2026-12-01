@@ -21,8 +21,8 @@ pub fn hypot(x: f64, y: f64) -> f64 {
     (x * x + y * y).sqrt()
 }
 
-/// Sorts in place with `less` (a strict total order), by heap sort: O(n log n) on any input and a few hundred bytes of `.wasm`
-/// per element type, where each use of the sorts of the standard library costs about 3 kB. Not stable: the callers sort by a total
+/// Sorts in place with `less` (a strict total order), by heap sort: O(n log n) on any input and a small amount of `.wasm`
+/// per element type, where each use of the sorts of the standard library costs much more. Not stable: the callers sort by a total
 /// order, so equal elements cannot be told apart.
 pub fn sort_by<T>(v: &mut [T], less: impl Fn(&T, &T) -> bool) {
     let sift = |v: &mut [T], mut root: usize, end: usize| loop {
