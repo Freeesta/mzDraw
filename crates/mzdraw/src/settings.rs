@@ -26,6 +26,9 @@ pub struct Style {
     pub font_size: f64,
     /// Size of subscripts and superscripts relative to the font.
     pub subscript_scale: f64,
+    /// `style.crossing_gap`: where two bonds without a shared atom cross, the rear one (the lower id) is cut by this much on each
+    /// side of the crossing point (pt; 0 = off; when on, at least twice the line width: IUPAC ST-3.1).
+    pub crossing_gap: f64,
     /// Gap between a routed arrow (`route`) and the box of the structure it leaves or reaches, in bond lengths.
     pub pathway_margin: f64,
     /// The pathway layout (`pathway.*`, `pathway::layout`): the least gap between columns, the least gap between two boxes of a
@@ -117,7 +120,7 @@ impl Field {
 
 /// The numbers of the style. Next to them the `style` object holds `preset` (the built-in preset the other fields start from)
 /// and `colour` (`element` or `mono`).
-pub const FIELDS: [Field; 13] = [
+pub const FIELDS: [Field; 14] = [
     Field {
         key: "bond_length",
         unit: "pt",
@@ -181,6 +184,14 @@ pub const FIELDS: [Field; 13] = [
         max: 1.0,
         get: |s| s.subscript_scale,
         put: |s, v| s.subscript_scale = v,
+    },
+    Field {
+        key: "crossing_gap",
+        unit: "pt",
+        min: 0.0,
+        max: 10.0,
+        get: |s| s.crossing_gap,
+        put: |s, v| s.crossing_gap = v,
     },
     Field {
         key: "pathway.margin",
@@ -309,6 +320,7 @@ impl Default for Style {
             margin: 2.04,
             font_size: 12.0,
             subscript_scale: 0.7,
+            crossing_gap: 0.0,
             pathway_margin: 0.35,
             pathway_col_gap: 2.5,
             pathway_row_gap: 1.0,
@@ -345,6 +357,8 @@ pub struct Metrics {
     /// Half the width of the wide end of a wedge.
     pub wedge: f64,
     pub hash: f64,
+    /// Half the gap cut in the rear bond of a crossing (`style.crossing_gap`), 0 when off.
+    pub crossing: f64,
     /// Distance from the centre of a labelled atom to where its bonds stop.
     pub gap: f64,
     pub font: f64,
@@ -473,6 +487,7 @@ impl Style {
             margin: 1.6,
             font_size: 10.0,
             subscript_scale: 0.7,
+            crossing_gap: 0.0,
             pathway_margin: 0.35,
             pathway_col_gap: 2.5,
             pathway_row_gap: 1.0,
@@ -519,7 +534,7 @@ impl Style {
         FIELDS.iter().all(|f| {
             let v = f.of(self);
             v.is_finite() && v >= f.min && v <= f.max
-        })
+        }) && (self.crossing_gap == 0.0 || self.crossing_gap >= 2.0 * self.line_width)
     }
 
     /// Sets one key of the style from its text, as the `--set style.<key>=<value>` of the CLI and the fields of the page give
@@ -907,6 +922,10 @@ impl Style {
             style.push(("pathway.adduct".to_string(), text(&self.pathway_adduct)));
         }
         for f in &FIELDS {
+            // a gap that is off is not written, so a file that never names it keeps its bytes
+            if f.key == "crossing_gap" && self.crossing_gap == 0.0 {
+                continue;
+            }
             style.push((f.key.to_string(), num(f.of(self))));
         }
         let mut file = self.unknown.file.clone();
@@ -929,6 +948,7 @@ impl Style {
             spacing: self.bond_spacing * scale,
             wedge: self.bold_width * k / 2.0,
             hash: self.hash_spacing * k,
+            crossing: self.crossing_gap * k,
             gap: font * 0.45 + self.margin * k,
             font,
             small: font * self.subscript_scale,

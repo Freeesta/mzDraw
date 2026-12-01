@@ -185,6 +185,37 @@ async function displayModes(pg, pick, tapAt) {
   await until(pg, "!/carbon_labels|hash_style|hydrogens/.test(window.MZDRAW.style())");
   await pg.locator("#d2-style-more summary").click();
 }
+/** the crossing gap (`style.crossing_gap`): two bonds are drawn across each other with one pointer (`how`: `down`, `move`, `up` in page pixels),
+ * the gap is turned on with `put` (a field of the page), the rear bond is two pieces in the SVG and the canvas paints them, a gap under
+ * twice the line width is refused in words, and turning it off gives the first bytes back */
+async function crossingGap(pg, cx, cy, how, put, tag) {
+  const lines = svg => [...svg.matchAll(/<line /g)].length;
+  const ink = () => pg.evaluate("(() => { const c = document.querySelector('#d2-canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; })()");
+  const drag = async (a, b) => { await how.down(...a); await how.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); await how.move(...b); await how.up(...b); };
+  await tool(pg, "clear"); await want(pg, { atoms: 0 });
+  await tool(pg, "bond:1");
+  await drag([cx - 90, cy - 60], [cx + 90, cy + 60]); await want(pg, { atoms: 2, bonds: 1 });
+  await drag([cx - 90, cy + 60], [cx + 90, cy - 60]); await want(pg, { atoms: 4, bonds: 2 });
+  await tool(pg, "select");
+  const bare = await pg.evaluate("window.MZDRAW.save('svg')"), inkBare = await ink();
+  eq(lines(bare), 2);
+  assert(!(await pg.evaluate("window.MZDRAW.style()")).includes("crossing_gap"), "the gap is off by default and is not written");
+  await pg.locator("#d2-style-more summary").click();
+  eq(await pg.inputValue("#d2-style-crossing_gap"), "0");
+  await put("3");
+  await until(pg, "JSON.parse(window.MZDRAW.style()).style.crossing_gap === 3");
+  eq(lines(await pg.evaluate("window.MZDRAW.save('svg')")), 3);          // the rear bond is cut in two, the front one is whole
+  assert((await ink()) !== inkBare, "the canvas paints the cut");
+  await shot(pg, "crossing-gap-" + tag);
+  await put("1");                                                          // under twice the line width (1.35 pt): refused in words, nothing changes
+  await until(pg, "document.querySelector('#d2-style-crossing_gap').getAttribute('aria-invalid') === 'true'");
+  eq(await pg.innerText("#d2-style-note"), await pg.evaluate("I18N.t('error.draw2.styleValue')"));
+  eq(JSON.parse(await pg.evaluate("window.MZDRAW.style()")).style.crossing_gap, 3);
+  await put("0");
+  await until(pg, "!JSON.parse(window.MZDRAW.style()).style.crossing_gap");
+  eq(await pg.evaluate("window.MZDRAW.save('svg')"), bare);
+  await pg.locator("#d2-style-more summary").click();
+}
 /** a screenshot of one element at deviceScaleFactor 2 (the drawing checks panel, light, dark and tablet: docs/shots/) */
 const shotEl = async (pg, sel, name) => { if (shots) { await frames(pg); await pg.locator(sel).screenshot({ path: path.join(shots, name + ".png") }); } };
 // the palettes: where each one is drawn, as the page shows it
@@ -1567,6 +1598,28 @@ try {
     const pick = async (id, word) => { await pg.locator(`[id="d2-style-${id}"]`).selectOption(word); };
     pick.how = "pen";
     await displayModes(pg, pick, async () => { await pen("mouseMoved", cx, cy); await pen("mousePressed", cx, cy); await pen("mouseReleased", cx, cy); });
+  });
+  await step("crossing gap by mouse and keyboard: two bonds drawn across each other, the gap typed into its field with the keys, the rear bond is cut in the canvas and the SVG, a gap under twice the line width is refused", async () => {
+    const how = { down: async (x, y) => { await pg.mouse.move(x, y); await pg.mouse.down(); }, move: (x, y) => pg.mouse.move(x, y, { steps: 3 }), up: () => pg.mouse.up() };
+    const put = async v => { await pg.locator("#d2-style-crossing_gap").focus(); await pg.keyboard.press("Control+a"); await pg.keyboard.type(v); await pg.keyboard.press("Enter"); };
+    await crossingGap(pg, cx, cy, how, put, "mouse");
+  });
+  await step("crossing gap by touch: a finger draws the two bonds and sets the gap field", async () => {
+    const cdp = await pg.context().newCDPSession(pg);
+    const touch = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ id: 1, x, y }] });
+    let last = [0, 0];
+    const how = { down: (x, y) => { last = [x, y]; return touch("touchStart", x, y); }, move: (x, y) => { last = [x, y]; return touch("touchMove", x, y); }, up: () => touch("touchEnd", ...last) };
+    const put = async v => { await pg.locator("#d2-style-crossing_gap").fill(v); await pg.locator("#d2-style-crossing_gap").press("Enter"); };
+    await hold(pg, 800);
+    await crossingGap(pg, cx, cy, how, put, "touch");
+  });
+  await step("crossing gap by pen: the pen draws the two bonds and sets the gap field", async () => {
+    const cdp = await pg.context().newCDPSession(pg);
+    const pen = (type, x, y) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+    let at = [0, 0];
+    const how = { down: async (x, y) => { at = [x, y]; await pen("mouseMoved", x, y); await pen("mousePressed", x, y); }, move: async (x, y) => { at = [x, y]; await pen("mouseMoved", x, y); }, up: () => pen("mouseReleased", ...at) };
+    const put = async v => { await pg.locator("#d2-style-crossing_gap").fill(v); await pg.locator("#d2-style-crossing_gap").press("Enter"); };
+    await crossingGap(pg, cx, cy, how, put, "pen");
   });
   await step("the unsaved-changes guard: New asks \"Save changes?\" when the drawing holds unsaved work, by mouse, keyboard, finger and pen; an empty or saved drawing does not ask", async () => {
     const NEW = '[data-testid="d2-clear"]', dlg = () => pg.isVisible("#d2-unsaved"), focused = () => pg.evaluate("document.activeElement.id");
