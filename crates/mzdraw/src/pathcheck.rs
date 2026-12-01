@@ -811,15 +811,15 @@ pub fn report(
             )
         })
         .collect();
-    let labels: Vec<(&crate::doc::Obj, [f64; 4])> = arrows
+    let labels: Vec<(&crate::doc::Obj, TextBox)> = arrows
         .iter()
         .filter(|o| !o.text.trim().is_empty())
-        .map(|o| (*o, label_box(o, style)))
+        .map(|o| (*o, TextBox::of(o, style)))
         .collect();
     let mut label_overlap = 0usize;
     for (i, (o, b)) in labels.iter().enumerate() {
         for (k, sb) in &boxes {
-            if boxes_meet(b, sb) {
+            if b.meets_box(sb) {
                 label_overlap += 1;
                 find(
                     &mut findings,
@@ -835,7 +835,7 @@ pub fn report(
             if std::ptr::eq(*q, *o) {
                 continue;
             }
-            if segment_meets_box((q.x, q.y, q.x2, q.y2), b) {
+            if b.meets_segment((q.x, q.y, q.x2, q.y2)) {
                 label_overlap += 1;
                 find(
                     &mut findings,
@@ -847,7 +847,7 @@ pub fn report(
             }
         }
         for (q, qb) in &labels[i + 1..] {
-            if boxes_meet(b, qb) {
+            if b.meets(qb) {
                 label_overlap += 1;
                 find(
                     &mut findings,
@@ -930,21 +930,103 @@ pub fn report(
     })
 }
 
-/// The estimated box of the text of an arrow (bond lengths, y up): as wide as the painter sets it, centred above the middle of the shaft.
-fn label_box(o: &crate::doc::Obj, style: &Style) -> [f64; 4] {
-    let w = crate::pathway::label_width(&o.text, style);
-    let font = style.metrics(1.0, false).font;
-    let (dx, dy) = (o.x2 - o.x, o.y2 - o.y);
-    let len = dx.hypot(dy).max(1e-9);
-    // the normal that points up
-    let (mut nx, mut ny) = (-dy / len, dx / len);
-    if ny < 0.0 {
-        (nx, ny) = (-nx, -ny);
+/// The estimated box of the text of an arrow (bond lengths, y up), where the painter puts it: as wide as the painter sets it, 0.85 of
+/// the font tall, centred 0.8 of the font from the middle of the shaft on its up side, and for a sloped shaft turned along it
+/// (`scene::arrow_text_angle`). `turn` is that angle in radians, counter-clockwise in the document; 0 for a horizontal shaft.
+struct TextBox {
+    /// The box before it is turned about its centre: [x0, y0, x1, y1].
+    b: [f64; 4],
+    turn: f64,
+}
+
+impl TextBox {
+    fn of(o: &crate::doc::Obj, style: &Style) -> TextBox {
+        let w = crate::pathway::label_width(&o.text, style);
+        let font = style.metrics(1.0, false).font;
+        let (dx, dy) = (o.x2 - o.x, o.y2 - o.y);
+        let len = dx.hypot(dy).max(1e-9);
+        // the side the painter puts the text on (`scene::arrow_text_side`, on the screen, y down): the same normal in the document
+        let up = crate::scene::arrow_text_side(dx / len, -dy / len);
+        let (nx, ny) = (-dy / len * up, dx / len * up);
+        let off = font * 0.8;
+        let (cx, cy) = ((o.x + o.x2) / 2.0 + nx * off, (o.y + o.y2) / 2.0 + ny * off);
+        let h = font * 0.85;
+        // the painter's angle is clockwise on the screen (y down): the other way round in the document
+        let turn = -crate::scene::arrow_text_angle(dx / len, -dy / len).to_radians();
+        TextBox {
+            b: [cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0],
+            turn,
+        }
     }
-    let off = font * 0.8;
-    let (cx, cy) = ((o.x + o.x2) / 2.0 + nx * off, (o.y + o.y2) / 2.0 + ny * off);
-    let h = font * 0.85;
-    [cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0]
+
+    fn centre(&self) -> (f64, f64) {
+        ((self.b[0] + self.b[2]) / 2.0, (self.b[1] + self.b[3]) / 2.0)
+    }
+
+    /// A point turned about the centre of the box by `a` radians.
+    fn turned(&self, p: (f64, f64), a: f64) -> (f64, f64) {
+        let (c, (sn, cs)) = (self.centre(), (crate::m::sin(a), crate::m::cos(a)));
+        let (x, y) = (p.0 - c.0, p.1 - c.1);
+        (c.0 + x * cs - y * sn, c.1 + x * sn + y * cs)
+    }
+
+    /// The four corners as the text stands.
+    fn corners(&self) -> [(f64, f64); 4] {
+        let b = &self.b;
+        [(b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3])].map(|p| self.turned(p, self.turn))
+    }
+
+    /// Whether the text shares an area with a box [x0, y0, x1, y1].
+    fn meets_box(&self, other: &[f64; 4]) -> bool {
+        if self.turn == 0.0 {
+            return boxes_meet(&self.b, other);
+        }
+        let o = other;
+        quads_meet(
+            &self.corners(),
+            &[(o[0], o[1]), (o[2], o[1]), (o[2], o[3]), (o[0], o[3])],
+        )
+    }
+
+    /// Whether a segment passes through the inside of the text: the segment is turned back into the frame of the box.
+    fn meets_segment(&self, sg: (f64, f64, f64, f64)) -> bool {
+        if self.turn == 0.0 {
+            return segment_meets_box(sg, &self.b);
+        }
+        let (p, q) = (
+            self.turned((sg.0, sg.1), -self.turn),
+            self.turned((sg.2, sg.3), -self.turn),
+        );
+        segment_meets_box((p.0, p.1, q.0, q.1), &self.b)
+    }
+
+    /// Whether two texts share an area.
+    fn meets(&self, other: &TextBox) -> bool {
+        if self.turn == 0.0 && other.turn == 0.0 {
+            return boxes_meet(&self.b, &other.b);
+        }
+        quads_meet(&self.corners(), &other.corners())
+    }
+}
+
+/// Whether two convex quadrilaterals share an area (the separating axis test on the normals of their sides; touching is not meeting).
+fn quads_meet(a: &[(f64, f64); 4], b: &[(f64, f64); 4]) -> bool {
+    for q in [a, b] {
+        for i in 0..4 {
+            let (p0, p1) = (q[i], q[(i + 1) % 4]);
+            let (nx, ny) = (p0.1 - p1.1, p1.0 - p0.0);
+            let span = |pts: &[(f64, f64); 4]| {
+                pts.iter()
+                    .map(|p| p.0 * nx + p.1 * ny)
+                    .fold((f64::MAX, f64::MIN), |r, v| (r.0.min(v), r.1.max(v)))
+            };
+            let ((a0, a1), (b0, b1)) = (span(a), span(b));
+            if a1 <= b0 + 1e-9 || b1 <= a0 + 1e-9 {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 /// Whether two boxes [x0, y0, x1, y1] share an area.

@@ -247,6 +247,18 @@ pub(crate) fn drawn_with(
                 num(d[i + 1]), num(d[i + 2]), num(d[i + 3]), num(d[i + 4]), paint(d[i + 6]), num(d[i + 5])
             ));
             i += 7;
+        } else if op == scene::ROT {
+            // the text of a sloped arrow, set along the shaft
+            s.push_str(&format!(
+                "<g transform=\"rotate({} {} {})\">\n",
+                num(d[i + 3]),
+                num(d[i + 1]),
+                num(d[i + 2])
+            ));
+            i += 4;
+        } else if op == scene::UNROT {
+            s.push_str("</g>\n");
+            i += 1;
         } else if op == scene::TEXT {
             let anchor = if d[i + 6] == 0.0 { "middle" } else { "start" };
             s.push_str(&format!(

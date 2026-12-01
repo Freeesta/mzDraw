@@ -74,6 +74,17 @@ fn string(s: &str) -> String {
     out
 }
 
+/// A cosine or a sine of a transform, four decimals.
+fn num4(v: f64) -> String {
+    let t = format!("{:.4}", v);
+    let t = t.trim_end_matches('0').trim_end_matches('.');
+    if t == "-0" || t.is_empty() {
+        "0".into()
+    } else {
+        t.to_string()
+    }
+}
+
 /// The content stream of the page: the display list as operators, `h` the height of the page (PDF counts y upwards).
 fn content(sc: &scene::Scene, h: f32) -> String {
     let y = |v: f32| num(h - v);
@@ -93,6 +104,25 @@ fn content(sc: &scene::Scene, h: f32) -> String {
                 y(d[i + 4])
             ));
             i += 7;
+        } else if op == scene::ROT {
+            // the text of a sloped arrow: the graphics state turned about the point (PDF counts y upwards, so the angle is the other
+            // way round), until the `Q` of `UNROT`
+            let a = f64::from(-d[i + 3]).to_radians();
+            let (c, sn) = (crate::m::cos(a), crate::m::sin(a));
+            let (px, py) = (f64::from(d[i + 1]), f64::from(h - d[i + 2]));
+            s.push_str(&format!(
+                "q {} {} {} {} {} {} cm\n",
+                num4(c),
+                num4(sn),
+                num4(-sn),
+                num4(c),
+                num((px - c * px + sn * py) as f32),
+                num((py - sn * px - c * py) as f32)
+            ));
+            i += 4;
+        } else if op == scene::UNROT {
+            s.push_str("Q\n");
+            i += 1;
         } else if op == scene::TEXT {
             let text = &sc.strings[d[i + 5] as usize];
             let size = d[i + 3];
