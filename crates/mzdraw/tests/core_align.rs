@@ -363,3 +363,112 @@ fn a_core_that_occurs_more_than_once_uses_the_occurrence_that_fits_best_and_says
         .unwrap();
     assert_eq!(again.doc().to_json(), e.doc().to_json());
 }
+
+#[test]
+fn a_ring_core_is_laid_on_the_reference_ring_whatever_way_the_search_numbered_it() {
+    // two toluenes, the second turned by 77 degrees. The core is the whole first one: a ring with its methyl lies on itself in
+    // two ways (the mirror), and the search gives only one of them for the second structure. Every way is tried, so the second
+    // comes back to the way it lay before it was turned (a perfect fit), not to a mirror's poor fit
+    let mut e = drawn("Cc1ccccc1.Cc1ccccc1");
+    let (first, second) = (piece(&e, 0), piece(&e, 1));
+    let home = places(&e.doc().to_json());
+    e.run_command("rotate:77", &json!({"atoms": second}))
+        .unwrap();
+    e.run_command("core:align", &json!({"atoms": first}))
+        .unwrap();
+    assert_eq!(e.said, ("draw2.say.coreAligned", "1".to_string()));
+    // (it turns about the centre of its matched atoms, `rotate` about the centre of its box: the places are compared about
+    // the centre of the structure, atom by atom)
+    let about = |pts: &[(f64, f64)]| {
+        let n = pts.len() as f64;
+        let c = pts
+            .iter()
+            .fold((0.0, 0.0), |c, p| (c.0 + p.0 / n, c.1 + p.1 / n));
+        pts.iter()
+            .map(|p| (p.0 - c.0, p.1 - c.1))
+            .collect::<Vec<_>>()
+    };
+    let now = places(&e.doc().to_json());
+    assert_eq!(now[..7], home[..7], "the reference does not move");
+    for (p, q) in about(&now[7..]).iter().zip(&about(&home[7..])) {
+        assert!(
+            (p.0 - q.0).abs() < 5e-4 && (p.1 - q.1).abs() < 5e-4,
+            "{p:?} {q:?}"
+        );
+    }
+    // the ring alone as the core (twelve ways to lay it on itself), on structures with other substituents: toluene the
+    // reference, ethylbenzene and chlorobenzene turned away. Each ring ends exactly on the shape of the reference ring: the
+    // same places about its centre, whichever atom took which place
+    let mut e = drawn("Cc1ccccc1.CCc1ccccc1.Clc1ccccc1");
+    let (first, second, third) = (piece(&e, 0), piece(&e, 1), piece(&e, 2));
+    e.run_command("rotate:47", &json!({"atoms": second}))
+        .unwrap();
+    e.run_command("rotate:-161", &json!({"atoms": third}))
+        .unwrap();
+    let was = lengths(&e);
+    e.run_command("core:align", &json!({"atoms": first[1..].to_vec()}))
+        .unwrap();
+    assert_eq!(e.said, ("draw2.say.coreAligned", "2".to_string()));
+    let shape = |ids: &[u32]| {
+        let pts: Vec<(f64, f64)> = (ids.iter())
+            .map(|&i| e.doc().atom(i).map(|a| (a.x, a.y)).unwrap())
+            .collect();
+        let n = pts.len() as f64;
+        let c = pts
+            .iter()
+            .fold((0.0, 0.0), |c, p| (c.0 + p.0 / n, c.1 + p.1 / n));
+        pts.iter()
+            .map(|p| (p.0 - c.0, p.1 - c.1))
+            .collect::<Vec<_>>()
+    };
+    let want = shape(&first[1..]);
+    for ring in [&second[2..], &third[1..]] {
+        for p in shape(ring) {
+            let near = want
+                .iter()
+                .any(|q| (p.0 - q.0).abs() < 6e-4 && (p.1 - q.1).abs() < 6e-4);
+            assert!(near, "{p:?} is on no corner of the reference ring {want:?}");
+        }
+    }
+    for (l, w) in lengths(&e).iter().zip(&was) {
+        assert!((l - w).abs() < 3e-4);
+    }
+    // the least turn of the equally good ones: a ring that already lies on the reference's is not turned at all
+    let mut e = drawn("Cc1ccccc1.Cc1ccccc1");
+    let first = piece(&e, 0);
+    let steps = e.session.steps();
+    e.run_command("core:align", &json!({"atoms": first[1..].to_vec()}))
+        .unwrap();
+    assert_eq!(
+        (e.said.0, e.session.steps()),
+        ("draw2.say.arrangedSame", steps)
+    );
+}
+
+#[test]
+fn a_request_never_uses_the_selection_and_a_template_with_a_drawn_hydrogen_is_no_template() {
+    // atoms selected in the session: the page's button uses them, a request with no atoms named does not
+    let mut e = series();
+    let before = e.doc().to_json();
+    e.over.sel_atoms = piece(&e, 0)[1..].to_vec();
+    for args in [json!({}), json!({"atoms": []})] {
+        let err = e.run_command("core:align", &args).unwrap_err();
+        assert_eq!(err.key, "error.draw2.coreAtoms", "{args}");
+        assert_eq!(e.doc().to_json(), before);
+    }
+    let req = json!({"import": before, "commands": ["core:align"], "out": "mzdraw"});
+    let err = mzdraw::replay::replay(&req.to_string()).unwrap_err();
+    assert_eq!(err.key, "error.draw2.coreAtoms");
+    e.core_align();
+    assert_ne!(
+        e.doc().to_json(),
+        before,
+        "the page's button turns to the selection"
+    );
+    // a template that holds a hydrogen drawn as an atom: the search folds it into its neighbour, so it is no template
+    let mut e = series();
+    let err = e
+        .run_command("core:align", &json!({"template": "[H]C(=O)O"}))
+        .unwrap_err();
+    assert_eq!(err.key, "error.draw2.coreTemplate");
+}

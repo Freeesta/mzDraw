@@ -64,7 +64,7 @@ pub fn plan(doc: &Document, core: &[u32]) -> Result<Aligned, (&'static str, u32)
         .map(|(k, &i)| (i, k as u32))
         .collect();
     let aromatic = m.aromatic_bonds();
-    let (mut bonds, mut tests) = (Vec::new(), Vec::new());
+    let (mut bonds, mut tests, mut kinds) = (Vec::new(), Vec::new(), Vec::new());
     for (b, &ar) in m.bonds.iter().zip(&aromatic) {
         if let (Some(&a), Some(&c)) = (column.get(&(b.a as usize)), column.get(&(b.b as usize))) {
             bonds.push(mzlab_mol::Bond { a, b: c, o: b.o });
@@ -73,6 +73,7 @@ pub fn plan(doc: &Document, core: &[u32]) -> Result<Aligned, (&'static str, u32)
             } else {
                 BondTest::Order
             });
+            kinds.push((a as usize, c as usize, if ar { 0 } else { b.o }));
         }
     }
     // joined by its own bonds: a walk from the first atom reaches every atom of the core
@@ -103,7 +104,16 @@ pub fn plan(doc: &Document, core: &[u32]) -> Result<Aligned, (&'static str, u32)
         .iter()
         .map(|&i| (doc.atoms[i].x, doc.atoms[i].y))
         .collect();
-    turn(doc, &m, &query, &drawn, Some(core[0]))
+    let same = symmetries(&query.mol.atoms, &kinds);
+    turn(
+        doc,
+        &m,
+        &query,
+        &drawn,
+        &same,
+        Some(core[0]),
+        "error.draw2.coreAtoms",
+    )
 }
 
 /// The plan of `core:align` for a template given as a text (a SMILES, whose places are the 2D layout of `mzlab-mol`, or a
@@ -139,25 +149,108 @@ pub fn plan_template(doc: &Document, template: &str) -> Result<Aligned, (&'stati
     }
     let drawn: Vec<(f64, f64)> = t.atoms.iter().map(|a| (a.x, a.y)).collect();
     // the stereo of the template is no part of the search: a core is a skeleton
+    let kinds: Vec<(usize, usize, u8)> = (q.bonds.iter().zip(q.aromatic_bonds()))
+        .map(|(b, ar)| (b.a as usize, b.b as usize, if ar { 0 } else { b.o }))
+        .collect();
     let query = SubQuery::exact(Mol::new(q.atoms, q.bonds, Vec::new(), Vec::new()));
-    turn(doc, &m, &query, &drawn, None)
+    let same = symmetries(&query.mol.atoms, &kinds);
+    turn(
+        doc,
+        &m,
+        &query,
+        &drawn,
+        &same,
+        None,
+        "error.draw2.coreTemplate",
+    )
+}
+
+/// The most ways of laying a core on itself that are tried, and the most steps of the walk that finds them (a core with more,
+/// a fullerene, is fitted with the ones found by then; the first is always the core as named).
+const MAX_SYMMETRIES: usize = 1024;
+const MAX_SYMMETRY_STEPS: usize = 200_000;
+
+/// The ways of laying a core on itself: every renumbering of its atoms that keeps the elements (with charge, isotope and radical)
+/// and the bonds (`kinds`: the two atoms and the order, 0 for a bond of an aromatic ring). `out[s][k]` is the atom that takes the
+/// place of atom `k`. The first is the core as it is; a benzene ring has twelve. The search of `mzlab-mol` gives one way of
+/// laying the core on each set of atoms of a structure: the others are that way after one of these.
+fn symmetries(atoms: &[mzlab_mol::Atom], kinds: &[(usize, usize, u8)]) -> Vec<Vec<usize>> {
+    let n = atoms.len();
+    let mut bond: HashMap<(usize, usize), u8> = HashMap::new();
+    let mut degree = vec![0usize; n];
+    for &(a, b, k) in kinds {
+        bond.insert((a.min(b), a.max(b)), k);
+        degree[a] += 1;
+        degree[b] += 1;
+    }
+    let alike = |a: usize, b: usize| {
+        let (p, q) = (&atoms[a], &atoms[b]);
+        (&p.el, p.chg, p.iso, p.rad, degree[a]) == (&q.el, q.chg, q.iso, q.rad, degree[b])
+    };
+    let between = |a: usize, b: usize| bond.get(&(a.min(b), a.max(b))).copied();
+    let (mut out, mut steps) = (Vec::new(), 0usize);
+    let mut image: Vec<usize> = Vec::with_capacity(n);
+    let mut used = vec![false; n];
+    // a walk in the order of the atoms, the candidates in ascending order: the first way found is the core as it is
+    let mut next = vec![0usize];
+    while let Some(&from) = next.last() {
+        let k = image.len();
+        if k == n {
+            out.push(image.clone());
+            if out.len() >= MAX_SYMMETRIES {
+                break;
+            }
+        }
+        steps += 1;
+        let found = (k < n && steps < MAX_SYMMETRY_STEPS)
+            .then(|| {
+                (from..n).find(|&c| {
+                    !used[c] && alike(k, c) && (0..k).all(|j| between(k, j) == between(c, image[j]))
+                })
+            })
+            .flatten();
+        match found {
+            Some(c) => {
+                if let Some(last) = next.last_mut() {
+                    *last = c + 1;
+                }
+                used[c] = true;
+                image.push(c);
+                next.push(0);
+            }
+            None => {
+                next.pop();
+                if let Some(c) = image.pop() {
+                    used[c] = false;
+                }
+            }
+        }
+    }
+    if out.is_empty() {
+        out.push((0..n).collect());
+    }
+    out
 }
 
 /// The turns: `query` (its atom `k` drawn at `drawn[k]`) searched in the record `m` of the drawing (atom `i` of the record is atom
-/// `i` of `doc`); the structure that holds the atom `home` of the drawing is the reference and does not move.
+/// `i` of `doc`); the structure that holds the atom `home` of the drawing is the reference and does not move. Each occurrence is
+/// tried in every way the core lies on itself (`same`), and the way that fits best is the one used: a ring is not turned by the
+/// wrong one of its own symmetries. `no_core` is the refusal for a core that holds a hydrogen drawn as an atom.
 fn turn(
     doc: &Document,
     m: &Mol,
     query: &SubQuery,
     drawn: &[(f64, f64)],
+    same: &[Vec<usize>],
     home: Option<usize>,
+    no_core: &'static str,
 ) -> Result<Aligned, (&'static str, u32)> {
     let place: HashMap<u32, usize> = (doc.atoms.iter().enumerate())
         .map(|(i, a)| (a.id, i))
         .collect();
     // a hydrogen drawn as an atom is folded into its neighbour by the search and has no column: such a core is not one
     if query.mapped_atoms() != drawn.len() {
-        return Err(("error.draw2.coreAtoms", 0));
+        return Err((no_core, 0));
     }
     let found = query
         .matches(m, &SubOptions::default())
@@ -196,24 +289,34 @@ fn turn(
         }
         *times.entry(p).or_insert(0usize) += 1;
         let c1 = centre(&mut row.iter().copied());
-        let (mut c, mut s, mut size) = (0.0, 0.0, 0.0);
-        for (&t, q) in row.iter().zip(drawn) {
-            let a = (doc.atoms[t].x - c1.0, doc.atoms[t].y - c1.1);
-            let b = (q.0 - c0.0, q.1 - c0.1);
-            c += a.0 * b.0 + a.1 * b.1;
-            s += a.0 * b.1 - a.1 * b.0;
-            size += a.0 * a.0 + a.1 * a.1 + b.0 * b.0 + b.1 * b.1;
-        }
-        let fit = crate::m::hypot(c, s);
-        // matched atoms on one point say nothing about a direction: no turn
-        let turn = if fit < 1e-9 {
-            0.0
-        } else {
-            crate::m::atan2(s, c)
-        };
-        let left = size - 2.0 * fit;
-        if best.get(&p).is_none_or(|b| left < b.0 - 1e-9) {
-            best.insert(p, (left, turn, c1));
+        for way in same {
+            let (mut c, mut s, mut size) = (0.0, 0.0, 0.0);
+            for (k, q) in drawn.iter().enumerate() {
+                let t = row[way[k]];
+                let a = (doc.atoms[t].x - c1.0, doc.atoms[t].y - c1.1);
+                let b = (q.0 - c0.0, q.1 - c0.1);
+                c += a.0 * b.0 + a.1 * b.1;
+                s += a.0 * b.1 - a.1 * b.0;
+                size += a.0 * a.0 + a.1 * a.1 + b.0 * b.0 + b.1 * b.1;
+            }
+            let fit = crate::m::hypot(c, s);
+            // matched atoms on one point say nothing about a direction: no turn
+            let turn = if fit < 1e-9 {
+                0.0
+            } else {
+                crate::m::atan2(s, c)
+            };
+            let left = size - 2.0 * fit;
+            // the best fit; of fits that are equally good (a ring lies on itself in more than one way) the smallest turn, then
+            // the first
+            // (equally good: within what places kept to four decimals can differ by, summed over the atoms)
+            let noise = 1e-6 * drawn.len() as f64;
+            let better = |b: &(f64, f64, (f64, f64))| {
+                left < b.0 - noise || (left <= b.0 + noise && turn.abs() < b.1.abs() - 1e-6)
+            };
+            if best.get(&p).is_none_or(better) {
+                best.insert(p, (left, turn, c1));
+            }
         }
     }
     if best.is_empty() {

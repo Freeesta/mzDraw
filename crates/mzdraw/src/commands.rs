@@ -218,7 +218,8 @@ fn clean_args(args: &Value) -> Result<Vec<u32>, &'static str> {
 }
 
 /// The arguments of `core:align`: `{"atoms":[ID,...]}` (the core, atoms of the drawing) or `{"template":TEXT}` (a structure text
-/// of at most 100 000 characters), never both, nothing else; neither is the selection of the page.
+/// of at most 100 000 characters), never both, nothing else. Neither, or an empty list, is no core: the command then refuses with
+/// `error.draw2.coreAtoms` (the selection is the page's affair, not a request's).
 fn core_args(args: &Value) -> Result<(Vec<u32>, Option<String>), &'static str> {
     const BAD: &str = "error.draw2.request";
     let obj = args.as_object().ok_or(BAD)?;
@@ -435,13 +436,12 @@ pub(crate) fn run(e: &mut Editor, name: &str, args: &Value) -> Result<(), OpErro
         return e.clean_up(&atoms);
     }
     if name == "core:align" {
-        let (mut atoms, template) = core_args(args).map_err(bad)?;
+        let (atoms, template) = core_args(args).map_err(bad)?;
         if let Some(text) = template {
             return e.core_align_to(&text);
         }
-        if atoms.is_empty() {
-            atoms = e.over.sel_atoms.clone();
-        }
+        // no atoms named is no core (`error.draw2.coreAtoms`): a request never falls back on the selection of a session, which
+        // only the page's button uses (`Editor::core_align`)
         return e.core_align_on(&atoms);
     }
     if name == "pathway:anchor" || name == "pathway:route" {
