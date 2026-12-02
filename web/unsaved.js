@@ -1,4 +1,4 @@
-// The "Save changes?" question of the unsaved-changes guard (the dialog of index.html, #d2-unsaved). It only shows the question and
+// The "Save first?" question of the unsaved-changes guard (the dialog of index.html, #d2-unsaved). It only shows the question and
 // returns the answer ("save", "discard" or "cancel"); whether to ask and what each answer does are decided in Rust (`unsaved_guard`,
 // `unsaved_choice`). An alert dialog: Save has the focus, Tab stays inside, Escape is Cancel, Enter presses the focused button, and the
 // focus goes back to where it was.
@@ -12,8 +12,8 @@ export const unsavedOpen = () => open !== null;
 /** shows the question; resolves with the answer @param {{ t: (k: string, p?: any) => string, fallback: () => void }} ctx @returns {Promise<string>} */
 export function unsavedDialog(ctx) {
   if (open) return Promise.resolve("cancel");   // never a second question: the caller of a second one does nothing
-  const root = $("d2-unsaved"), save = $("d2-unsaved-save"), discard = $("d2-unsaved-discard"), cancel = $("d2-unsaved-cancel");
-  const buttons = [save, discard, cancel];
+  const root = $("d2-unsaved"), save = $("d2-unsaved-save"), discard = $("d2-unsaved-discard"), cancel = $("d2-unsaved-close");
+  const buttons = [save, discard, cancel];   // cancel is the close X
   let prior = /** @type {HTMLElement | null} */ (document.activeElement);
   // a button reached by the keys gets its focus back; after a pointer the page's own rule applies (the canvas takes the focus)
   if (prior && !prior.matches(":focus-visible")) prior = null;
@@ -22,7 +22,7 @@ export function unsavedDialog(ctx) {
   open = new Promise(resolve => {
     /** @param {string} answer */
     const done = answer => {
-      root.removeEventListener("keydown", key);
+      root.removeEventListener("keydown", key); root.removeEventListener("click", outside);
       document.removeEventListener("focusin", keep, true);
       for (const el of away) el.inert = false;
       root.hidden = true; open = null;
@@ -43,6 +43,8 @@ export function unsavedDialog(ctx) {
     // a focus that goes elsewhere (the page gives it to the canvas after a click on a button) is brought back, and is where it returns to
     const keep = (/** @type {FocusEvent} */ e) => { if (!root.contains(/** @type {Node} */ (e.target))) { prior = /** @type {HTMLElement} */ (e.target); save.focus(); } };
     save.onclick = () => done("save"); discard.onclick = () => done("discard"); cancel.onclick = () => done("cancel");
+    const outside = (/** @type {MouseEvent} */ e) => { if (e.target === root) done("cancel"); };   // a click on the backdrop closes it
+    root.addEventListener("click", outside);
     root.addEventListener("keydown", key);
     document.addEventListener("focusin", keep, true);
     root.hidden = false; for (const el of away) el.inert = true; save.focus();
