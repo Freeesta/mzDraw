@@ -1823,8 +1823,7 @@ try {
     eq(await dlg(), true); eq(await pg.getAttribute("#d2-unsaved-box", "role"), "alertdialog"); eq(await pg.getAttribute("#d2-unsaved-box", "aria-modal"), "true");
     eq(await pg.innerText("#d2-unsaved-title"), await pg.evaluate("I18N.t('draw2.unsaved.title')"));
     eq(await focused(), "d2-unsaved-save"); await want(pg, { atoms: 3, dirty: true });
-    for (const id of ["save", "discard"]) { const b = await pg.locator(`#d2-unsaved-${id}`).boundingBox(); assert(b.height >= 44 && b.width >= 44, `${id} is a 44 px target: ${b.width} x ${b.height}`); }
-    { const b = await pg.locator("#d2-unsaved-close").boundingBox(); assert(b.height >= 32 && b.width >= 32, `close is a 32 px target: ${b.width} x ${b.height}`); }
+    for (const id of ["save", "discard", "close"]) { const b = await pg.locator(`#d2-unsaved-${id}`).boundingBox(); assert(b.height >= 44 && b.width >= 44, `${id} is a 44 px target: ${b.width} x ${b.height}`); }
     eq(await pg.getAttribute("#d2-unsaved-close", "aria-label"), "Close"); eq(await pg.isVisible("#d2-unsaved-cancel"), false);
     await shot(pg, "unsaved-guard-light");
     await pg.emulateMedia({ colorScheme: "dark" }); await shot(pg, "unsaved-guard-dark"); await pg.emulateMedia({ colorScheme: "light" });
