@@ -1801,7 +1801,7 @@ try {
     const put = async v => { await pg.locator("#d2-style-crossing_gap").fill(v); await pg.locator("#d2-style-crossing_gap").press("Enter"); };
     await crossingGap(pg, cx, cy, how, put, "pen");
   });
-  await step("the unsaved-changes guard: New asks \"Save changes?\" when the drawing holds unsaved work, by mouse, keyboard, finger and pen; an empty or saved drawing does not ask", async () => {
+  await step("the unsaved-changes guard: New asks \"Save first?\" when the drawing holds unsaved work, by mouse, keyboard, finger and pen; an empty or saved drawing does not ask", async () => {
     const NEW = '[data-testid="d2-clear"]', dlg = () => pg.isVisible("#d2-unsaved"), focused = () => pg.evaluate("document.activeElement.id");
     // the guard's state is the module's own (`state().dirty`, `state().unsaved`); the mirror of the page is left as it is
     const want = (pg, kv) => until(pg, `(() => { const s = JSON.parse(window.MZDRAW.state()), w = ${JSON.stringify(kv)}; return Object.keys(w).every(k => s[k] === w[k]); })()`);
@@ -1823,14 +1823,16 @@ try {
     eq(await dlg(), true); eq(await pg.getAttribute("#d2-unsaved-box", "role"), "alertdialog"); eq(await pg.getAttribute("#d2-unsaved-box", "aria-modal"), "true");
     eq(await pg.innerText("#d2-unsaved-title"), await pg.evaluate("I18N.t('draw2.unsaved.title')"));
     eq(await focused(), "d2-unsaved-save"); await want(pg, { atoms: 3, dirty: true });
-    for (const id of ["save", "discard", "cancel"]) { const b = await pg.locator(`#d2-unsaved-${id}`).boundingBox(); assert(b.height >= 44 && b.width >= 44, `${id} is a 44 px target: ${b.width} x ${b.height}`); }
+    for (const id of ["save", "discard"]) { const b = await pg.locator(`#d2-unsaved-${id}`).boundingBox(); assert(b.height >= 44 && b.width >= 44, `${id} is a 44 px target: ${b.width} x ${b.height}`); }
+    { const b = await pg.locator("#d2-unsaved-close").boundingBox(); assert(b.height >= 32 && b.width >= 32, `close is a 32 px target: ${b.width} x ${b.height}`); }
+    eq(await pg.getAttribute("#d2-unsaved-close", "aria-label"), "Close"); eq(await pg.isVisible("#d2-unsaved-cancel"), false);
     await shot(pg, "unsaved-guard-light");
     await pg.emulateMedia({ colorScheme: "dark" }); await shot(pg, "unsaved-guard-dark"); await pg.emulateMedia({ colorScheme: "light" });
-    // the focus cannot leave the dialog: Tab and Shift+Tab go round its three buttons, a click elsewhere gives it back
+    // the focus cannot leave the dialog: Tab and Shift+Tab go round its three controls, a click elsewhere gives it back
     const order = []; for (let i = 0; i < 4; i++) { await pg.keyboard.press("Tab"); order.push(await focused()); }
-    eq(order, ["d2-unsaved-discard", "d2-unsaved-cancel", "d2-unsaved-save", "d2-unsaved-discard"]);
-    await pg.keyboard.press("Shift+Tab"); eq(await focused(), "d2-unsaved-save"); await pg.keyboard.press("Shift+Tab"); eq(await focused(), "d2-unsaved-cancel");
-    await pg.evaluate("document.getElementById('d2-canvas').focus()"); eq(await focused(), "d2-unsaved-cancel");     // the canvas is inert: the focus stays in the dialog
+    eq(order, ["d2-unsaved-discard", "d2-unsaved-close", "d2-unsaved-save", "d2-unsaved-discard"]);
+    await pg.keyboard.press("Shift+Tab"); eq(await focused(), "d2-unsaved-save"); await pg.keyboard.press("Shift+Tab"); eq(await focused(), "d2-unsaved-close");
+    await pg.evaluate("document.getElementById('d2-canvas').focus()"); eq(await focused(), "d2-unsaved-close");     // the canvas is inert: the focus stays in the dialog
     // one question at a time, and the rest of the page is inert while it is open: a second New asked for now is refused (one file, not two)
     let files = 0; const count = () => files++; pg.on("download", count);
     eq(await pg.evaluate("[...document.body.children].filter(el => el.id !== 'd2-unsaved' && el.tagName !== 'SCRIPT').every(el => el.inert)"), true);
@@ -1843,9 +1845,11 @@ try {
     eq(await pg.evaluate("[...document.body.children].some(el => el.inert)"), false);                // the page is live again
     await pg.keyboard.press("Control+z"); await want(pg, { atoms: 3, dirty: true });
     await press.mouse(NEW); eq(await dlg(), true);
-    // Cancel (click) and Escape do nothing, and the focus leaves the dialog
-    await pg.click("#d2-unsaved-cancel"); eq(await dlg(), false); await want(pg, { atoms: 3, dirty: true });
+    // the close X (click), a click outside and Escape do nothing, and the focus leaves the dialog
+    await pg.click("#d2-unsaved-close"); eq(await dlg(), false); await want(pg, { atoms: 3, dirty: true });
     eq(await pg.evaluate("!!document.activeElement.closest('#d2-unsaved')"), false);
+    // a click on the backdrop outside the box does the same
+    await press.mouse(NEW); await pg.mouse.click(3, 3); eq(await dlg(), false); await want(pg, { atoms: 3, dirty: true });
     await press.mouse(NEW); await pg.keyboard.press("Escape"); eq(await dlg(), false); await want(pg, { atoms: 3, dirty: true });
     eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.unsaved.cancelled')"));
     // Don't save (mouse): the new drawing is empty and clean; Undo brings the old one back, which is then unsaved again
@@ -1861,7 +1865,7 @@ try {
     await drawn();
     for (const id of ["svg", "molfile", "smiles"]) { await saveAs(pg, `#d2-ex-${id}`); await want(pg, { atoms: 3, dirty: true, unsaved: true }); }
     for (const id of ["png", "pdf"]) { await Promise.all([pg.waitForEvent("download"), saveAs(pg, `#d2-ex-${id}`)]); await want(pg, { atoms: 3, dirty: true }); }
-    await press.mouse(NEW); eq(await dlg(), true); await pg.click("#d2-unsaved-cancel");                // still asks after the exports
+    await press.mouse(NEW); eq(await dlg(), true); await pg.click("#d2-unsaved-close");                // still asks after the exports
     await saveAs(pg, "#d2-ex-doc"); await want(pg, { atoms: 3, dirty: false, unsaved: false });
     await press.mouse(NEW); eq(await dlg(), false); await want(pg, { atoms: 0, dirty: false });       // saved: no question
     await pg.keyboard.press("Control+z"); await want(pg, { atoms: 3, dirty: true });                 // the saved drawing is back: it differs from the new one
@@ -1870,15 +1874,15 @@ try {
     await press.keyboard(NEW); eq(await dlg(), true); eq(await focused(), "d2-unsaved-save");
     const [d2] = await Promise.all([pg.waitForEvent("download"), pg.keyboard.press("Enter")]);
     assert(d2.suggestedFilename().length > 0, "a file was downloaded"); await want(pg, { atoms: 0, dirty: false });
-    // keyboard: Tab to Cancel and Enter, then Tab to Don't save and Enter
-    await drawn(); await press.keyboard(NEW); await pg.keyboard.press("Tab"); await pg.keyboard.press("Tab"); eq(await focused(), "d2-unsaved-cancel"); await pg.keyboard.press("Enter");
+    // keyboard: Tab to the close X and Enter, then Tab to Clear without saving and Enter
+    await drawn(); await press.keyboard(NEW); await pg.keyboard.press("Tab"); await pg.keyboard.press("Tab"); eq(await focused(), "d2-unsaved-close"); await pg.keyboard.press("Enter");
     eq(await dlg(), false); await want(pg, { atoms: 3 });
     await press.keyboard(NEW); await pg.keyboard.press("Tab"); eq(await focused(), "d2-unsaved-discard"); await pg.keyboard.press("Enter"); await want(pg, { atoms: 0, dirty: false });
     // a finger and the pen: the same three answers
     for (const how of ["finger", "pen"]) {
       await drawn();
       await press[how](NEW); eq(await dlg(), true);
-      await press[how]("#d2-unsaved-cancel"); eq(await dlg(), false); await want(pg, { atoms: 3, dirty: true });
+      await press[how]("#d2-unsaved-close"); eq(await dlg(), false); await want(pg, { atoms: 3, dirty: true });
       await press[how](NEW); await press[how]("#d2-unsaved-discard"); eq(await dlg(), false); await want(pg, { atoms: 0, dirty: false });
       await drawn(); await press[how](NEW);
       const [d3] = await Promise.all([pg.waitForEvent("download"), press[how]("#d2-unsaved-save")]);
