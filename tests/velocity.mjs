@@ -145,7 +145,8 @@ async function play(pg, cdp, cx, cy, step, touch) {
     if (touch) { await touchEvent("touchStart", [[1, x0, y0]]); await touchEvent("touchMove", [[1, (x0 + x1) / 2, (y0 + y1) / 2]]); await touchEvent("touchMove", [[1, x1, y1]]); await touchEvent("touchEnd", []); }
     else { await pg.mouse.move(x0, y0); await pg.mouse.down(); await pg.mouse.move((x0 + x1) / 2, (y0 + y1) / 2); await pg.mouse.move(x1, y1); await pg.mouse.up(); }
   }
-  else if (kind === "key") { await pg.keyboard.press(a[0].includes("+") && a[0].length > 1 ? a[0] : press("", a[0])); }
+  // (the key `+` itself is written "+": it is not a chord, and the helper below would take it for the joiner of one)
+  else if (kind === "key") { await pg.keyboard.press(a[0] === "+" ? "+" : a[0].includes("+") && a[0].length > 1 ? a[0] : press("", a[0])); }
   else if (kind === "type") { await pg.keyboard.type(a[0]); await pg.keyboard.press("Enter"); }
   else throw new Error("unknown step " + JSON.stringify(step));
   return extra;

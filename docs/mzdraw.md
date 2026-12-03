@@ -81,7 +81,7 @@ Out of this slice: the five further stereo checks `fischerCross`, `reentrant`, `
 | `1` `2` `3` | bond order (on a bond) or bond tool; `W` wedge, `Shift+W` hash, `Y` wavy, `A` aromatic |
 | `Alt` + an element letter (`Alt+O`, `Alt+N`, `Alt+Shift+C` Cl ...), `=` | on the hovered/focused atom: a new atom of that element on a new single bond; `=` a carbonyl oxygen (op `sprout`, written with the place `x`,`y` of the new atom) |
 | `G` | repeat the last key command made on an atom or a bond: on the one under the pointer, else on every selected atom or bond (one undo step, one `atom.set` / `bond.set` with `ids`), else on the focused atom |
-| `+` `-` | charge; `.` radical; `Shift+I` isotope dialog |
+| `+` `-` | charge of the focused atom, else of the hovered atom (select or single-bond tool), else the charge tools; `.` radical; `Shift+I` isotope dialog |
 | `R`, `Shift+R`, `Shift+3`-`Shift+8` | a ring of six, a benzene ring, a ring of that size: fused on the hovered bond or sharing the hovered/focused atom; with no pointer and no focus `R` / `Shift+R` place a ring and the same key again fuses the next (op `ring`); `X` chain |
 | `V` / `Esc` select, `E` eraser, `T` text, `Shift+A` arrow, `L` label/abbreviation |
 | arrows, `Enter`, `Shift+Enter`, `Tab` | move focus along bonds, grow a bond, grow a double bond, next piece |

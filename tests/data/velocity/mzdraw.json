@@ -1,7 +1,7 @@
 {
  "format": "velocity-paths/1",
  "tool": "mzdraw",
- "note": "Hand-written. Coordinates: pixels from the centre of the canvas at the default view of a 1280x800 window (a bond is 40 px). Steps: tool NAME (a toolbar button), click x y, drag x0 y0 x1 y1, key K, type TEXT (typed in the field the last key opened, then Enter), focus (the keyboard focus goes to the canvas). One step is one action. The general tools palette lists the tools of a group in a flyout: the button of a group (`head-bonds`, `head-rings`, `head-charges`) selects the member it shows (the first of the group until another is used), a member not in view is chosen by its key (`w`, `Shift+w`, `-`, `Shift+a`); a list that is open covers the canvas at its side until the next press. A step `move x y` puts the pointer there without pressing (a hover key acts on what is under it) and is not an action. The variants `keys` are the same tasks drawn with the hover keys (Alt + an element letter sprouts that element from the atom under the pointer, `=` a carbonyl oxygen). The variants `keyboard` of benzene and anthracene use the ring keys (Shift+R places a benzene ring and fuses the next on its far side).",
+ "note": "Hand-written. Coordinates: pixels from the centre of the canvas at the default view of a 1280x800 window (a bond is 40 px). Steps: tool NAME (a toolbar button), click x y, drag x0 y0 x1 y1, key K, type TEXT (typed in the field the last key opened, then Enter), focus (the keyboard focus goes to the canvas). One step is one action. The general tools palette lists the tools of a group in a flyout: the button of a group (`head-bonds`, `head-rings`, `head-charges`) selects the member it shows (the first of the group until another is used), a member not in view is chosen by its key (`w`, `Shift+w`, `-`, `Shift+a`); a list that is open covers the canvas at its side until the next press. A step `move x y` puts the pointer there without pressing (a hover key acts on what is under it) and is not an action. The variants `keys` are the same tasks drawn with the hover keys (Alt + an element letter sprouts that element from the atom under the pointer, `=` a carbonyl oxygen). The variants `keyboard` of benzene and anthracene use the ring keys (Shift+R places a benzene ring and fuses the next on its far side). The variant `keys-charges` of the glycine zwitterion sets the two charges with `+` and `-` over the atoms.",
  "tasks": {
   "benzene": {
    "steps": [
@@ -806,6 +806,55 @@
        "click",
        3,
        0
+      ]
+     ]
+    },
+    "keys-charges": {
+     "steps": [
+      [
+       "click",
+       -100,
+       20
+      ],
+      [
+       "click",
+       -65,
+       0
+      ],
+      [
+       "move",
+       -31,
+       20
+      ],
+      [
+       "key",
+       "="
+      ],
+      [
+       "key",
+       "Alt+o"
+      ],
+      [
+       "move",
+       -100,
+       20
+      ],
+      [
+       "key",
+       "n"
+      ],
+      [
+       "key",
+       "+"
+      ],
+      [
+       "move",
+       3,
+       0
+      ],
+      [
+       "key",
+       "-"
       ]
      ]
     }
