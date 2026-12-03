@@ -1,0 +1,70 @@
+{
+  "results": [
+    {
+      "name": "an empty drawing: the tool the page starts with is pressed, every gated command is disabled",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"{\\\"arrange\\\":{\\\"fields\\\":[\\\"rotate\\\",\\\"scale\\\"],\\\"items\\\":[\\\"clean\\\",\\\"core:align\\\",\\\"align:left\\\",\\\"align:centre\\\",\\\"align:right\\\",\\\"align:top\\\",\\\"align:middle\\\",\\\"align:bottom\\\",\\\"distribute:h\\\",\\\"distribute:v\\\"],\\\"palette\\\":\\\"edit\\\"},\\\"disabled\\\":[\\\"undo\\\",\\\"redo\\\",\\\"cut\\\",\\\"copy\\\",\\\"duplicate\\\",\\\"paste\\\"],\\\"format\\\":\\\"buttons/1\\\",\\\"gated\\\":[\\\"undo\\\",\\\"redo\\\",\\\"cut\\\",\\\"copy\\\",\\\"duplicate\\\",\\\"paste\\\"],\\\"menu\\\":[[\\\"shown\\\",\\\"hidden\\\"],[\\\"collapsed\\\",\\\"collapsed\\\"],[\\\"row\\\",\\\"orient\\\"]],\\\"openers\\\":[[\\\"saveas\\\",\\\"formats\\\"],[\\\"palettes\\\",\\\"palettes\\\"],[\\\"prefs\\\",\\\"gear\\\"],[\\\"colour\\\",\\\"colour\\\"],[\\\"arrange\\\",\\\"align:left\\\"]],\\\"palettes\\\":[{\\\"general\\\":true,\\\"head\\\":\\\"\\\",\\\"id\\\":\\\"tools\\\",\\\"items\\\":[]},{\\\"general\\\":false,\\\"head\\\":\\\"open\\\",\\\"id\\\":\\\"file\\\",\\\"items\\\":[\\\"open\\\",\\\"save\\\",\\\"saveas\\\",\\\"clear\\\",\\\"prefs\\\",\\\"palettes\\\"]},{\\\"general\\\":false,\\\"head\\\":\\\"undo\\\",\\\"id\\\":\\\"history\\\",\\\"items\\\":[\\\"undo\\\",\\\"redo\\\"]},{\\\"general\\\":false,\\\"head\\\":\\\"more\\\",\\\"id\\\":\\\"edit\\\",\\\"items\\\":[\\\"cut\\\",\\\"copy\\\",\\\"paste\\\",\\\"duplicate\\\",\\\"all\\\",\\\"rotate-l\\\",\\\"rotate-r\\\",\\\"flip-h\\\",\\\"flip-v\\\",\\\"colour\\\",\\\"arrange\\\",\\\"scheme-orient\\\"]},{\\\"general\\\":false,\\\"head\\\":\\\"fit\\\",\\\"id\\\":\\\"view\\\",\\\"items\\\":[\\\"zoom-out\\\",\\\"zoom-in\\\",\\\"fit\\\"]}],\\\"pressed\\\":[\\\"bond:1\\\"],\\\"toggles\\\":[\\\"select\\\",\\\"move-here\\\",\\\"erase\\\",\\\"bond:1\\\",\\\"bond:2\\\",\\\"bond:3\\\",\\\"bond:up\\\",\\\"bond:down\\\",\\\"bond:wavy\\\",\\\"bond:dash\\\",\\\"bond:bdash\\\",\\\"bond:hash\\\",\\\"bond:bold\\\",\\\"bond:dative\\\",\\\"bond:hbond\\\",\\\"chain\\\",\\\"ring:6a\\\",\\\"ring:6\\\",\\\"ring:5\\\",\\\"ring:3\\\",\\\"ring:4\\\",\\\"ring:7\\\",\\\"ring:8\\\",\\\"atom:C\\\",\\\"atom:N\\\",\\\"atom:O\\\",\\\"atom:S\\\",\\\"atom:P\\\",\\\"atom:F\\\",\\\"atom:Cl\\\",\\\"atom:Br\\\",\\\"atom:I\\\",\\\"atom:H\\\",\\\"atom:B\\\",\\\"atom:Si\\\",\\\"charge:+\\\",\\\"charge:-\\\",\\\"arrow\\\",\\\"plus\\\",\\\"lonepair\\\",\\\"curve:full\\\",\\\"curve:half\\\"]}\",\"created\":{},\"removed\":{},\"dirty\":false}",
+      "request": {
+        "out": "buttons",
+        "report": true
+      }
+    },
+    {
+      "name": "a ring drawn: undo is free, nothing is selected",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"{\\\"arrange\\\":{\\\"fields\\\":[\\\"rotate\\\",\\\"scale\\\"],\\\"items\\\":[\\\"clean\\\",\\\"core:align\\\",\\\"align:left\\\",\\\"align:centre\\\",\\\"align:right\\\",\\\"align:top\\\",\\\"align:middle\\\",\\\"align:bottom\\\",\\\"distribute:h\\\",\\\"distribute:v\\\"],\\\"palette\\\":\\\"edit\\\"},\\\"disabled\\\":[\\\"redo\\\",\\\"cut\\\",\\\"copy\\\",\\\"duplicate\\\",\\\"paste\\\"],\\\"format\\\":\\\"buttons/1\\\",\\\"gated\\\":[\\\"undo\\\",\\\"redo\\\",\\\"cut\\\",\\\"copy\\\",\\\"duplicate\\\",\\\"paste\\\"],\\\"menu\\\":[[\\\"shown\\\",\\\"hidden\\\"],[\\\"collapsed\\\",\\\"collapsed\\\"],[\\\"row\\\",\\\"orient\\\"]],\\\"openers\\\":[[\\\"saveas\\\",\\\"formats\\\"],[\\\"palettes\\\",\\\"palettes\\\"],[\\\"prefs\\\",\\\"gear\\\"],[\\\"colour\\\",\\\"colour\\\"],[\\\"arrange\\\",\\\"align:left\\\"]],\\\"palettes\\\":[{\\\"general\\\":true,\\\"head\\\":\\\"\\\",\\\"id\\\":\\\"tools\\\",\\\"items\\\":[]},{\\\"general\\\":false,\\\"head\\\":\\\"open\\\",\\\"id\\\":\\\"file\\\",\\\"items\\\":[\\\"open\\\",\\\"save\\\",\\\"saveas\\\",\\\"clear\\\",\\\"prefs\\\",\\\"palettes\\\"]},{\\\"general\\\":false,\\\"head\\\":\\\"undo\\\",\\\"id\\\":\\\"history\\\",\\\"items\\\":[\\\"undo\\\",\\\"redo\\\"]},{\\\"general\\\":false,\\\"head\\\":\\\"more\\\",\\\"id\\\":\\\"edit\\\",\\\"items\\\":[\\\"cut\\\",\\\"copy\\\",\\\"paste\\\",\\\"duplicate\\\",\\\"all\\\",\\\"rotate-l\\\",\\\"rotate-r\\\",\\\"flip-h\\\",\\\"flip-v\\\",\\\"colour\\\",\\\"arrange\\\",\\\"scheme-orient\\\"]},{\\\"general\\\":false,\\\"head\\\":\\\"fit\\\",\\\"id\\\":\\\"view\\\",\\\"items\\\":[\\\"zoom-out\\\",\\\"zoom-in\\\",\\\"fit\\\"]}],\\\"pressed\\\":[\\\"bond:1\\\"],\\\"toggles\\\":[\\\"select\\\",\\\"move-here\\\",\\\"erase\\\",\\\"bond:1\\\",\\\"bond:2\\\",\\\"bond:3\\\",\\\"bond:up\\\",\\\"bond:down\\\",\\\"bond:wavy\\\",\\\"bond:dash\\\",\\\"bond:bdash\\\",\\\"bond:hash\\\",\\\"bond:bold\\\",\\\"bond:dative\\\",\\\"bond:hbond\\\",\\\"chain\\\",\\\"ring:6a\\\",\\\"ring:6\\\",\\\"ring:5\\\",\\\"ring:3\\\",\\\"ring:4\\\",\\\"ring:7\\\",\\\"ring:8\\\",\\\"atom:C\\\",\\\"atom:N\\\",\\\"atom:O\\\",\\\"atom:S\\\",\\\"atom:P\\\",\\\"atom:F\\\",\\\"atom:Cl\\\",\\\"atom:Br\\\",\\\"atom:I\\\",\\\"atom:H\\\",\\\"atom:B\\\",\\\"atom:Si\\\",\\\"charge:+\\\",\\\"charge:-\\\",\\\"arrow\\\",\\\"plus\\\",\\\"lonepair\\\",\\\"curve:full\\\",\\\"curve:half\\\"]}\",\"created\":{\"atoms\":[1,2,3,4,5,6],\"bonds\":[7,8,9,10,11,12]},\"removed\":{},\"dirty\":true}",
+      "request": {
+        "log": [
+          {
+            "n": 6,
+            "op": "ring",
+            "x": 0,
+            "y": 0
+          }
+        ],
+        "out": "buttons",
+        "report": true
+      }
+    },
+    {
+      "name": "the ring undone: redo is free, undo is not",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"{\\\"arrange\\\":{\\\"fields\\\":[\\\"rotate\\\",\\\"scale\\\"],\\\"items\\\":[\\\"clean\\\",\\\"core:align\\\",\\\"align:left\\\",\\\"align:centre\\\",\\\"align:right\\\",\\\"align:top\\\",\\\"align:middle\\\",\\\"align:bottom\\\",\\\"distribute:h\\\",\\\"distribute:v\\\"],\\\"palette\\\":\\\"edit\\\"},\\\"disabled\\\":[\\\"undo\\\",\\\"cut\\\",\\\"copy\\\",\\\"duplicate\\\",\\\"paste\\\"],\\\"format\\\":\\\"buttons/1\\\",\\\"gated\\\":[\\\"undo\\\",\\\"redo\\\",\\\"cut\\\",\\\"copy\\\",\\\"duplicate\\\",\\\"paste\\\"],\\\"menu\\\":[[\\\"shown\\\",\\\"hidden\\\"],[\\\"collapsed\\\",\\\"collapsed\\\"],[\\\"row\\\",\\\"orient\\\"]],\\\"openers\\\":[[\\\"saveas\\\",\\\"formats\\\"],[\\\"palettes\\\",\\\"palettes\\\"],[\\\"prefs\\\",\\\"gear\\\"],[\\\"colour\\\",\\\"colour\\\"],[\\\"arrange\\\",\\\"align:left\\\"]],\\\"palettes\\\":[{\\\"general\\\":true,\\\"head\\\":\\\"\\\",\\\"id\\\":\\\"tools\\\",\\\"items\\\":[]},{\\\"general\\\":false,\\\"head\\\":\\\"open\\\",\\\"id\\\":\\\"file\\\",\\\"items\\\":[\\\"open\\\",\\\"save\\\",\\\"saveas\\\",\\\"clear\\\",\\\"prefs\\\",\\\"palettes\\\"]},{\\\"general\\\":false,\\\"head\\\":\\\"undo\\\",\\\"id\\\":\\\"history\\\",\\\"items\\\":[\\\"undo\\\",\\\"redo\\\"]},{\\\"general\\\":false,\\\"head\\\":\\\"more\\\",\\\"id\\\":\\\"edit\\\",\\\"items\\\":[\\\"cut\\\",\\\"copy\\\",\\\"paste\\\",\\\"duplicate\\\",\\\"all\\\",\\\"rotate-l\\\",\\\"rotate-r\\\",\\\"flip-h\\\",\\\"flip-v\\\",\\\"colour\\\",\\\"arrange\\\",\\\"scheme-orient\\\"]},{\\\"general\\\":false,\\\"head\\\":\\\"fit\\\",\\\"id\\\":\\\"view\\\",\\\"items\\\":[\\\"zoom-out\\\",\\\"zoom-in\\\",\\\"fit\\\"]}],\\\"pressed\\\":[\\\"bond:1\\\"],\\\"toggles\\\":[\\\"select\\\",\\\"move-here\\\",\\\"erase\\\",\\\"bond:1\\\",\\\"bond:2\\\",\\\"bond:3\\\",\\\"bond:up\\\",\\\"bond:down\\\",\\\"bond:wavy\\\",\\\"bond:dash\\\",\\\"bond:bdash\\\",\\\"bond:hash\\\",\\\"bond:bold\\\",\\\"bond:dative\\\",\\\"bond:hbond\\\",\\\"chain\\\",\\\"ring:6a\\\",\\\"ring:6\\\",\\\"ring:5\\\",\\\"ring:3\\\",\\\"ring:4\\\",\\\"ring:7\\\",\\\"ring:8\\\",\\\"atom:C\\\",\\\"atom:N\\\",\\\"atom:O\\\",\\\"atom:S\\\",\\\"atom:P\\\",\\\"atom:F\\\",\\\"atom:Cl\\\",\\\"atom:Br\\\",\\\"atom:I\\\",\\\"atom:H\\\",\\\"atom:B\\\",\\\"atom:Si\\\",\\\"charge:+\\\",\\\"charge:-\\\",\\\"arrow\\\",\\\"plus\\\",\\\"lonepair\\\",\\\"curve:full\\\",\\\"curve:half\\\"]}\",\"created\":{},\"removed\":{},\"dirty\":false}",
+      "request": {
+        "commands": [
+          {
+            "command": "undo:1"
+          }
+        ],
+        "log": [
+          {
+            "n": 6,
+            "op": "ring",
+            "x": 0,
+            "y": 0
+          }
+        ],
+        "out": "buttons",
+        "report": true
+      }
+    },
+    {
+      "name": "the key of the eraser: the eraser is the button pressed",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"{\\\"arrange\\\":{\\\"fields\\\":[\\\"rotate\\\",\\\"scale\\\"],\\\"items\\\":[\\\"clean\\\",\\\"core:align\\\",\\\"align:left\\\",\\\"align:centre\\\",\\\"align:right\\\",\\\"align:top\\\",\\\"align:middle\\\",\\\"align:bottom\\\",\\\"distribute:h\\\",\\\"distribute:v\\\"],\\\"palette\\\":\\\"edit\\\"},\\\"disabled\\\":[\\\"redo\\\",\\\"cut\\\",\\\"copy\\\",\\\"duplicate\\\",\\\"paste\\\"],\\\"format\\\":\\\"buttons/1\\\",\\\"gated\\\":[\\\"undo\\\",\\\"redo\\\",\\\"cut\\\",\\\"copy\\\",\\\"duplicate\\\",\\\"paste\\\"],\\\"menu\\\":[[\\\"shown\\\",\\\"hidden\\\"],[\\\"collapsed\\\",\\\"collapsed\\\"],[\\\"row\\\",\\\"orient\\\"]],\\\"openers\\\":[[\\\"saveas\\\",\\\"formats\\\"],[\\\"palettes\\\",\\\"palettes\\\"],[\\\"prefs\\\",\\\"gear\\\"],[\\\"colour\\\",\\\"colour\\\"],[\\\"arrange\\\",\\\"align:left\\\"]],\\\"palettes\\\":[{\\\"general\\\":true,\\\"head\\\":\\\"\\\",\\\"id\\\":\\\"tools\\\",\\\"items\\\":[]},{\\\"general\\\":false,\\\"head\\\":\\\"open\\\",\\\"id\\\":\\\"file\\\",\\\"items\\\":[\\\"open\\\",\\\"save\\\",\\\"saveas\\\",\\\"clear\\\",\\\"prefs\\\",\\\"palettes\\\"]},{\\\"general\\\":false,\\\"head\\\":\\\"undo\\\",\\\"id\\\":\\\"history\\\",\\\"items\\\":[\\\"undo\\\",\\\"redo\\\"]},{\\\"general\\\":false,\\\"head\\\":\\\"more\\\",\\\"id\\\":\\\"edit\\\",\\\"items\\\":[\\\"cut\\\",\\\"copy\\\",\\\"paste\\\",\\\"duplicate\\\",\\\"all\\\",\\\"rotate-l\\\",\\\"rotate-r\\\",\\\"flip-h\\\",\\\"flip-v\\\",\\\"colour\\\",\\\"arrange\\\",\\\"scheme-orient\\\"]},{\\\"general\\\":false,\\\"head\\\":\\\"fit\\\",\\\"id\\\":\\\"view\\\",\\\"items\\\":[\\\"zoom-out\\\",\\\"zoom-in\\\",\\\"fit\\\"]}],\\\"pressed\\\":[\\\"erase\\\"],\\\"toggles\\\":[\\\"select\\\",\\\"move-here\\\",\\\"erase\\\",\\\"bond:1\\\",\\\"bond:2\\\",\\\"bond:3\\\",\\\"bond:up\\\",\\\"bond:down\\\",\\\"bond:wavy\\\",\\\"bond:dash\\\",\\\"bond:bdash\\\",\\\"bond:hash\\\",\\\"bond:bold\\\",\\\"bond:dative\\\",\\\"bond:hbond\\\",\\\"chain\\\",\\\"ring:6a\\\",\\\"ring:6\\\",\\\"ring:5\\\",\\\"ring:3\\\",\\\"ring:4\\\",\\\"ring:7\\\",\\\"ring:8\\\",\\\"atom:C\\\",\\\"atom:N\\\",\\\"atom:O\\\",\\\"atom:S\\\",\\\"atom:P\\\",\\\"atom:F\\\",\\\"atom:Cl\\\",\\\"atom:Br\\\",\\\"atom:I\\\",\\\"atom:H\\\",\\\"atom:B\\\",\\\"atom:Si\\\",\\\"charge:+\\\",\\\"charge:-\\\",\\\"arrow\\\",\\\"plus\\\",\\\"lonepair\\\",\\\"curve:full\\\",\\\"curve:half\\\"]}\",\"created\":{\"atoms\":[1,2,3,4,5,6],\"bonds\":[7,8,9,10,11,12]},\"removed\":{},\"dirty\":true}",
+      "request": {
+        "keys": [
+          {
+            "key": "e"
+          }
+        ],
+        "log": [
+          {
+            "n": 6,
+            "op": "ring",
+            "x": 0,
+            "y": 0
+          }
+        ],
+        "out": "buttons",
+        "report": true
+      }
+    }
+  ]
+}
