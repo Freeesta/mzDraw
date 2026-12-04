@@ -987,6 +987,9 @@ pub fn replay_carrying(
             })
             .collect()
     });
+    // what the last `core:align` found (not after a run that stopped: the numbers would be those of an earlier command, or none)
+    let core = (failed.is_none() && r.commands.iter().any(|c| c.0 == "core:align"))
+        .then_some(e.core_found);
     let mut outcome = Outcome {
         id: r
             .id
@@ -1008,6 +1011,7 @@ pub fn replay_carrying(
             .iter()
             .any(|c| c.0 == "grid")
             .then(|| e.grid_left.clone()),
+        core,
         expect,
     };
     if outcome.ok() {

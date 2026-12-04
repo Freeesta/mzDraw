@@ -25,7 +25,7 @@ What it does:
 - Laying a structure out again on the exact coordinates of a template (the matched atoms put on the template's places and the rest laid out around them, `Mol::layout_2d_fixed`): here a structure is only turned, so a core drawn with other angles in another structure keeps them.
 - A mirror: a structure whose core is drawn as the mirror image is turned to the best fit of a rotation, not flipped (a flip would have to turn its wedges over).
 - A field on the page for a template text (the template form is the request route's), a choice of which structures are turned (all that hold the core are), query features in the core (rule 13).
-- The live line of the page says a core occurred more than once; the result of a request does not carry that sentence (`draw-result/1` has no field for what a command said).
+- The result of a request says how many structures hold the core more than once since `core-align-result.md` (the key `core` of `draw-result/1`); the sentence itself is the live line's.
 - The stereo of a template is not part of the search (a core is a skeleton).
 - `error.draw2.coreSearch` has no test that reaches it: the step limit of the search is two million steps, and no synthetic drawing was found whose record does not hold it atom for atom (the same branch of the clean-up has none either).
 - A core with more than 1024 ways of lying on itself is fitted with the first 1024.

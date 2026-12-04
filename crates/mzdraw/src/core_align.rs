@@ -382,6 +382,7 @@ impl Editor {
 
     fn core_aligned(&mut self, plan: Aligned) -> Result<(), crate::ops::OpError> {
         self.error = "";
+        self.core_found = (plan.held, plan.turned, plan.several);
         if plan.ops.is_empty() {
             self.said = ("draw2.say.arrangedSame", String::new());
             return Ok(());
