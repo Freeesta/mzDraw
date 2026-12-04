@@ -162,6 +162,12 @@ pub fn find(target: Target, key: &str, shift: bool, alt: bool) -> Option<&'stati
 /// The table for the help of the page: a JSON list of `{"target","key","shift","alt","focus","cmd","n"|"label"}` (keys of the page texts
 /// are `draw2.hot.<cmd>`; Rust returns the keys and parameters, the page words them).
 pub fn help_json() -> String {
+    help_json_with(&crate::shortcuts::Shortcuts::default())
+}
+
+/// `help_json` with the keys as the settings leave them: each row also says `"keys"`, the chords that reach its command now
+/// (`["Alt+O"]` without a map; the moved chords with one; empty when the command has no key).
+pub fn help_json_with(shortcuts: &crate::shortcuts::Shortcuts) -> String {
     let rows: Vec<String> = TABLE
         .iter()
         .map(|h| {
@@ -180,9 +186,21 @@ pub fn help_json() -> String {
                 Cmd::Element(el) => ("element", format!("\"el\":\"{el}\"")),
                 Cmd::Charge(d) => ("charge", format!("\"n\":{d}")),
             };
+            let mods = if h.shift { crate::editor::SHIFT } else { 0 }
+                | if h.alt { crate::editor::ALT } else { 0 };
+            let written = crate::shortcuts::chord_text(h.key, mods);
+            let keys = match (crate::shortcuts::parse_chord(&written), shortcuts.moved(&written)) {
+                (_, Some(now)) => now,
+                // the sign `=` is one chord with or without Shift: its text is the chord's
+                (Some((k, m)), None) => vec![crate::shortcuts::chord_text(&k, m)],
+                (None, None) => vec![written],
+            };
+            let keys: Vec<String> = (keys.iter())
+                .map(|k| serde_json::Value::from(k.as_str()).to_string())
+                .collect();
             format!(
-                "{{\"target\":\"{t}\",\"key\":\"{}\",\"shift\":{},\"alt\":{},\"focus\":{},\"cmd\":\"{cmd}\",{param}}}",
-                h.key, h.shift, h.alt, h.focus
+                "{{\"target\":\"{t}\",\"key\":\"{}\",\"shift\":{},\"alt\":{},\"focus\":{},\"cmd\":\"{cmd}\",{param},\"keys\":[{}]}}",
+                h.key, h.shift, h.alt, h.focus, keys.join(",")
             )
         })
         .collect();
