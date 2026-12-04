@@ -196,6 +196,20 @@
    "pointer": "mouse",
    "actions": 7,
    "ok": true
+  },
+  {
+   "task": "gonane",
+   "variant": "keys",
+   "pointer": "mouse",
+   "actions": 5,
+   "ok": true
+  },
+  {
+   "task": "caffeine",
+   "variant": "keys-rings",
+   "pointer": "mouse",
+   "actions": 15,
+   "ok": true
   }
  ]
 }
