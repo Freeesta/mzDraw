@@ -374,6 +374,15 @@ pub fn context_anchor(w: f64, h: f64) -> Vec<f64> {
     })
 }
 
+/// Where the context menu stands in the window (`context::place`): `[left, top, max height]` in pixels for a menu of `w` x `h`
+/// opened at (`x`, `y`) of a window `win_w` x `win_h`, `off` pixels from the point. Beside the point, never over it; a max
+/// height of 0 is "not cut".
+#[wasm_bindgen]
+pub fn context_place(x: f64, y: f64, off: f64, w: f64, h: f64, win_w: f64, win_h: f64) -> Vec<f64> {
+    let (left, top, max) = mzdraw::context::place(x, y, off, w, h, win_w, win_h);
+    vec![left, top, max]
+}
+
 /// The step field (tp-11), as JSON `{"open", "text", "pick", "rows": [{"name", "delta", "kind", "mass"}], "step", "delta", "kind",
 /// "sites", "site", "at", "error"}`. Opened by the context item `tp.step` (flag 2048 of `context_run`); the rest of
 /// the field (the filter, the sites, `[` `]` `Enter` `Escape` while it is open) is decided in Rust.

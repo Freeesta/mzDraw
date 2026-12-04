@@ -45,6 +45,7 @@ for (const c of fx.contexts) {
   check(a.stdout === b.stdout, `${c.name}: wasm == native`);
   if (c.request.out === "tooltip") { check(a.stdout === c.out && c.out.length > 0, `${c.name}: the recorded tooltip`); continue; }   // a text, not a JSON document
   const v = JSON.parse(c.out);
+  if (Array.isArray(v)) { check(a.stdout === c.out && v.length === 3, `${c.name}: the recorded place of the menu`); continue; }   // `context-place:`: left, top, max height
   check(a.stdout === c.out && (v.items ? v.items.length > 0 : v.flags.length > 0 && v.valid.length === 2), `${c.name}: the recorded menu or state`);
 }
 // the table of the operations (`draw-edit-schema/1`)

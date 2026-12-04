@@ -133,11 +133,11 @@ fn every_case_replays_to_the_recorded_bytes() {
                 continue;
             }
             let v: Value = serde_json::from_str(&got).unwrap();
-            if case["request"]["out"]
-                .as_str()
-                .unwrap()
-                .starts_with("context-state:")
-            {
+            let out = case["request"]["out"].as_str().unwrap();
+            if out.starts_with("context-place:") {
+                // where the menu stands: left, top, max height
+                assert_eq!(v.as_array().map(Vec::len), Some(3), "{}", case["name"]);
+            } else if out.starts_with("context-state:") {
                 assert!(v["flags"].is_array() && v["valid"].is_array() && v["anchor"].is_array());
             } else {
                 assert!(v["target"].is_string() && v["items"].is_array());

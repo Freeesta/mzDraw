@@ -3626,6 +3626,40 @@ try {
     await worded(["hot.sprout.C", "hot.sprout.Br", "hot.sprout.O2", "hot.six", "hot.sixBenzene", "hot.chain.2", "hot.chain.4"]);
     await pg.keyboard.press("Enter"); await shown(pg, false); await want(pg, { atoms: 9, bonds: 9 });
   });
+  await step("a phone held upright (412x839 and 320x568) and on its side: the menu a finger opens stands beside the finger, never under it; the lift presses no item (nothing is deleted), the menu stays open, Grow unfolds inside the window and its item adds the oxygen", async () => {
+    for (const [w, h, name] of [[412, 839, "menu-beside-finger-phone"], [320, 568, ""], [863, 360, ""]]) {
+      // (a page of its own: the tap comes before the synthetic touch points)
+      const t = await context(browser, { viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+      const { pg, cx, cy } = t;
+      try {
+        const cdp = await t.ctx.newCDPSession(pg);
+        const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
+        // where the menu is, whether the finger's point is in it, whether it is inside the window
+        const menu = () => pg.evaluate(([x, y]) => {
+          const host = document.getElementById("d2-menu"), r = host?.firstElementChild?.getBoundingClientRect();
+          if (!host || host.hidden || !r) return null;
+          return { over: x >= r.left && x <= r.right && y >= r.top && y <= r.bottom, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight };
+        }, [cx, cy]);
+        await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 2, bonds: 1 });       // a bond from (cx, cy)
+        // a finger held on the atom: in the middle of a narrow page no side holds the menu
+        await touch("touchStart", [[1, cx, cy]]); await hold(pg, 700); await touch("touchEnd", []);
+        await until(pg, "!document.getElementById('d2-menu').hidden");
+        await frames(pg);
+        // the browser's click that follows the lift found no item under the finger: the menu is open, the atom is selected, nothing is gone
+        eq(await menu(), { over: false, inside: true });
+        await want(pg, { atoms: 2, bonds: 1, selected: 1 });
+        if (name) await shot(pg, name);
+        // the group unfolds: the menu is longer, still beside the finger and inside the window (it scrolls inside)
+        await pg.locator('[data-testid="d2-ctx-hot.add"]').scrollIntoViewIfNeeded(); await pg.tap('[data-testid="d2-ctx-hot.add"]');
+        await until(pg, "document.querySelector('[data-testid=\"d2-ctx-hot.add\"]').getAttribute('aria-expanded') === 'true'");
+        eq(await menu(), { over: false, inside: true });
+        await pg.locator('[data-testid="d2-ctx-hot.sprout.O2"]').scrollIntoViewIfNeeded(); await pg.tap('[data-testid="d2-ctx-hot.sprout.O2"]');
+        await want(pg, { atoms: 3, bonds: 2 });
+        eq(await pg.evaluate("window.MZDRAW.save('smiles')"), "C(C)=O");
+        await pg.keyboard.press("Control+z"); await want(pg, { atoms: 2, bonds: 1 });
+      } finally { await t.ctx.close(); }
+    }
+  });
   await step("stereo group menu (arch-std-12) by pen and touch: with everything selected a pen held still opens the menu of the selection and sets the group of the centre it holds; a finger held still opens it again and takes the group away", async () => {
     const cdp = await ctx.newCDPSession(pg);
     const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ id: 1, x, y })) });

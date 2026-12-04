@@ -952,3 +952,87 @@ fn every_item_of_the_hover_key_commands_is_worded_in_the_catalog_of_the_page() {
         .collect();
     assert_eq!(family.len(), texts.len(), "{family:?}");
 }
+
+/// Where the menu stands (`context::place`): beside the point that opened it and never over it (the finger is still there when the
+/// menu shows; its release would press the item under it), inside the window, cut to the room where a narrow window leaves no side.
+#[test]
+fn the_menu_stands_beside_the_point_and_never_over_it() {
+    use mzdraw::context::place;
+    // room on the right and below: right of the point, below it, whole
+    assert_eq!(
+        place(400.0, 300.0, 6.0, 252.0, 400.0, 1280.0, 800.0),
+        (406.0, 306.0, 0.0)
+    );
+    // at the right and bottom edges: left of the point, above it
+    assert_eq!(
+        place(1270.0, 790.0, 12.0, 252.0, 400.0, 1280.0, 800.0),
+        (1006.0, 378.0, 0.0)
+    );
+    // beside the point but taller than the room below and above: as high as the window allows (the point is beside it, not under)
+    assert_eq!(
+        place(400.0, 300.0, 6.0, 252.0, 700.0, 1280.0, 800.0),
+        (406.0, 4.0, 0.0)
+    );
+    // a phone held upright (412 x 839), a finger in the middle: no side holds a menu of 252 px. A tall menu is cut to the room
+    // below the finger; with the finger low on the page, to the room above it; a short menu stands whole below or above
+    assert_eq!(
+        place(206.0, 300.0, 12.0, 252.0, 582.0, 412.0, 839.0),
+        (156.0, 312.0, 523.0)
+    );
+    assert_eq!(
+        place(206.0, 500.0, 12.0, 252.0, 582.0, 412.0, 839.0),
+        (156.0, 4.0, 484.0)
+    );
+    assert_eq!(
+        place(206.0, 300.0, 12.0, 252.0, 200.0, 412.0, 839.0),
+        (156.0, 312.0, 0.0)
+    );
+    assert_eq!(
+        place(206.0, 700.0, 12.0, 252.0, 200.0, 412.0, 839.0),
+        (156.0, 488.0, 0.0)
+    );
+    // every point of several windows, a mouse and a finger, several menus: the menu is inside the window and the point is not in it
+    for (win_w, win_h) in [
+        (320.0, 568.0),
+        (412.0, 839.0),
+        (768.0, 1024.0),
+        (863.0, 360.0),
+        (1280.0, 800.0),
+    ] {
+        for (w, h) in [
+            (200.0, 120.0),
+            (252.0, 582.0),
+            (252.0, 1154.0),
+            (312.0, 300.0),
+        ] {
+            for off in [6.0, 12.0] {
+                let (mut x, mut n) = (0.0, 0);
+                while x <= win_w {
+                    let mut y = 0.0;
+                    while y <= win_h {
+                        let (left, top, max) = place(x, y, off, w, h, win_w, win_h);
+                        let shown = if max > 0.0 {
+                            max.min(h)
+                        } else {
+                            h.min(win_h - 8.0)
+                        };
+                        let what = format!(
+                            "{x},{y} off {off} menu {w}x{h} in {win_w}x{win_h}: {left},{top},{max}"
+                        );
+                        assert!(left >= 4.0 && left + w <= win_w - 4.0, "{what}");
+                        assert!(top >= 4.0 && top + shown <= win_h - 4.0 + 1e-9, "{what}");
+                        let over = x >= left && x <= left + w && y >= top && y <= top + shown;
+                        assert!(!over, "the menu is over the point: {what}");
+                        y += 7.0;
+                        n += 1;
+                    }
+                    x += 7.0;
+                }
+                assert!(n > 1000);
+            }
+        }
+    }
+    // numbers that are not finite poison nothing
+    let (l, t, m) = place(f64::NAN, f64::INFINITY, 12.0, 252.0, 300.0, 412.0, 839.0);
+    assert!(l.is_finite() && t.is_finite() && m.is_finite());
+}
