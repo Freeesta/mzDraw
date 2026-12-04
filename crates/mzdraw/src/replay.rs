@@ -23,7 +23,7 @@ struct Request {
     paste: Option<String>,
     canvas: Option<(f64, f64)>,
     /// `view`: the zoom, pan and fit of the page, run after `canvas` and before `paste` and `events`: `[{"zoom": [x, y, factor]},
-    /// {"pan": [dx, dy]}, {"fit": [w, h]}, {"wheel": [x, y, delta]}, {"command": [NAME]}]` (`Editor::zoom`, `pan`, `fit`, `wheel`, `view_command`). The view decides where a pointer event lands in the drawing.
+    /// {"pan": [dx, dy]}, {"fit": [w, h]}, {"wheel": [x, y, delta, side?, unit?]}, {"command": [NAME]}]` (`Editor::zoom`, `pan`, `fit`, `wheel`, `view_command`). The view decides where a pointer event lands in the drawing.
     view: Vec<ViewStep>,
     log: Vec<Op>,
     /// The `op` name of each item of `log` and of `propose`, to name the one a run refuses.
@@ -74,8 +74,8 @@ enum ViewStep {
     Zoom(f64, f64, f64),
     Pan(f64, f64),
     Fit(f64, f64),
-    /// One notch of the wheel at a point: x, y, delta.
-    Wheel(f64, f64, f64),
+    /// One event of the wheel at a point: x, y, delta, the scroll sideways and its unit (0 pixels, 1 lines, 2 pages).
+    Wheel(f64, f64, f64, f64, u32),
     /// A view command of the page (`page::VIEW_COMMANDS`).
     Command(&'static str),
 }
@@ -510,7 +510,16 @@ fn parse_view(l: &serde_json::Value) -> Result<Vec<ViewStep>, ()> {
                     _ => Err(()),
                 },
                 ("pan", [dx, dy]) => Ok(ViewStep::Pan(px(dx)?, px(dy)?)),
-                ("wheel", [x, y, d]) => Ok(ViewStep::Wheel(px(x)?, px(y)?, px(d)?)),
+                ("wheel", [x, y, d, rest @ ..]) => {
+                    let unit = |u: &serde_json::Value| u.as_u64().filter(|u| *u <= 2).ok_or(());
+                    let (side, unit) = match rest {
+                        [] => (0.0, 0),
+                        [s] => (px(s)?, 0),
+                        [s, u] => (px(s)?, unit(u)? as u32),
+                        _ => return Err(()),
+                    };
+                    Ok(ViewStep::Wheel(px(x)?, px(y)?, px(d)?, side, unit))
+                }
                 ("command", [name]) => (crate::page::VIEW_COMMANDS.into_iter())
                     .find(|c| name.as_str() == Some(c))
                     .map(ViewStep::Command)
@@ -834,7 +843,7 @@ pub fn replay_carrying(
         match *step {
             ViewStep::Zoom(x, y, f) => e.zoom(x, y, f),
             ViewStep::Pan(dx, dy) => e.pan(dx, dy),
-            ViewStep::Wheel(x, y, d) => e.wheel(x, y, d),
+            ViewStep::Wheel(x, y, d, s, u) => e.wheel(x, y, d, s, u),
             ViewStep::Command(n) => e.view_command(n).unwrap_or(0),
             ViewStep::Fit(w, h) => e.fit(w, h),
         };

@@ -56,22 +56,51 @@ fn a_view_command_is_the_zoom_about_the_centre_of_the_canvas_and_changes_no_draw
 }
 
 #[test]
-fn the_wheel_zooms_in_when_pushed_away_and_out_otherwise_about_the_pointer() {
+fn the_wheel_zooms_in_when_pushed_away_and_out_when_pulled_about_the_pointer() {
     let (mut a, mut b) = (drawn(), drawn());
-    a.wheel(120.0, 80.0, -100.0);
+    a.wheel(120.0, 80.0, -100.0, 0.0, 0);
     b.zoom(120.0, 80.0, WHEEL);
     assert_eq!(a.view, b.view);
-    a.wheel(120.0, 80.0, 100.0);
+    a.wheel(120.0, 80.0, 100.0, 0.0, 0);
     b.zoom(120.0, 80.0, 1.0 / WHEEL);
     assert_eq!(a.view, b.view);
-    // a delta of nothing zooms out, as the page did; a point that is no number changes nothing
-    let (mut a, mut b) = (drawn(), drawn());
-    a.wheel(1.0, 1.0, 0.0);
-    b.zoom(1.0, 1.0, 1.0 / WHEEL);
+    // a scroll that goes both ways is the zoom of its part up and down: the view does not slide while it zooms
+    a.wheel(120.0, 80.0, -3.0, 40.0, 0);
+    b.zoom(120.0, 80.0, WHEEL);
     assert_eq!(a.view, b.view);
+    // an event of nothing changes nothing (it zoomed out before the slice wheel-sideways), and a number that is none neither
     let view = a.view;
-    assert_eq!(a.wheel(f64::NAN, 1.0, -1.0), 0);
+    assert_eq!(a.wheel(1.0, 1.0, 0.0, 0.0, 0), 0);
+    assert_eq!(a.wheel(f64::NAN, 1.0, -1.0, 0.0, 0), 0);
+    assert_eq!(a.wheel(1.0, 1.0, f64::NAN, 5.0, 0), 0);
+    assert_eq!(a.wheel(1.0, 1.0, 0.0, f64::INFINITY, 0), 0);
     assert_eq!(a.view, view);
+}
+
+#[test]
+fn a_scroll_sideways_moves_the_view_sideways_and_never_zooms() {
+    use mzdraw::page::WHEEL_LINE;
+    let (mut a, mut b) = (drawn(), drawn());
+    // two fingers to the left on a trackpad (a side above 0): what is further right comes into view, the drawing goes left
+    assert_ne!(a.wheel(120.0, 80.0, 0.0, 30.0, 0), 0);
+    b.pan(-30.0, 0.0);
+    assert_eq!(a.view, b.view);
+    assert_eq!(a.view.scale, drawn().view.scale, "no zoom");
+    // and back, wherever the pointer is
+    a.wheel(5.0, 300.0, 0.0, -30.0, 0);
+    assert_eq!(a.view, drawn().view);
+    // an event told in lines moves a line each, one told in pages the width of the canvas
+    a.wheel(120.0, 80.0, 0.0, 3.0, 1);
+    b = drawn();
+    b.pan(-3.0 * WHEEL_LINE, 0.0);
+    assert_eq!(a.view, b.view);
+    let (mut c, mut d) = (drawn(), drawn());
+    c.set_canvas(640.0, 400.0);
+    c.wheel(120.0, 80.0, 0.0, -1.0, 2);
+    d.pan(640.0, 0.0);
+    assert_eq!(c.view, d.view);
+    // the drawing is not touched
+    assert_eq!(a.doc().to_json(), drawn().doc().to_json());
 }
 
 #[test]

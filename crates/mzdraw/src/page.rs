@@ -10,6 +10,9 @@ pub const ZOOM_IN: f64 = 1.25;
 pub const ZOOM_OUT: f64 = 0.8;
 /// The factor of one notch of the wheel towards the drawing; away from it is its inverse.
 pub const WHEEL: f64 = 1.1;
+/// The pixels of one line of a sideways scroll that is told in lines (the unit 1 of a wheel event); one told in pages (the unit
+/// 2) is the width of the canvas a page.
+pub const WHEEL_LINE: f64 = 16.0;
 /// Milliseconds after the last change before the page keeps the drawing (the autosave), and the settings.
 pub const AUTOSAVE_MS: u32 = 1000;
 pub const SETTINGS_MS: u32 = 500;
@@ -83,9 +86,27 @@ impl Editor {
         })
     }
 
-    /// One notch of the wheel at a point of the canvas: `delta` below 0 (the wheel pushed away) zooms in, anything else zooms out.
-    pub fn wheel(&mut self, px: f64, py: f64, delta: f64) -> u32 {
-        self.zoom(px, py, if delta < 0.0 { WHEEL } else { 1.0 / WHEEL })
+    /// One event of the wheel (or of two fingers on a trackpad) at a point of the canvas. `delta` is the scroll up and down:
+    /// below 0 (the wheel pushed away) zooms in, above 0 zooms out, about the point. With no `delta`, `side` (the scroll
+    /// sideways, in the `unit` of the event: 0 pixels, 1 lines, 2 pages) moves the view sideways by that much, the drawing
+    /// following the fingers as a page does (a `side` above 0 shows what is further right); it never zooms. An event of
+    /// nothing, or a number that is not finite, changes nothing.
+    pub fn wheel(&mut self, px: f64, py: f64, delta: f64, side: f64, unit: u32) -> u32 {
+        if ![px, py, delta, side].iter().all(|v| v.is_finite()) {
+            return 0;
+        }
+        if delta != 0.0 {
+            return self.zoom(px, py, if delta < 0.0 { WHEEL } else { 1.0 / WHEEL });
+        }
+        let step = match unit {
+            1 => WHEEL_LINE,
+            2 => self.canvas.0,
+            _ => 1.0,
+        };
+        match side * step {
+            d if d != 0.0 && d.is_finite() => self.pan(-d, 0.0),
+            _ => 0,
+        }
     }
 
     /// Centres the drawing in the canvas as it is known: what follows an import and the restore of a kept drawing.

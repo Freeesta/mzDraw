@@ -845,6 +845,13 @@ try {
       for (let i = 0; i < 7; i++) await p.mouse.wheel(0, 100);
       await p.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
       assert(await hits(cx - 20, cy), "the wheel back");
+      // a scroll sideways (two fingers across a trackpad): the view moves sideways by as much and does not zoom; back again
+      await p.mouse.move(cx + 20, cy); await p.mouse.wheel(100, 0);
+      await p.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+      assert(await hits(cx - 80, cy), "the scroll sideways moved the right atom 100 pixels to the left"); assert(!await hits(cx + 20, cy), "and it is no longer where it was");
+      await p.mouse.move(cx - 150, cy + 40); await p.mouse.wheel(-100, 0);
+      await p.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+      assert(await hits(cx + 20, cy), "the scroll sideways back"); assert(await hits(cx - 20, cy), "at the same zoom");
       // a finger on Zoom in, five times; a pen on Fit
       const mid = async sel => { await reveal(p, sel); const b = await p.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
       for (let i = 0; i < 5; i++) { const [x, y] = await mid('[data-testid="d2-zoom-in"]'); await p.touchscreen.tap(x, y); }

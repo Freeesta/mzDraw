@@ -249,10 +249,11 @@ pub fn pan(dx: f64, dy: f64) -> u32 {
     act(|e| e.pan(dx, dy))
 }
 
-/// One notch of the wheel at a point of the canvas (`Editor::wheel`): the module chooses the factor.
+/// One event of the wheel at a point of the canvas (`Editor::wheel`): `delta` up and down, `side` sideways, `unit` the unit of the
+/// event (0 pixels, 1 lines, 2 pages). The module chooses between the zoom and the move sideways, and how far.
 #[wasm_bindgen]
-pub fn wheel(x: f64, y: f64, delta: f64) -> u32 {
-    act(|e| e.wheel(x, y, delta))
+pub fn wheel(x: f64, y: f64, delta: f64, side: f64, unit: u32) -> u32 {
+    act(|e| e.wheel(x, y, delta, side, unit))
 }
 
 /// A view command of the page (`zoom-in`, `zoom-out`, `fit`; `Editor::view_command`): flags, or -1 when `name` is no view command.
