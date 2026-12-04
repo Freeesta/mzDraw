@@ -1,7 +1,8 @@
 # Publishes the page at the root of https://freeesta.github.io/mzDraw/ on every push to main. Nothing untested goes out: the build
 # job runs the same checks as the test job of ci.yml (prompt queue, format and lints, Rust tests, site build with the size cap,
-# golden parity, PDFs by qpdf and poppler, e2e of the built page, PDFs in Chromium's viewer, drawing-speed guard) before it uploads
-# the site; after the deploy the e2e test runs again against the published URL, once the published files are the built ones.
+# golden parity, PDFs by qpdf and poppler, e2e of the built page, PDFs in Chromium's viewer, the three browser engines, drawing-speed guard)
+# before it uploads the site; after the deploy the e2e test and the test of the three engines run again against the published URL, once
+# the published files are the built ones.
 name: pages
 on:
   push:
@@ -70,6 +71,11 @@ jobs:
         run: node tests/e2e.mjs
       - name: Chromium's PDF viewer opens the PDFs
         run: node tools/check_pdf_viewer.mjs
+      - name: Playwright (Firefox, WebKit)
+        run: |
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps firefox webkit
+      - name: The page starts and draws in Chromium, Firefox and WebKit
+        run: node tests/browsers.mjs
       - name: Drawing-speed regression guard (no task needs more actions than the baseline; the guard fails on a doctored baseline)
         run: |
           cargo build --locked -p mzdraw --example replay --example canon
@@ -109,6 +115,7 @@ jobs:
           npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" "playwright@$PLAYWRIGHT_VERSION"
           echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps firefox webkit
       # No retry of the test: a retry can turn a real, intermittent failure into a pass. The CDN can lag behind the deploy, so what is
       # waited for is the published files, not a second try: the page and the wasm module served at the URL must be byte-identical
       # to the ones the build job tested (their digests), for up to 5 minutes. If they never are, the job fails there, with that
@@ -127,3 +134,5 @@ jobs:
           echo "the published files are not the built ones after 5 minutes: $URL" >&2; exit 1
       - name: e2e of the published page
         run: node tests/e2e.mjs "$URL"
+      - name: The published page starts and draws in Chromium, Firefox and WebKit
+        run: MZDRAW_URL="$URL" node tests/browsers.mjs
