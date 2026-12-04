@@ -83,7 +83,7 @@ async function context(browser, opts, init = null, arg = undefined) {
   if (init) await ctx.addInitScript(init, arg);
   const pg = await ctx.newPage();
   pg.on("pageerror", e => { errs.push(["pageerror", String(e)]); console.log("  page: pageerror", String(e).slice(0, 400)); });
-  pg.on("console", m => { if (m.type() === "error") { errs.push(["console.error", m.text()]); console.log("  page: console.error", m.text().slice(0, 400)); } });
+  pg.on("console", m => { if (m.text().startsWith("  SK")) console.log(m.text()); if (m.type() === "error") { errs.push(["console.error", m.text()]); console.log("  page: console.error", m.text().slice(0, 400)); } });
   pg.on("response", r => { if (r.status() >= 400) errs.push(["http " + r.status(), r.url()]); });
   pg.on("requestfailed", r => errs.push(["requestfailed", r.url()]));
   await pg.goto(base);
@@ -4450,13 +4450,14 @@ try {
     const all = () => pg.evaluate("[...document.querySelectorAll('#d2-hotkeys kbd')].map(k => k.textContent)"), start = await all();
     eq([await K("d2-hot-atom-alt-o"), await K("d2-hot-bond-1"), await K("d2-hot-atom-shift-3")], ["Alt+O", "1", "Shift+3"]);
     // keyboard: the key of "oxygen as a substituent" typed in its field
-    await openPrefs();
+    console.log("  SK " + "start" + " " + await pg.isChecked("#d2-keys-single") + " " + await pg.evaluate("document.activeElement.id || document.activeElement.tagName")); await pg.evaluate(() => { const w = /** @type {any} */ (window); document.getElementById("d2-keys-single").addEventListener("change", () => console.log("  SK change " + new Error().stack.replace(/\n/g, " | ").slice(0, 300))); for (const n of ["keydown", "keyup", "keypress", "click"]) document.addEventListener(n, e => { if (e.target.id === "d2-keys-single") console.log("  SK ev " + n + " " + (e.key || "")); }, true); });
+    await openPrefs(); console.log("  SK " + "opened" + " " + await pg.isChecked("#d2-keys-single") + " " + await pg.evaluate("document.activeElement.id || document.activeElement.tagName"));
     const O = '[id="d2-key-sprout.O"]';
-    await pg.focus(O); await pg.keyboard.press("Control+a"); await pg.keyboard.type("ctrl+alt+o"); await pg.keyboard.press("Tab"); await frames(pg);
+    await pg.focus(O); await pg.keyboard.press("Control+a"); await pg.keyboard.type("ctrl+alt+o"); console.log("  SK " + "typed" + " " + await pg.isChecked("#d2-keys-single") + " " + await pg.evaluate("document.activeElement.id || document.activeElement.tagName")); await pg.keyboard.press("Tab"); await frames(pg); console.log("  SK " + "tabbed" + " " + await pg.isChecked("#d2-keys-single") + " " + await pg.evaluate("document.activeElement.id || document.activeElement.tagName"));
     eq(await K("d2-hot-atom-alt-o"), "Ctrl+Alt+O");
     // mouse: a second chord for the single bond; a command with no key at all shows none
     const B = '[id="d2-key-tool.bond.1"]', R = '[id="d2-key-ring.3"]';
-    await pg.click(B); await pg.fill(B, "1 Ctrl+Alt+B"); await pg.press(B, "Tab"); await frames(pg);
+    await pg.click(B); console.log("  SK " + "clickB" + " " + await pg.isChecked("#d2-keys-single") + " " + await pg.evaluate("document.activeElement.id || document.activeElement.tagName")); await pg.fill(B, "1 Ctrl+Alt+B"); await pg.press(B, "Tab"); await frames(pg); console.log("  SK " + "B done" + " " + await pg.isChecked("#d2-keys-single") + " " + await pg.evaluate("document.activeElement.id || document.activeElement.tagName"));
     eq(await K("d2-hot-bond-1"), "1, Ctrl+Alt+B");
     // a finger: a tap on the field of the ring of three, emptied
     await pg.locator(R).scrollIntoViewIfNeeded(); { const c = await center(pg, R); console.log("  TAP", JSON.stringify({ c, under: await pg.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e && (e.id || e.tagName); }, c), single: await pg.isChecked("#d2-keys-single"), r: await pg.locator(R).boundingBox(), fly: await pg.locator("#d2-fly-prefs").boundingBox(), sy: await pg.evaluate("[scrollY, document.getElementById('d2-fly-prefs').scrollTop]") })); }
@@ -5042,6 +5043,7 @@ try {
         const rows = f.rows, last = rows[rows.length - 1];
         eq([last[1], last[3]], [PAPER[to], null], "it ends on the new theme, the old canvas gone");
         const near = rows.find(r => r[0] >= 90);
+        if (!(near && near[1] !== old && near[1] !== PAPER[to])) console.log("  FADE " + JSON.stringify({ old, to: PAPER[to], rows }).slice(0, 1500));
         assert(near && near[1] !== old && near[1] !== PAPER[to], "about 100 ms in, the paper is neither the old colour nor the new one: " + JSON.stringify(near));
         assert(rows.some(r => r[2] !== rows[0][2] && r[2] !== last[2]), "a palette passes through a value of its own too");
         // between the two: every channel of a sample lies between the old and the new value
