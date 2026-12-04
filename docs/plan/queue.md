@@ -46,7 +46,7 @@ Checked against `main` at `8241b92` (2026-12-01). Prompt files: 109. MERGED 52, 
 | `arch-std-03-palette-contrast` | element palettes with tested contrast, dark background | QUEUED | no merged commit or built note names it | - | UI-2 PR 3 (#64, built/tokens.md) is the prerequisite and is not this prompt |
 | `arch-std-04-svg-accessible` | saved SVG with a text alternative | MERGED | PR #40, `fb46a0b`; built/svg-text-alternative.md | - | - |
 | `arch-std-05-drag-free-editing` | move, rotate and select without dragging | MERGED | PR #44, `37369ca`; built/drag-free-editing.md | - | - |
-| `arch-std-06-shortcut-settings` | one-key shortcuts that can be turned off and remapped | QUEUED | no merged commit or built note names it | - | built/proposal-layer.md and built/tp-06-pathway-page.md say its command table is not on main |
+| `arch-std-06-shortcut-settings` | one-key shortcuts that can be turned off and remapped | QUEUED | branch claude/arch-std-06-shortcut-settings (built/arch-std-06-shortcut-settings.md): the command table `shortcuts.rs`, the section `shortcuts` of the settings, `single_keys`, the map, the Keys part of the Preferences | - | built/proposal-layer.md and built/tp-06-pathway-page.md say its command table is not on main |
 | `arch-std-07-page-a11y-audit` | page audit against WCAG 2.2 AA, fixed where it fails | QUEUED | no merged commit or built note names it | - | - |
 | `arch-std-08-label-reversal` | group labels reversed on the left side | MERGED | PR #43, `5a3e3b9`; built/group-labels-reversed.md | - | - |
 | `arch-std-09-opensmiles-files` | SMILES files read as the OpenSMILES file rules say | MERGED | PR #107, `b111b73`; built/opensmiles-files.md | - | - |

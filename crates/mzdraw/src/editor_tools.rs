@@ -848,6 +848,20 @@ impl Editor {
 
     /// `key` with the time stamp `t` of the press in milliseconds, which joins repeated nudges into one undo step.
     pub fn key_at(&mut self, key: &str, mods: u32, t: f64) -> u32 {
+        // the shortcuts of the settings first (`shortcuts.rs`): a key the map moved arrives as the default key of its command, a
+        // key that is off does nothing. Not while the keys are text: a text being edited, the step field, the count of the chain tool
+        let digits =
+            self.tool == Tool::Chain && key.len() == 1 && key.as_bytes()[0].is_ascii_digit();
+        let typing = self.text_editing() || self.step_field.is_some() || digits;
+        let press = match typing {
+            true => crate::shortcuts::Press::Same,
+            false => (self.shortcuts).resolve(key, mods, self.over.focus.is_some()),
+        };
+        let (key, mods) = match press {
+            crate::shortcuts::Press::Same => (key, mods),
+            crate::shortcuts::Press::As(k, m) => (k, (mods & !(SHIFT | CTRL | ALT)) | m),
+            crate::shortcuts::Press::Off => return 0,
+        };
         let f = self.key_inner(key, mods, t);
         f | self.settle_proposal()
     }

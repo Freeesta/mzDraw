@@ -44,6 +44,29 @@ export function buildPrefs(into, c) {
     set.append(reset);
     into.append(set);
   }
+  // the Keys part: the switch of the one-key shortcuts and one field per command, from the list of the module (`shortcuts()`); a field
+  // forwards its text as the setting `shortcuts.keys.<id>` and the module judges it
+  {
+    const set = document.createElement("fieldset"), legend = document.createElement("legend"), hint = document.createElement("p");
+    set.id = "d2-prefs-keys"; legend.textContent = t("draw2.keys.title"); hint.className = "hint"; hint.textContent = t("draw2.keys.single.note");
+    const single = document.createElement("label"), box = document.createElement("input");
+    box.type = "checkbox"; box.id = "d2-keys-single"; box.dataset.key = "shortcuts.single_keys";
+    box.addEventListener("change", () => c.change(() => ed.set(`shortcuts.single_keys=${box.checked}`), t("draw2.keys.changed", { name: t("draw2.keys.single") }), box));
+    single.append(box, " " + t("draw2.keys.single"));
+    syncs.push(() => { box.checked = ed.get("shortcuts.single_keys") === "true"; box.removeAttribute("aria-invalid"); });
+    const list = document.createElement("details"), summary = document.createElement("summary"), how = document.createElement("p");
+    list.id = "d2-keys-list"; summary.textContent = t("draw2.keys.list"); how.className = "hint"; how.textContent = t("draw2.keys.hint"); list.append(summary, how);
+    for (const k of JSON.parse(ed.shortcuts()).commands) {
+      const label = document.createElement("label"), name = document.createElement("span"), input = document.createElement("input");
+      label.className = "field"; name.textContent = t(`draw2.key.${k.id}`);
+      input.type = "text"; input.id = `d2-key-${k.id}`; input.dataset.key = `shortcuts.keys.${k.id}`; input.spellcheck = false; input.autocapitalize = "off";
+      input.addEventListener("change", () => c.change(() => ed.set(`shortcuts.keys.${k.id}=${input.value}`), t("draw2.keys.changed", { name: t(`draw2.key.${k.id}`) }), input));
+      label.append(name, input); list.append(label);
+      syncs.push(() => { input.value = ed.get(`shortcuts.keys.${k.id}`); input.removeAttribute("aria-invalid"); });
+    }
+    set.append(legend, single, hint, list);
+    into.append(set);
+  }
   into.append(note);
 
   /** one option @param {any} p */

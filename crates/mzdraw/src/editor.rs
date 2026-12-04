@@ -239,6 +239,10 @@ pub struct Editor {
     pub ui: crate::prefs::Ui,
     /// The default font and size of a new text (`text.font`, `text.size`).
     pub textp: crate::prefs::TextPrefs,
+    /// The keyboard shortcuts (`shortcuts.single_keys`, `shortcuts.map.<chord>`).
+    pub shortcuts: crate::shortcuts::Shortcuts,
+    /// The chord (or the text) the last refusal `error.draw2.shortcut` was about: the refusal is a key, this says which chord.
+    pub shortcut_refused: String,
     /// The editor's own clipboard: an `mzdraw/1` document of what was copied, and how many times it was pasted since.
     pub(crate) clip: String,
     pub(crate) pasted: u32,
@@ -460,6 +464,8 @@ impl Default for Editor {
             export: Default::default(),
             ui: Default::default(),
             textp: Default::default(),
+            shortcuts: Default::default(),
+            shortcut_refused: String::new(),
             measurer: None,
             labeller: None,
             cip_cache: std::cell::RefCell::new(None),
@@ -928,6 +934,8 @@ impl Editor {
             "schema" => crate::schema::json(),
             "save-plans" => self.save_plans_json(),
             "buttons" => self.buttons_json(),
+            // the shortcuts as they are now: every command with its default chords and the chords that reach it
+            "shortcuts" => self.shortcuts.json(),
             "page" => crate::page::page_json(),
             "steps" => crate::tp::steps_json(),
             // the TP table of the pathway (tp-09): `tptable/1` and the same rows as CSV; the notes of the last one are kept for `lost_on_save`
@@ -1244,10 +1252,22 @@ impl Editor {
                 Some(t) => crate::palettes::Export::read(&value(t, "error.draw2.export")?)?,
                 None => Default::default(),
             };
+            let shortcuts = match take("shortcuts") {
+                Some(t) => {
+                    let read =
+                        crate::shortcuts::Shortcuts::read(&value(t, "error.draw2.shortcut")?);
+                    read.map_err(|(key, chord)| {
+                        self.shortcut_refused = chord;
+                        key
+                    })?
+                }
+                None => Default::default(),
+            };
             self.layout.replace(layout);
             self.export = export;
             self.ui = ui;
             self.textp = textp;
+            self.shortcuts = shortcuts;
             flags |= PALETTES;
         }
         self.style = style;
@@ -1298,6 +1318,16 @@ impl Editor {
                 text = v.to_string();
                 notes.push("error.draw2.textPref");
             }
+            // a `shortcuts` object that is refused (a chord of a newer version, two commands on one chord) is dropped the same way,
+            // with its note: the keys are then the defaults, and the rest of the file is taken
+            let bad = v
+                .get("shortcuts")
+                .is_some_and(|k| crate::shortcuts::Shortcuts::read(k).is_err());
+            if let (true, Some(o)) = (bad, v.as_object_mut()) {
+                o.remove("shortcuts");
+                text = v.to_string();
+                notes.push("error.draw2.shortcut");
+            }
             // a face of a group that a stored file names but this version cannot show (a member that was removed or is in view on its
             // own now, a group with no memory) is dropped; the other faces and the rest of the file are taken. `--set` stays strict.
             if let Some(heads) = v.pointer_mut("/layout/heads") {
@@ -1334,6 +1364,7 @@ impl Editor {
             ("export", self.export.to_text()),
             ("ui", self.ui.to_text()),
             ("text", self.textp.to_text()),
+            ("shortcuts", self.shortcuts.to_text()),
         ] {
             if let Some(v) = v {
                 s.unknown.file.retain(|(k, _)| k != key);
@@ -1479,6 +1510,13 @@ impl Editor {
             "export" => self.export.set(key, value).map(|_| 0),
             "ui" => self.ui.set(key, value).map(|_| 0),
             "text" => self.textp.set(key, value).map(|_| 0),
+            "shortcuts" => match self.shortcuts.set(key, value) {
+                Ok(()) => Ok(0),
+                Err((error, chord)) => {
+                    self.shortcut_refused = chord;
+                    Err(error)
+                }
+            },
             "layout" => self.layout.set(key, value).map(|_| PALETTES),
             _ => Err("error.draw2.set"),
         }
@@ -1492,6 +1530,17 @@ impl Editor {
             ("ui", "theme") => Some(self.ui.theme.clone()),
             ("text", "font") => Some(self.textp.font.clone()),
             ("text", "size") => Some(self.textp.size.clone()),
+            ("shortcuts", "single_keys") => Some(self.shortcuts.single_keys.to_string()),
+            ("shortcuts", id) if id.starts_with("keys.") => {
+                crate::shortcuts::command(&id[5..]).map(|c| self.shortcuts.chords(c).join(" "))
+            }
+            ("shortcuts", chord) if chord.starts_with("map.") => {
+                let (k, m) = crate::shortcuts::parse_chord(&chord[4..])?;
+                let text = crate::shortcuts::chord_text(&k, m);
+                (self.shortcuts.map().iter())
+                    .find(|e| e.0 == text)
+                    .map(|e| e.1.clone())
+            }
             _ => self.style.value(setting),
         }
     }

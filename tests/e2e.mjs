@@ -4243,6 +4243,72 @@ try {
   /** where the centre of a control of the panel is, after the panel has scrolled it into view (a finger or a pen scrolls it by hand) */
   const pfAt = async sel => { await pg.locator(sel).scrollIntoViewIfNeeded(); return center(pg, sel); };
   const pfAria = async () => pg.evaluate("document.querySelector('[data-testid=\"d2-prefs\"]').getAttribute('aria-label')");
+  await step("keys (arch-std-06): a letter typed in the SMILES field, the label field or the element field changes nothing on the canvas; with Single-key shortcuts off N on the canvas does nothing and Ctrl+Z still undoes; a key is moved in its field of the Keys part and works; a conflict is refused in words; a finger and a pen draw as before", async () => {
+    const doc = () => pg.evaluate("window.MZDRAW.save('mzdraw')"), toolNow = () => pg.evaluate("JSON.parse(window.MZDRAW.state()).tool");
+    const openPrefs = async () => { await pg.focus('[data-testid="d2-prefs"]'); await pg.keyboard.press("Enter"); await until(pg, `!document.getElementById("d2-fly-prefs").hidden`); };
+    const closePrefs = async () => { await pg.keyboard.press("Escape"); await until(pg, `document.getElementById("d2-fly-prefs").hidden`); };
+    await pg.evaluate("window.MZDRAW.set_style('mzlab')");
+    await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "bond:1");
+    await pg.mouse.click(cx, cy); await want(pg, { atoms: 2, bonds: 1 });
+    await tool(pg, "select"); await pg.mouse.move(cx, cy, { steps: 2 });         // the pointer over the first atom: a letter on the canvas would set its element
+    const start = await doc();
+    // a letter typed in a field is the field's: the canvas has no focus, nothing changes there and no tool is picked
+    for (const field of ["#d2-text", "#d2-label", "#d2-element"]) {
+      await reveal(pg, field); await pg.focus(field); await pg.keyboard.type("N1w"); await frames(pg);
+      eq(await doc(), start, field); eq(await toolNow(), "select", field);
+      await pg.fill(field, "");
+    }
+    // on the canvas the same letter is the shortcut: the atom under the pointer becomes a nitrogen; undone
+    await pg.focus("#d2-canvas"); await pg.mouse.move(cx + 1, cy, { steps: 2 }); await pg.keyboard.press("n"); await frames(pg);
+    assert((await doc()) !== start, "N on the canvas sets the element"); await pg.keyboard.press("Control+z"); eq(await doc(), start);
+    // keyboard: the switch in the Keys part of the Preferences, by its focus and Space
+    await openPrefs();
+    await pg.focus("#d2-keys-single"); eq(await pg.isChecked("#d2-keys-single"), true); await pg.keyboard.press("Space"); await frames(pg);
+    eq(await pg.isChecked("#d2-keys-single"), false); eq(await pg.evaluate("window.MZDRAW.get('shortcuts.single_keys')"), "false");
+    await pg.evaluate("document.getElementById('d2-keys-list').open = true"); await shot(pg, "arch-std-06-keys");
+    await closePrefs();
+    // off: N, 1 and W on the canvas do nothing; Ctrl+Z still undoes; the Alt chord still sprouts
+    await pg.focus("#d2-canvas"); await pg.mouse.move(cx, cy, { steps: 2 });
+    for (const k of ["n", "1", "w", "e"]) { await pg.keyboard.press(k); await frames(pg); eq(await doc(), start, k); eq(await toolNow(), "select", k); }
+    await pg.keyboard.press("Alt+o"); await want(pg, { atoms: 3, bonds: 2 });
+    await pg.keyboard.press("Control+z"); await want(pg, { atoms: 2, bonds: 1 }); eq(await doc(), start);
+    // a finger and a pen are no keys: they draw as before with the shortcuts of one key off
+    await tool(pg, "bond:1");
+    const cdp = await pg.context().newCDPSession(pg);
+    const pen = (type, x, y) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+    await pen("mouseMoved", cx + 200, cy + 120); await pen("mousePressed", cx + 200, cy + 120); await pen("mouseReleased", cx + 200, cy + 120);
+    await want(pg, { atoms: 4, bonds: 2 });
+    await hold(pg, 800);                                                    // a finger right after a pen is a resting palm
+    await pg.touchscreen.tap(cx - 200, cy + 120); await want(pg, { atoms: 6, bonds: 3 });
+    await pg.keyboard.press("Control+z"); await pg.keyboard.press("Control+z"); eq(await doc(), start);
+    await tool(pg, "select");
+    // mouse: the switch back on with a click; the key of nitrogen moved in its field
+    await openPrefs();
+    await pg.click("#d2-keys-single"); eq(await pg.evaluate("window.MZDRAW.get('shortcuts.single_keys')"), "true");
+    await pg.evaluate("document.getElementById('d2-keys-list').open = true");
+    const N = '[id="d2-key-element.N"]'; eq(await pg.inputValue(N), "N");
+    await pg.fill(N, "ctrl+alt+n"); await pg.press(N, "Tab"); await frames(pg);
+    eq(await pg.inputValue(N), "Ctrl+Alt+N"); eq(await pg.evaluate("window.MZDRAW.get('shortcuts.keys.element.N')"), "Ctrl+Alt+N");
+    // a conflict is refused in words, with the chord, and nothing changes: V and C on the select tool would leave carbon without a key
+    const V = '[id="d2-key-tool.select"]';
+    await pg.fill(V, "V C"); await pg.press(V, "Tab"); await frames(pg);
+    eq(await pg.getAttribute(V, "aria-invalid"), "true");
+    eq(await pg.innerText("#d2-prefs-note"), await pg.evaluate("I18N.t('error.draw2.shortcut', { key: 'C' })"));
+    eq(await pg.evaluate("window.MZDRAW.get('shortcuts.keys.tool.select')"), "V");
+    await shot(pg, "arch-std-06-keys-refused");
+    await closePrefs();
+    // the moved key works on the canvas, the old one does nothing; the settings file holds the map
+    await pg.focus("#d2-canvas"); await pg.mouse.move(cx, cy, { steps: 2 });
+    await pg.keyboard.press("n"); await frames(pg); eq(await doc(), start);
+    await pg.keyboard.press("Control+Alt+n"); await frames(pg);
+    eq(JSON.parse(await doc()).atoms.map(a => a.el).sort().join(""), "CN");
+    eq(JSON.parse(await pg.evaluate("window.MZDRAW.save('settings')")).shortcuts, { map: { "Ctrl+Alt+N": "element.N", N: "" } });
+    // back to the defaults: the section leaves the settings file
+    await pg.evaluate("window.MZDRAW.set('shortcuts.keys.element.N=N')");
+    assert(!(await pg.evaluate("window.MZDRAW.save('settings')")).includes("shortcuts"), "the default keys write no section");
+    await pg.keyboard.press("Control+z"); eq(await doc(), start);
+    await tool(pg, "clear");
+  });
   await step("preferences by keyboard: the gear in the File palette opens the panel without blocking the canvas, atom colours toggle to the golden pictures, Escape closes and gives the focus back; the panel is built from the schema", async () => {
     await pfOpenDoc();
     await pfSame(pfGold[0].out.svg, "the default colours");

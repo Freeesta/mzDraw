@@ -25,7 +25,7 @@ Routes: **field** (a request field, a `commands` item, an `out`), **ops** (the p
 | `save_notes`, `cip_notes`, `maps_lost`, `colours_lost`, `captions_lost` | field | the `lost` list of `draw-result/1`, `out: loss:FORMAT` |
 | `png_plan`, `png_finish`, `context_png_plan`, `context_png_finish` | page-only | a PNG is rasterised by the browser; PNG from the CLI is gated and not built here |
 | `styles`, `set_style`, `set_style_stored`, `style` | field | `style`, `out: settings` |
-| `set`, `get`, `reset_group`, `choice`, `export_settings`, `theme_attr`, `settings_schema` | field | `set`, `out: settings`, the `set` rows of `out: schema` (every setting, with its words, bounds and default) |
+| `set`, `get`, `reset_group`, `choice`, `export_settings`, `theme_attr`, `settings_schema`, `shortcuts` | field | `set`, `out: settings`, `out: shortcuts` (the commands and the chords that reach them now), the `set` rows of `out: schema` (every setting, with its words, bounds and default) |
 | `props`, `copy_values`, `toggle_line`, `set_lines` | field, ops | `props` (also with `text`), op `atom.cap` |
 | `set_colour`, `set_map`, `set_data`, `annotate`, `text_style` | ops | `colour`, `atom.set`, `atom.data`, `atom.ann`, `obj.set` with `runs` |
 | `colour_palette`, `labels`, `hotkeys`, `ann_schema`, `ann_levels` | page-only | static lists the page paints (picker, label tool, help, the fields of an annotation). `ann_schema` and `ann_levels` have value for an agent that annotates (the scales and levels `atom.ann` accepts): not built here, a candidate for an `out` of its own |
