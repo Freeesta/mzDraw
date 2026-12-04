@@ -127,6 +127,7 @@ The replay request (`mzlab-cli mol draw`) is one JSON object whose fields and `e
 
 | section | key | type | meaning |
 |---|---|---|---|
+| request | `open` | string | a saved `mzdraw/1` document opened in place of the empty drawing, as the page opens one: the same bytes, with its ids, the counter `next` of its ids and the fields this version does not know, and nothing in the log (a text that is not such a document is refused with its key); read before `import`, which is added to it. `import` of the same text adds the drawing through operations instead: the counter starts again after the highest id and the unknown fields are left out |
 | request | `import` | string | a structure text to start from: `mzdraw/1` JSON, a molfile or a SMILES |
 | request | `import_base64` | string | the bytes of a file to start from in base64 (a binary CDX, or a PNG or PDF saved by mzDraw), read after `import` |
 | request | `paste` | string | a structure text pasted as the page pastes it, after `commands`: at the view centre when that place is free, else at the nearest free place to its right and below |

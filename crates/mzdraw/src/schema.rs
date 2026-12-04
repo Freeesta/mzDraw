@@ -583,6 +583,7 @@ const fn r(
 /// The fields of the replay request, then the arms of `expect`: what `replay::replay` reads. A field outside the table is an invalid
 /// request (`error.draw2.requestField`), an arm outside it too (`error.draw2.expect`).
 pub const REQUEST: &[RequestSpec] = &[
+    r("request", "open", "string", "a saved `{doc}` document opened in place of the empty drawing, as the page opens one: the same bytes, with its ids, the counter `next` of its ids and the fields this version does not know, and nothing in the log (a text that is not such a document is refused with its key); read before `import`, which is added to it. `import` of the same text adds the drawing through operations instead: the counter starts again after the highest id and the unknown fields are left out"),
     r("request", "import", "string", "a structure text to start from: `{doc}` JSON, a molfile or a SMILES"),
     r("request", "import_base64", "string", "the bytes of a file to start from in base64 (a binary CDX, or a PNG or PDF saved by {name}), read after `import`"),
     r("request", "paste", "string", "a structure text pasted as the page pastes it, after `commands`: at the view centre when that place is free, else at the nearest free place to its right and below"),

@@ -301,7 +301,7 @@ fn field_fits(key: &str, v: &Value) -> bool {
         return true;
     }
     match key {
-        "import" | "import_base64" | "paste" | "out" | "command" => v.is_string(),
+        "open" | "import" | "import_base64" | "paste" | "out" | "command" => v.is_string(),
         "report" | "dry_run" => v.is_boolean(),
         "id" => v.is_string() || v.is_i64() || v.is_u64(),
         "style" => v.is_string() || v.is_object(),
