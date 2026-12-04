@@ -101,6 +101,7 @@ impl Editor {
                 "digest",
                 "schema",
                 "save-plans",
+                "buttons",
                 "steps",
                 "tptable",
                 "tptable-csv",
