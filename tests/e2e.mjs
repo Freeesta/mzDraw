@@ -81,7 +81,9 @@ async function context(browser, opts, init = null, arg = undefined) {
   if (init) await ctx.addInitScript(init, arg);
   const pg = await ctx.newPage();
   pg.on("pageerror", e => errs.push(["pageerror", String(e)]));
-  pg.on("console", m => { if (m.type() === "error") errs.push(["console.error", m.text()]); });
+  // an error of the console, and the warning of the catalog for a text it does not hold (web/i18n.js): a page that asks for a
+  // missing text shows its key to the reader
+  pg.on("console", m => { if (m.type() === "error" || (m.type() === "warning" && m.text().startsWith("i18n: missing key"))) errs.push(["console." + m.type(), m.text()]); });
   pg.on("response", r => { if (r.status() >= 400) errs.push(["http " + r.status(), r.url()]); });
   pg.on("requestfailed", r => errs.push(["requestfailed", r.url()]));
   await pg.goto(base);
