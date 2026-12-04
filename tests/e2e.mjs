@@ -2990,6 +2990,34 @@ try {
     } finally { await t.ctx.close(); }
   });
 
+  await step("style palette: no row is wider than the palette: with Your own values open (by mouse, by keyboard, by a finger and by a pen) no side palette scrolls sideways, and a list brought into view leaves the names of the rows in view", async () => {
+    const MORE = "#d2-style-more", SUMMARY = MORE + " > summary";
+    // the side palettes whose content is wider than they are (each would scroll sideways)
+    const sideways = p => p.evaluate(() => [...document.querySelectorAll(".pal.side > details")].filter(d => d.scrollWidth > d.clientWidth).map(d => /** @type {HTMLElement} */ (d.parentElement).dataset.pal));
+    // the widest list of the palette brought into view: how far the palette went sideways to show it, and whether the list ends inside the palette
+    const lens = p => p.evaluate(() => { const e = /** @type {HTMLElement} */ (document.getElementById("d2-style-display.lens")), d = /** @type {HTMLElement} */ (e.closest(".pal.side > details")); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(), box = d.getBoundingClientRect(); return [d.scrollLeft, r.right <= box.left + d.clientLeft + d.clientWidth + 0.5 && r.width > 40]; });
+    const open = p => until(p, `document.querySelector("${MORE}").open`), shut = p => until(p, `!document.querySelector("${MORE}").open`);
+    const holds = async (p, how) => { eq(await sideways(p), [], how); eq(await lens(p), [0, true], how); };
+    const mouse = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+    try {
+      const p = mouse.pg;
+      eq(await sideways(p), [], "as the page opens");
+      await p.click(SUMMARY); await open(p); await holds(p, "mouse");
+      await shotEl(p, '.pal.side[data-pal="style"]', "style-palette-no-sideways-scroll");
+      await p.click(SUMMARY); await shut(p);
+      await p.focus(SUMMARY); await p.keyboard.press("Enter"); await open(p); await holds(p, "keyboard");
+    } finally { await mouse.ctx.close(); }
+    const touch = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, hasTouch: true });
+    try {
+      const p = touch.pg, mid = async () => { await p.locator(SUMMARY).scrollIntoViewIfNeeded(); const b = await p.locator(SUMMARY).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+      await p.touchscreen.tap(...await mid()); await open(p); await holds(p, "touch");
+      await p.touchscreen.tap(...await mid()); await shut(p);
+      const [x, y] = await mid(), cdp = await touch.ctx.newCDPSession(p);
+      const pen = (type, buttons) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+      await pen("mouseMoved", 0); await pen("mousePressed", 1); await pen("mouseReleased", 0);
+      await open(p); await holds(p, "pen");
+    } finally { await touch.ctx.close(); }
+  });
   await step("style: the pathway fields hold their defaults, are set by touch and by keyboard, and a value out of bounds is refused with its key", async () => {
     const t = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, hasTouch: true });
     try {

@@ -29,6 +29,8 @@ button[aria-pressed="true"] { background: var(--mzd-accent-soft); color: var(--f
 .field { display: flex; align-items: center; gap: 4px; }
 .field select { min-height: 32px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; font: inherit; }
 .field select:focus-visible { outline: 2px solid var(--mzd-focus); outline-offset: 1px; }
+/* a list in a side palette is never wider than the room its row has: its longest word would otherwise push the row past the palette, which then scrolls sideways and cuts the names of the rows (a native list shortens what it shows; the open list has every word in full). WebKit counts the words of a shortened list as content that sticks out of it, and scrolls sideways by that much: `contain: paint` keeps them inside the list. */
+.pal.side .field select { min-width: 0; contain: paint; }
 .field input { min-height: 28px; padding: 2px 6px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; font: inherit; }
 #d2-style-fields .field { justify-content: space-between; margin: 4px 0; }
 #d2-style-fields .field span { flex: 1; }
