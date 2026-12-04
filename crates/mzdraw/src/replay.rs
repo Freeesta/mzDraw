@@ -74,7 +74,7 @@ enum ViewStep {
     Zoom(f64, f64, f64),
     Pan(f64, f64),
     Fit(f64, f64),
-    /// One notch of the wheel at a point: x, y, delta.
+    /// A wheel event at a point: x, y, delta in pixels (100 or more is one notch, less is that part of one).
     Wheel(f64, f64, f64),
     /// A view command of the page (`page::VIEW_COMMANDS`).
     Command(&'static str),

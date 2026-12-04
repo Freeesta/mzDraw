@@ -249,10 +249,12 @@ pub fn pan(dx: f64, dy: f64) -> u32 {
     act(|e| e.pan(dx, dy))
 }
 
-/// One notch of the wheel at a point of the canvas (`Editor::wheel`): the module chooses the factor.
+/// A wheel event at a point of the canvas (`Editor::wheel_event`): `delta` is `WheelEvent.deltaY` and `mode` its `deltaMode`
+/// (0 pixels, 1 lines, 2 pages). The module chooses the factor from how far the wheel went: a whole notch, or the part of one
+/// that a trackpad sends; an event with no vertical movement changes nothing.
 #[wasm_bindgen]
-pub fn wheel(x: f64, y: f64, delta: f64) -> u32 {
-    act(|e| e.wheel(x, y, delta))
+pub fn wheel(x: f64, y: f64, delta: f64, mode: u32) -> u32 {
+    act(|e| e.wheel_event(x, y, delta, mode))
 }
 
 /// A view command of the page (`zoom-in`, `zoom-out`, `fit`; `Editor::view_command`): flags, or -1 when `name` is no view command.

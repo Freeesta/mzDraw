@@ -64,14 +64,82 @@ fn the_wheel_zooms_in_when_pushed_away_and_out_otherwise_about_the_pointer() {
     a.wheel(120.0, 80.0, 100.0);
     b.zoom(120.0, 80.0, 1.0 / WHEEL);
     assert_eq!(a.view, b.view);
-    // a delta of nothing zooms out, as the page did; a point that is no number changes nothing
-    let (mut a, mut b) = (drawn(), drawn());
-    a.wheel(1.0, 1.0, 0.0);
-    b.zoom(1.0, 1.0, 1.0 / WHEEL);
-    assert_eq!(a.view, b.view);
+    // a point that is no number changes nothing
     let view = a.view;
     assert_eq!(a.wheel(f64::NAN, 1.0, -1.0), 0);
     assert_eq!(a.view, view);
+}
+
+#[test]
+fn a_wheel_event_with_no_vertical_movement_changes_nothing() {
+    // a sideways swipe on a trackpad arrives with a vertical delta of 0: before this rule it zoomed out, one step per event
+    let mut a = drawn();
+    let view = a.view;
+    for mode in [0, 1, 2] {
+        assert_eq!(a.wheel_event(120.0, 80.0, 0.0, mode), 0);
+        assert_eq!(a.wheel_event(120.0, 80.0, -0.0, mode), 0);
+        assert_eq!(a.wheel_event(120.0, 80.0, f64::NAN, mode), 0);
+    }
+    assert_eq!(a.wheel(120.0, 80.0, 0.0), 0);
+    assert_eq!(a.view, view);
+}
+
+#[test]
+fn the_small_events_of_a_trackpad_add_up_to_the_notches_of_a_wheel() {
+    let close = |a: &Editor, b: &Editor| {
+        let (v, w) = (a.view, b.view);
+        (v.scale / w.scale - 1.0).abs() < 1e-9
+            && (v.ox - w.ox).abs() < 1e-6
+            && (v.oy - w.oy).abs() < 1e-6
+    };
+    // one swipe of 300 pixels, as sixty events of 5: three notches, not sixty
+    let (mut pad, mut wheel) = (drawn(), drawn());
+    for _ in 0..60 {
+        assert_ne!(pad.wheel(120.0, 80.0, -5.0), 0);
+    }
+    for _ in 0..3 {
+        wheel.wheel(120.0, 80.0, -100.0);
+    }
+    assert!(
+        close(&pad, &wheel),
+        "sixty events of 5 pixels are three notches"
+    );
+    // and back: the same distance the other way is the first view again
+    for _ in 0..40 {
+        pad.wheel(120.0, 80.0, 7.5);
+    }
+    assert!(
+        close(&pad, &drawn()),
+        "the same distance back is the first view"
+    );
+    // an event of more than a notch is one notch (a wheel that reports 120 or 300 a notch zooms as before)
+    for big in [-120.0, -300.0, -1e9, f64::NEG_INFINITY] {
+        let (mut a, mut b) = (drawn(), drawn());
+        a.wheel(120.0, 80.0, big);
+        b.zoom(120.0, 80.0, WHEEL);
+        assert_eq!(a.view, b.view, "{big}");
+    }
+}
+
+#[test]
+fn a_notch_is_three_lines_or_one_page() {
+    // a browser that counts the wheel in lines sends 3 a notch, one that counts in pages sends 1
+    for (delta, mode) in [(-3.0, 1), (-1.0, 2), (-100.0, 0), (-100.0, 7)] {
+        let (mut a, mut b) = (drawn(), drawn());
+        a.wheel_event(120.0, 80.0, delta, mode);
+        b.zoom(120.0, 80.0, WHEEL);
+        assert_eq!(a.view, b.view, "{delta} in mode {mode}");
+        a.wheel_event(120.0, 80.0, -delta, mode);
+        b.zoom(120.0, 80.0, 1.0 / WHEEL);
+        assert_eq!(a.view, b.view, "{delta} in mode {mode}, back");
+    }
+    // one line of three is a third of a notch
+    let (mut a, mut b) = (drawn(), drawn());
+    for _ in 0..3 {
+        a.wheel_event(120.0, 80.0, -1.0, 1);
+        b.wheel(120.0, 80.0, -100.0 / 3.0);
+    }
+    assert_eq!(a.view, b.view);
 }
 
 #[test]
