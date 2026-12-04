@@ -3436,7 +3436,8 @@ try {
     const cdp = await ctx.newCDPSession(pg);
     const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ id: 1, x, y })) });
     const K = id => pg.evaluate(sel => document.querySelector(sel)?.querySelector(".k")?.textContent ?? null, item(id));
-    await tool(pg, "clear"); await tool(pg, "ring:6a"); await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 6, bonds: 6 }); await tool(pg, "select");
+    // (the step before ended with a pen: a finger right after a pen is a resting palm, so the tap waits)
+    await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "ring:6a"); await hold(pg, 800); await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 6, bonds: 6 }); await tool(pg, "select");
     await pg.evaluate("window.MZDRAW.set('shortcuts.keys.tool.charge.plus=Ctrl+Alt+P')");
     const atom = await rightmost(pg);
     // a pen first (a finger right after a pen is a resting palm): its barrel button on the atom
