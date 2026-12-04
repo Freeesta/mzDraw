@@ -914,3 +914,41 @@ fn the_menu_of_a_bond_offers_the_fused_rings_and_the_repeat_of_a_bond_command() 
         "the last command is one of atoms"
     );
 }
+
+#[test]
+fn every_item_of_the_hover_key_commands_is_worded_in_the_catalog_of_the_page() {
+    let lang = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/lang/mzdraw.js"),
+    )
+    .unwrap();
+    // the English catalog as (key, text) pairs: the lines `"key": "text",`
+    let catalog: std::collections::BTreeMap<String, String> = lang
+        .lines()
+        .filter_map(|l| {
+            let l = l.trim().trim_end_matches(',');
+            let (k, v) = l.split_once("\": \"")?;
+            Some((
+                k.strip_prefix('"')?.to_string(),
+                v.strip_suffix('"')?.to_string(),
+            ))
+        })
+        .collect();
+    let texts = mzdraw::hotkeys::menu_texts();
+    // the group, 13 items of an atom, 7 of a bond, Repeat; no id twice
+    assert_eq!(texts.len(), 22);
+    let mut ids: Vec<&str> = texts.iter().map(|t| t.0.as_str()).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), texts.len());
+    // the page words an item by `draw2.ctx.<id>`: the key is there, and its text is the text the module gives for the same item
+    // (the menu of a request, which has no catalog, and the menu of the page say the same)
+    for (id, text) in &texts {
+        let key = format!("draw2.ctx.{id}");
+        assert_eq!(catalog.get(&key), Some(text), "{key}");
+    }
+    // and the catalog holds no entry of this family for an item that is not in the menus
+    let family: Vec<&String> = (catalog.keys())
+        .filter(|k| k.starts_with("draw2.ctx.hot."))
+        .collect();
+    assert_eq!(family.len(), texts.len(), "{family:?}");
+}
