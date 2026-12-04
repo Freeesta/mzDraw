@@ -3,6 +3,7 @@
 # wasm-bindgen --target web, wasm-opt -O3 with the flags mzLab uses for its modules, then the size gate tools/wasm_cap.sh). The module
 # holds no path of the build machine, so two machines give the same bytes for the same commit; its SHA-256 is printed.
 # Also writes target/pkg-node (wasm-bindgen --target nodejs of the same build) for the parity test tests/parity.mjs.
+# Every file the page asks for carries the version of the build in its address (tools/site_version.sh).
 # The site that is tested (ci.yml) is the site that is published (pages.yml): both run this script.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd); cd "$root"
@@ -23,6 +24,7 @@ wasm-bindgen --target nodejs --no-typescript --out-dir target/pkg-node "$raw"
 # Never the relaxed SIMD proposal or --traps-never-happen: the results must be the same bytes everywhere.
 wasm-opt -O3 --low-memory-unused --reorder-functions --strip-producers -o site/pkg/mzdraw_wasm_bg.wasm site/pkg/mzdraw_wasm_bg.wasm
 touch site/.nojekyll
+tools/site_version.sh site       # after the last file of the site is there: the version is a digest of them all
 # (the second line: a cargo home reached through a link is written under another name than the one mapped; whatever stands before
 # the two folders cargo keeps its sources in must be the mapped name)
 if grep -a -q -F -e "$cargo_home" -e "$root" site/pkg/*.wasm; then echo "build_site: the module holds a path of this machine ($cargo_home or $root)" >&2; exit 1; fi

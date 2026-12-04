@@ -65,6 +65,8 @@ jobs:
           echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps --only-shell chromium
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium
+      - name: Every file the page asks for carries the version of the build (tools/site_version.sh)
+        run: node tests/site_version.mjs
       - name: e2e of the built page
         run: node tests/e2e.mjs
       - name: Chromium's PDF viewer opens the PDFs
