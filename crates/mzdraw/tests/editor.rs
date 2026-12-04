@@ -210,6 +210,52 @@ fn import_and_export_go_through_the_record() {
     assert_eq!(third.doc().atoms.len(), 2);
 }
 
+/// A drawing saved, cleared and added again in one session: the ids of the new part start at the next free id, so they grow by the
+/// size of the drawing each round. They used to be added whole to the last id in use, which doubled them each round until the
+/// id limit refused the drawing ("That identifier is already in use, or too large.") after some thirty rounds.
+#[test]
+fn a_document_added_again_and_again_keeps_its_ids_small() {
+    let mut e = Editor::default();
+    e.import("CCO").unwrap();
+    let first = e.doc().to_json();
+    for round in 0..40 {
+        let saved = e.doc().to_json();
+        e.clear();
+        e.import(&saved)
+            .unwrap_or_else(|k| panic!("round {round}: {k}"));
+        assert_eq!(e.doc().atoms.len(), 3);
+    }
+    let d = e.doc();
+    let ids: Vec<u32> = (d.atoms.iter().map(|a| a.id))
+        .chain(d.bonds.iter().map(|b| b.id))
+        .collect();
+    let (low, high) = (*ids.iter().min().unwrap(), *ids.iter().max().unwrap());
+    assert_eq!(high - low, 4, "the five ids stay next to one another");
+    assert_eq!(d.next, 6 + 40 * 5, "five new ids per round, no doubling");
+    // a document with small ids is placed as it always was: after the last id in use
+    let mut fresh = Editor::default();
+    fresh.import("O").unwrap();
+    fresh.import(&first).unwrap();
+    let ids: Vec<u32> = fresh.doc().atoms.iter().map(|a| a.id).collect();
+    assert_eq!(ids, [1, 2, 3, 4]);
+    // ids that start above the last id in use are kept as they are (a saved drawing opened by Add on an empty canvas)
+    let high_ids = first
+        .replace("\"id\":", "\"id\":70")
+        .replace("\"a\":", "\"a\":70")
+        .replace("\"b\":", "\"b\":70")
+        .replace("\"next\":6", "\"next\":706");
+    let mut empty = Editor::default();
+    empty.import(&high_ids).unwrap();
+    let ids: Vec<u32> = empty.doc().atoms.iter().map(|a| a.id).collect();
+    assert_eq!(ids, [701, 702, 703]);
+    // the pasted copy of that drawing goes right after it, and the undo takes exactly the copy away
+    empty.paste(Some(&high_ids));
+    let ids: Vec<u32> = empty.doc().atoms.iter().map(|a| a.id).collect();
+    assert_eq!(ids, [701, 702, 703, 706, 707, 708]);
+    empty.undo();
+    assert_eq!(empty.doc().to_json(), high_ids);
+}
+
 #[test]
 fn the_svg_is_the_display_list_without_the_overlay() {
     let mut e = Editor::default();
