@@ -6,6 +6,6 @@ Seen from the CLI: `{"import":"[Na+].[O-]C(C)=O","out":"molfile"}`, then `{"impo
 
 **The fix.** A median within `SCALE_NOISE` (0.0003: twice what the rounding of 4 decimals can do to a bond of 1) of 1 is taken for 1 and nothing is scaled. A file at any other scale (a molfile in angstrom, a CDXML in points) is scaled as before.
 
-**Tests.** `crates/mzdraw/tests/import_scale.rs` (four drawings through molfile, V3000, KET and CML ten times: every coordinate stays; a molfile with bonds of 1.5 is still scaled; the first test failed before the fix). Golden parity wasm == native: the new file `tests/data/log/import-scale.json` (two cases, blessed by command; no other golden changed).
+**Tests.** `crates/mzdraw/tests/import_scale.rs` (four drawings through molfile, V3000, KET and CML ten times: every coordinate stays; a molfile with bonds of 1.5 is still scaled; the first test failed before the fix). Golden parity wasm == native: the new file `tests/data/log/import-scale.json` (two cases, blessed by command; no other golden changed). The fidelity reference `tests/data/fidelity/maps.json` is rerun by its tool (`tools/fidelity/maps.py`, RDKit): the RXN text of one reaction of the 20 changes in a coordinate, so its hash changes; the maps RDKit reads are the same for all 20.
 
 Not built: an SDF file is one record per structure, placed side by side on reading, so it is not a place-for-place round trip (by design).
