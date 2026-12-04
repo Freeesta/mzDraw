@@ -3490,6 +3490,46 @@ try {
 
   ({ ctx, pg, cx, cy } = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, colorScheme: "dark" }));
   await setTheme(pg, "dark");       // the first visit is light whatever the system prefers: this step is the dark one, as a host sets it
+  await step("fields under a finger: where the main pointer is a finger every field has text of 16 px (an iPhone enlarges the page for a smaller one), reached by a tap, by a pen and by the keyboard; with a mouse the fields are as they were; nothing gets wider than its room", async () => {
+    // the text sizes of every field that takes text or shows a choice (a check box has no text)
+    const sizes = p => p.evaluate(() => [...document.querySelectorAll("input, select, textarea")].filter(e => !["checkbox", "radio", "file", "color"].includes(/** @type {HTMLInputElement} */ (e).type)).map(e => parseFloat(getComputedStyle(e).fontSize)));
+    const focused = p => p.evaluate(() => { const e = /** @type {HTMLElement} */ (document.activeElement); return [e.id, parseFloat(getComputedStyle(e).fontSize) >= 16, /** @type {VisualViewport} */ (window.visualViewport).scale]; });
+    const fits = p => p.evaluate(() => [document.documentElement.scrollWidth <= window.innerWidth, [...document.querySelectorAll(".pal.side .field")].filter(f => !f.querySelector("select")).every(f => f.scrollWidth <= f.clientWidth)]);   // (the rows of the lists are held by the step of the Style palette)
+    const FIELDS = "#d2-style-fields input";
+    const mouse = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+    try {
+      const all = await sizes(mouse.pg);
+      assert(all.length > 20 && all.every(s => s < 16), "with a mouse the fields keep their size");
+      eq(await mouse.pg.evaluate(`getComputedStyle(document.querySelector("${FIELDS}")).fontSize`), "14px");
+    } finally { await mouse.ctx.close(); }
+    const touch = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, hasTouch: true });
+    try {
+      const p = touch.pg, ids = await p.evaluate(`[...document.querySelectorAll("${FIELDS}")].slice(0, 3).map(e => e.id)`);
+      const all = await sizes(p);
+      assert(all.length > 20 && all.every(s => s >= 16), `a field under 16 px: ${Math.min(...all)}`);
+      eq(await fits(p), [true, true]);
+      const mid = async id => { const l = p.locator(`[id="${id}"]`); await l.scrollIntoViewIfNeeded(); const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+      // a finger: Your own values opened, then its first field
+      { const l = p.locator("#d2-style-more > summary"); await l.scrollIntoViewIfNeeded(); const b = await l.boundingBox(); await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await until(p, 'document.querySelector("#d2-style-more").open'); }
+      await p.touchscreen.tap(...await mid(ids[0])); eq(await focused(p), [ids[0], true, 1]);
+      // the keyboard: the next field
+      await p.keyboard.press("Tab"); eq(await focused(p), [ids[1], true, 1]);
+      // a pen
+      const [x, y] = await mid(ids[2]), cdp = await touch.ctx.newCDPSession(p);
+      const pen = (type, buttons) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+      await pen("mouseMoved", 0); await pen("mousePressed", 1); await pen("mouseReleased", 0);
+      eq(await focused(p), [ids[2], true, 1]);
+      await shotEl(p, '.pal.side[data-pal="style"]', "ios-no-focus-zoom");
+    } finally { await touch.ctx.close(); }
+    // a phone: the same, and the page is not wider than the window
+    const phone = await context(browser, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    try {
+      const all = await sizes(phone.pg);
+      assert(all.length > 20 && all.every(s => s >= 16), `a field under 16 px on a phone: ${Math.min(...all)}`);
+      eq((await fits(phone.pg))[0], true);
+    } finally { await phone.ctx.close(); }
+  });
+
   await step("context menu, dark: the colours come from the page's variables", async () => {
     await ring(pg, cx, cy);
     const { atom } = await firstLine(pg);
