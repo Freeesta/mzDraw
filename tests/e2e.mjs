@@ -1974,6 +1974,28 @@ try {
     await key("m"); eq(await pg.getAttribute(toggle, "aria-pressed"), "false");
     await pg.mouse.click(cx + 300, cy + 200); await want(pg, { selected: 0 });
   });
+  await step("the turn keys as a Mac types them: Option+[ and Option+] type curly quotes; the page sends the typed key and the physical key, and the selection turns by 15 degrees each way as with the US keys", async () => {
+    const atoms = async () => JSON.parse(await pg.evaluate("window.MZDRAW.save('mzdraw')")).atoms.flatMap(p => [p.x, p.y]);
+    const live = () => pg.innerText("#d2-live"), say = what => pg.evaluate(`I18N.t("draw2.announce.rotated", { what: ${JSON.stringify(what)} })`);
+    const near = (a, b, tol, what) => assert(a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < tol), `${what}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`);
+    // a key press as macOS reports it: the typed character, the physical code, Option held; true when the page did not cancel it
+    const press = (key, code, mods = {}) => pg.evaluate(([key, code, mods]) => document.getElementById("d2-canvas").dispatchEvent(new KeyboardEvent("keydown", { key, code, altKey: true, bubbles: true, cancelable: true, ...mods })), [key, code, mods]);
+    await tool(pg, "clear"); await tool(pg, "ring:6a"); await pg.mouse.click(cx, cy); await want(pg, { atoms: 6, bonds: 6 });
+    await tool(pg, "select"); await pg.focus("#d2-canvas"); await pg.keyboard.press("Control+a"); await want(pg, { selected: 12 });
+    const start = await atoms();
+    // the US keys, by the keyboard itself: where one turn each way ends
+    await pg.keyboard.press("Alt+["); const left = await atoms(); await pg.keyboard.press("Alt+]"); await pg.keyboard.press("Alt+]"); const right = await atoms();
+    await pg.keyboard.press("Alt+["); near(await atoms(), start, 5e-4, "back at the start");
+    // Option+[ types a left curly quote, Option+] a right one: the same turns, said the same way, and the key is taken (not left to the browser)
+    eq(await press("\u201c", "BracketLeft"), false); near(await atoms(), left, 5e-4, "Option+[ turns counter-clockwise");
+    eq(await live(), await say("15 counter-clockwise"));
+    eq(await press("\u2018", "BracketRight"), false); eq(await press("\u2018", "BracketRight"), false); near(await atoms(), right, 5e-4, "Option+] turns clockwise");
+    eq(await live(), await say("15 clockwise"));
+    eq(await press("\u201d", "BracketLeft", { shiftKey: true }), false); near(await atoms(), start, 5e-4, "with Shift (a closing quote) the key is still the turn key");
+    // the same characters without Option are not the turn keys: nothing moves
+    eq(await press("\u201c", "BracketLeft", { altKey: false }), true); near(await atoms(), start, 1e-9, "no Option, no turn");
+    await pg.keyboard.press("Escape");
+  });
   await step("display modes by touch: a finger opens the fields and chooses the words; the canvas, the SVG and the file follow", async () => {
     const pick = async (id, word) => { await pg.locator(`[id="d2-style-${id}"]`).selectOption(word); };
     pick.how = "touch";

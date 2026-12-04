@@ -201,6 +201,15 @@ pub fn key_name(key: &str, code: &str, mods: u32, symbols: bool) -> (String, u32
         }
         return (d.to_string(), mods);
     }
+    // the two bracket keys with Alt (the turn keys): Option on a Mac types a curly quote there, so the physical key says which
+    // bracket it is, as it does for the letters; a bracket or a brace the layout did type is kept as typed
+    if mods & ALT != 0 && !matches!(key, "[" | "]" | "{" | "}") {
+        match code {
+            "BracketLeft" => return ("[".to_string(), mods),
+            "BracketRight" => return ("]".to_string(), mods),
+            _ => {}
+        }
+    }
     match code.strip_prefix("Key") {
         Some(l) if mods & ALT != 0 && l.len() == 1 && l.as_bytes()[0].is_ascii_uppercase() => {
             (l.to_ascii_lowercase(), mods)
@@ -692,6 +701,43 @@ mod key_name_tests {
         assert_eq!(key_name("µ", "KeyM", ALT, true), ("m".to_string(), ALT));
         assert_eq!(key_name("m", "KeyM", 0, true), ("m".to_string(), 0));
         assert_eq!(key_name("M", "KeyM", SHIFT, true), ("M".to_string(), SHIFT));
+    }
+
+    #[test]
+    fn the_bracket_keys_with_alt_are_the_physical_keys() {
+        // a Mac: Option+[ types a left curly quote, Option+] a right one, with Shift the closing ones
+        for (typed, code, name) in [
+            ("\u{201c}", "BracketLeft", "["),
+            ("\u{2018}", "BracketRight", "]"),
+        ] {
+            assert_eq!(key_name(typed, code, ALT, false), (name.to_string(), ALT));
+        }
+        assert_eq!(
+            key_name("\u{201d}", "BracketLeft", ALT | SHIFT, false),
+            ("[".to_string(), ALT | SHIFT)
+        );
+        // a bracket or a brace the layout typed is kept (an Italian Mac types `[` with Option on that key; a layout may type `]` there)
+        assert_eq!(
+            key_name("[", "BracketLeft", ALT, false),
+            ("[".to_string(), ALT)
+        );
+        assert_eq!(
+            key_name("]", "BracketLeft", ALT, false),
+            ("]".to_string(), ALT)
+        );
+        assert_eq!(
+            key_name("{", "BracketLeft", ALT | SHIFT, false),
+            ("{".to_string(), ALT | SHIFT)
+        );
+        // without Alt the key is what it types (the step field and the proposal read `[` and `]`), and Ctrl keeps the typed key
+        assert_eq!(
+            key_name("\u{e8}", "BracketLeft", 0, false),
+            ("\u{e8}".to_string(), 0)
+        );
+        assert_eq!(
+            key_name("\u{201c}", "BracketLeft", ALT | CTRL, false),
+            ("\u{201c}".to_string(), ALT | CTRL)
+        );
     }
 
     #[test]
