@@ -97,7 +97,7 @@ fn the_page_holds_none_of_the_numbers() {
 
 #[test]
 fn a_typed_entry_is_read_by_the_module() {
-    use mzdraw::page::{typed_value, ARRANGE_FIELDS, GLOBAL_KEYS, LIMITS};
+    use mzdraw::page::{typed_value, ARRANGE_FIELDS, LIMITS};
     // a line of text is taken as typed; anything else loses the blanks around it; blanks alone are nothing
     assert_eq!(
         typed_value("text", " two words "),
@@ -118,11 +118,10 @@ fn a_typed_entry_is_read_by_the_module() {
     assert_eq!(limit("data.name"), 80);
     assert_eq!(limit("data.name"), mzdraw::doc::MAX_DATA.1);
     assert_eq!(ARRANGE_FIELDS, ["rotate", "scale"]);
-    assert_eq!(GLOBAL_KEYS, ["\\"]);
     let v: serde_json::Value = serde_json::from_str(&page_json()).unwrap();
     assert_eq!(v["limits"]["atom"], 3);
     assert_eq!(v["limits"]["data.name"], 80);
-    assert_eq!(v["global_keys"][0], "\\");
+    assert_eq!(v["global_keys"][0], "Backslash");
     // every symbol the module takes as an element fits the limit of its entry
     for el in ["C", "Cl", "Uue", "Og"] {
         assert!(el.chars().count() <= limit("atom"));
@@ -218,7 +217,67 @@ fn the_page_holds_no_input_rule() {
     ] {
         assert!(!page.contains(gone), "web/mzdraw.js still holds {gone}");
     }
-    for asked in ["ed.typed(", "LIMITS[kind]", "GLOBAL_KEYS.includes"] {
+    for asked in ["ed.typed(", "LIMITS[kind]", "ed.global_key("] {
         assert!(page.contains(asked), "web/mzdraw.js does not ask {asked}");
     }
+}
+
+#[test]
+fn the_global_keys_are_a_view_of_the_shortcut_table() {
+    use mzdraw::editor::{ALT, CTRL, SHIFT};
+    use mzdraw::page::GLOBAL_COMMANDS;
+    assert_eq!(GLOBAL_COMMANDS, ["palettes.hide"]);
+    for id in GLOBAL_COMMANDS {
+        assert!(
+            mzdraw::shortcuts::command(id).is_some(),
+            "{id} is a command of the table"
+        );
+    }
+    let mut e = Editor::default();
+    let keys = |e: &Editor| -> Vec<String> {
+        let v: serde_json::Value = serde_json::from_str(&e.page_json()).unwrap();
+        (v["global_keys"].as_array().unwrap().iter())
+            .map(|k| k.as_str().unwrap().to_string())
+            .collect()
+    };
+    // without a key map: the backslash, with or without Shift (a layout that shifts the sign), and nothing else
+    assert_eq!(keys(&e), ["Backslash"]);
+    assert_eq!(keys(&e), e.global_chords());
+    assert!(e.global_key("\\", 0) && e.global_key("\\", SHIFT));
+    for (k, m) in [
+        ("\\", CTRL),
+        ("\\", ALT),
+        ("a", 0),
+        ("h", CTRL | ALT),
+        ("Enter", 0),
+        ("", 0),
+    ] {
+        assert!(!e.global_key(k, m), "{k:?} {m}");
+    }
+    // the key map gives the command another chord: that chord is forwarded too, as the page names it (the letter in either case)
+    e.set("shortcuts.map.Ctrl+Alt+H=palettes.hide").unwrap();
+    assert_eq!(keys(&e), ["Backslash", "Ctrl+Alt+H"]);
+    assert!(
+        e.global_key("h", CTRL | ALT) && e.global_key("H", CTRL | ALT) && e.global_key("\\", 0)
+    );
+    assert!(!e.global_key("h", CTRL) && !e.global_key("h", 0));
+    // the forwarded key does what the command does: every palette is hidden, by the moved chord as by the default one
+    assert!(!e.layout.all_hidden);
+    e.key("h", CTRL | ALT);
+    assert!(e.layout.all_hidden);
+    e.key("\\", 0);
+    assert!(!e.layout.all_hidden);
+    // the map takes the backslash away from the command: it is no longer forwarded, the other chord still is
+    e.set("shortcuts.map.Backslash=").unwrap();
+    assert_eq!(keys(&e), ["Ctrl+Alt+H"]);
+    assert!(!e.global_key("\\", 0) && e.global_key("h", CTRL | ALT));
+    // back to the default
+    e.set("shortcuts.map.Backslash=default").unwrap();
+    e.set("shortcuts.map.Ctrl+Alt+H=default").unwrap();
+    assert_eq!(keys(&e), ["Backslash"]);
+    // the shortcuts of one key off: the backslash is one key, it is not forwarded; a chord with Ctrl or Alt would be
+    e.set("shortcuts.single_keys=false").unwrap();
+    assert!(!e.global_key("\\", 0));
+    e.set("shortcuts.map.Ctrl+Alt+H=palettes.hide").unwrap();
+    assert!(e.global_key("h", CTRL | ALT));
 }

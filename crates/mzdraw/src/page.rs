@@ -27,9 +27,10 @@ pub const LIMITS: [(&str, usize); 7] = [
     ("data.name", crate::doc::MAX_DATA.1),
     ("ann.identifier", 200),
 ];
-/// The keys the page forwards to `Editor::key` from anywhere on the page that is no text entry, not only from the canvas: the key
-/// that hides every palette.
-pub const GLOBAL_KEYS: [&str; 1] = ["\\"];
+/// The commands of the shortcut table (`shortcuts::COMMANDS`) whose keys the page forwards to `Editor::key` from anywhere on the
+/// page that is no text entry, not only from the canvas: hiding every palette. Their keys are those of the table as the settings
+/// have it now (`Shortcuts::chords`): a key map that moves the command moves the key.
+pub const GLOBAL_COMMANDS: [&str; 1] = ["palettes.hide"];
 /// The typed entries that run a command on the selection (the module says what it did, or why not); the others pick a tool.
 pub const ARRANGE_FIELDS: [&str; 2] = ["rotate", "scale"];
 
@@ -94,9 +95,53 @@ impl Editor {
     }
 }
 
-/// `page/1`: `{"format","zoom":{"in","out","wheel"},"view_commands":[name],"autosave_ms","settings_ms","limits":{entry:characters},
-/// "global_keys":[key],"arrange_fields":[entry]}`.
+impl Editor {
+    /// The chords that reach a global command now, as texts (`Backslash`, `Ctrl+Alt+H`): a view of `Shortcuts::chords`.
+    pub fn global_chords(&self) -> Vec<String> {
+        (GLOBAL_COMMANDS.iter())
+            .filter_map(|id| crate::shortcuts::command(id))
+            .flat_map(|c| self.shortcuts.chords(c))
+            .collect()
+    }
+
+    /// Whether a key pressed outside the canvas (`key` as the page names it, the modifier bits) is one the page forwards to
+    /// `Editor::key`: a chord that reaches a global command now. A chord the map took away from the command, and any key while
+    /// the shortcuts of one key are off and the chord is one key, is not.
+    pub fn global_key(&self, key: &str, mods: u32) -> bool {
+        use crate::editor::{ALT, CTRL, SHIFT};
+        use crate::shortcuts::Press;
+        // the press as the settings read it: the default chord of the command the map gives it, itself, or nothing
+        let (k, m) = match self.shortcuts.resolve(key, mods, false) {
+            Press::Off => return false,
+            Press::As(k, m) => (k.to_string(), m),
+            Press::Same => (key.to_string(), mods & (CTRL | ALT | SHIFT)),
+        };
+        (GLOBAL_COMMANDS.iter())
+            .filter_map(|id| crate::shortcuts::command(id))
+            .flat_map(|c| std::iter::once((c.key, c.mods)).chain(c.also.iter().copied()))
+            // a sign says its own Shift: the bit is not compared (the key arrives with it on the layouts that shift the sign)
+            .any(|(dk, dm)| {
+                let sign = !dk.chars().all(|c| c.is_ascii_alphanumeric());
+                dk.eq_ignore_ascii_case(&k) && dm == if sign { m & !SHIFT } else { m }
+            })
+    }
+
+    /// `page/1`: `{"format","zoom":{"in","out","wheel"},"view_commands":[name],"autosave_ms","settings_ms","limits":{entry:characters},
+    /// "global_keys":[chord],"arrange_fields":[entry]}`. `global_keys` follows the shortcuts of the settings; the rest is the same
+    /// for every editor.
+    pub fn page_json(&self) -> String {
+        let mut v: serde_json::Value = serde_json::from_str(&page_json()).unwrap_or_default();
+        v["global_keys"] = serde_json::json!(self.global_chords());
+        v.to_string()
+    }
+}
+
+/// `page/1` with the keys of the global commands as they are without a key map (`Editor::page_json` is the one of an editor).
 pub fn page_json() -> String {
+    let global: Vec<String> = (GLOBAL_COMMANDS.iter())
+        .filter_map(|id| crate::shortcuts::command(id))
+        .map(|c| crate::shortcuts::chord_text(c.key, c.mods))
+        .collect();
     serde_json::json!({
         "format": "page/1",
         "zoom": {"in": ZOOM_IN, "out": ZOOM_OUT, "wheel": WHEEL},
@@ -104,7 +149,7 @@ pub fn page_json() -> String {
         "autosave_ms": AUTOSAVE_MS,
         "settings_ms": SETTINGS_MS,
         "limits": LIMITS.iter().map(|(k, n)| (k.to_string(), serde_json::json!(n))).collect::<serde_json::Map<_, _>>(),
-        "global_keys": GLOBAL_KEYS,
+        "global_keys": global,
         "arrange_fields": ARRANGE_FIELDS,
     })
     .to_string()
