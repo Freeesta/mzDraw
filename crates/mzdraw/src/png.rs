@@ -35,6 +35,20 @@ pub struct Plan {
     pub density: u32,
 }
 
+impl Plan {
+    /// The plan as JSON, `png-plan/1`: `{"format","svg","width","height","paper","density"}` (pixels; `density` in pixels per metre).
+    pub fn json(&self) -> String {
+        format!(
+            r#"{{"format":"png-plan/1","svg":{},"width":{},"height":{},"paper":"{}","density":{}}}"#,
+            serde_json::Value::from(self.svg.as_str()),
+            self.width,
+            self.height,
+            self.paper,
+            self.density
+        )
+    }
+}
+
 /// The plan of the PNG of a document in a style: 300 pixels per inch of the SVG, on white.
 pub fn plan(doc: &Document, style: &Style) -> Plan {
     plan_with(doc, style, &[])
