@@ -9,7 +9,7 @@
 //! page): a letter in upper case, a digit, or the name of a sign (`Plus`, `Minus`, `Equal`, `Comma`, `Period`, `Backslash`). Ctrl
 //! stands for Ctrl or the Command key. Shift is not written with a sign: the sign already says it.
 
-use crate::editor::{ALT, CTRL, SHIFT};
+use crate::editor::{ALT, ALTGR, CTRL, SHIFT};
 use serde_json::Value;
 
 /// One shortcut: its id, its default chord as `Editor::key` reads it (the key in lower case and the modifier bits) and the
@@ -171,6 +171,9 @@ const SIGNS: [(&str, &str); 6] = [
 /// The key and the modifiers a press stands for, from what the layout typed (`key`) and the physical key (`code`, the name the browser gives:
 /// `Digit1`, `KeyM`; empty for a field that keeps the typed character). The typed key is kept, except where a layout types
 /// something else than the table's key on the key the table means:
+/// - AltGr (`ALTGR`) with a typed character that is no ASCII letter or digit: the typed character, without AltGr, Ctrl and Alt
+///   (`[` is AltGr+8 on a German layout and is the bracket, not the digit key; one browser adds Ctrl and Alt to it, another
+///   nothing). AltGr with anything else: as if AltGr were not held.
 /// - Ctrl or Command: the typed key.
 /// - A digit key (`Digit0`-`Digit9`) with Alt: the physical digit (Alt types a symbol on some layouts).
 /// - A digit key with Shift: the typed key when it is a digit on a layout whose digit row types symbols (`symbols`, AZERTY: it is
@@ -181,6 +184,15 @@ const SIGNS: [(&str, &str); 6] = [
 /// - A letter key (`KeyA`-`KeyZ`) with Alt: the physical letter in lower case.
 /// - Anything else: the typed key.
 pub fn key_name(key: &str, code: &str, mods: u32, symbols: bool) -> (String, u32) {
+    if mods & ALTGR != 0 {
+        // a character typed with AltGr is that character, whatever key it sits on and whatever else the browser says is held
+        let mods = mods & !ALTGR;
+        let mut chars = key.chars();
+        return match (chars.next(), chars.next()) {
+            (Some(c), None) if !c.is_ascii_alphanumeric() => (key.to_string(), mods & !(CTRL | ALT)),
+            _ => key_name(key, code, mods, symbols),
+        };
+    }
     if mods & CTRL != 0 {
         return (key.to_string(), mods);
     }
@@ -210,13 +222,13 @@ pub fn key_name(key: &str, code: &str, mods: u32, symbols: bool) -> (String, u32
 }
 
 /// What a press shows of the layout: `Some(true)` when a digit key pressed alone typed a symbol or a letter (a digit row of
-/// symbols, AZERTY), `Some(false)` when it typed its digit, `None` when the press shows nothing (a modifier is held, no digit key,
+/// symbols, AZERTY), `Some(false)` when it typed its digit, `None` when the press shows nothing (a modifier is held, AltGr too, no digit key,
 /// a named key, a sign).
 pub fn digit_row_symbols(key: &str, code: &str, mods: u32) -> Option<bool> {
     let is_digit_key = code
         .strip_prefix("Digit")
         .is_some_and(|d| d.len() == 1 && d.as_bytes()[0].is_ascii_digit());
-    if !is_digit_key || mods & (CTRL | ALT | SHIFT) != 0 || key.chars().count() != 1 {
+    if !is_digit_key || mods & (CTRL | ALT | SHIFT | ALTGR) != 0 || key.chars().count() != 1 {
         return None;
     }
     (!SIGNS.iter().any(|s| s.0 == key)).then(|| !key.as_bytes()[0].is_ascii_digit())
@@ -675,6 +687,33 @@ mod key_name_tests {
         assert_eq!(key_name("=", "Equal", 0, true), ("=".to_string(), 0));
         // a sign on a digit key of AZERTY keeps its meaning (`-` is the minus key, not the digit 6)
         assert_eq!(key_name("-", "Digit6", 0, true), ("-".to_string(), 0));
+    }
+
+    #[test]
+    fn a_character_typed_with_altgr_is_the_character_and_not_the_digit_key() {
+        // German: AltGr+8 types `[`. Linux and one browser on Windows say AltGr alone, another browser adds Ctrl and Alt
+        for held in [ALTGR, ALTGR | CTRL | ALT] {
+            assert_eq!(key_name("[", "Digit8", held, false), ("[".to_string(), 0));
+            assert_eq!(key_name("€", "Digit5", held, false), ("€".to_string(), 0));
+            assert_eq!(key_name("@", "KeyQ", held, false), ("@".to_string(), 0));
+            assert_eq!(
+                key_name("{", "BracketLeft", held | SHIFT, false),
+                ("{".to_string(), SHIFT),
+                "Italian: AltGr+Shift+e-grave"
+            );
+            // a field sends no code: the same
+            assert_eq!(key_name("]", "", held, false), ("]".to_string(), 0));
+        }
+        // AltGr that types a plain letter or digit, or a named key: as if it were not held
+        assert_eq!(key_name("z", "KeyZ", ALTGR, false), ("z".to_string(), 0));
+        assert_eq!(
+            key_name("z", "KeyZ", ALTGR | CTRL | ALT, false),
+            ("z".to_string(), CTRL | ALT)
+        );
+        assert_eq!(key_name("Enter", "Enter", ALTGR, false), ("Enter".to_string(), 0));
+        // and the press says nothing of the digit row: a German layout is not taken for AZERTY
+        assert_eq!(digit_row_symbols("[", "Digit8", ALTGR), None);
+        assert_eq!(digit_row_symbols("&", "Digit1", 0), Some(true));
     }
 
     #[test]

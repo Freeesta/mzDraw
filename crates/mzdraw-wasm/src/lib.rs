@@ -172,7 +172,7 @@ pub fn pointer(phase: u32, x: f64, y: f64, kind: u32, mods: u32, id: u32, t: f64
 
 /// A key press: `key` as the layout typed it and `code` the physical key (`KeyboardEvent.code`, empty for a field that keeps the typed
 /// character); Rust decides which key it stands for (`shortcuts::key_name`: on a layout whose digit row types symbols the digit keys
-/// are still `1 2 3`). `mods` bit 1 Shift, bit 2 Ctrl/Cmd, bit 8 Alt/Option; `t` the time stamp of the event in milliseconds (repeated
+/// are still `1 2 3`). `mods` bit 1 Shift, bit 2 Ctrl/Cmd, bit 8 Alt/Option, bit 64 AltGr; `t` the time stamp of the event in milliseconds (repeated
 /// nudges within a second are one undo step).
 #[wasm_bindgen]
 pub fn key(key: &str, code: &str, mods: u32, t: f64) -> u32 {
