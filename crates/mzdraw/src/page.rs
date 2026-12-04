@@ -96,11 +96,12 @@ impl Editor {
 }
 
 impl Editor {
-    /// The chords that reach a global command now, as texts (`Backslash`, `Ctrl+Alt+H`): a view of `Shortcuts::chords`.
+    /// The chords that reach a global command now, as texts (`Backslash`, `Ctrl+Alt+H`): a view of `Shortcuts::live`, the
+    /// chords `global_key` answers for (a chord of one key is none of them while the shortcuts of one key are off).
     pub fn global_chords(&self) -> Vec<String> {
         (GLOBAL_COMMANDS.iter())
             .filter_map(|id| crate::shortcuts::command(id))
-            .flat_map(|c| self.shortcuts.chords(c))
+            .flat_map(|c| self.shortcuts.live(c))
             .collect()
     }
 
@@ -124,6 +125,15 @@ impl Editor {
                 let sign = !dk.chars().all(|c| c.is_ascii_alphanumeric());
                 dk.eq_ignore_ascii_case(&k) && dm == if sign { m & !SHIFT } else { m }
             })
+    }
+
+    /// `global_key` for a press as the page has it: what the layout typed (`key`) and the physical key (`code`), read through
+    /// the one layout rule of the canvas keys (`Editor::layout_key`) first. A chord the key map gives a global command is then
+    /// forwarded from a palette button on the same presses that reach it on the canvas: Alt and a letter where Alt changes the
+    /// character typed, a digit on a layout whose digit row types symbols.
+    pub fn global_key_typed(&mut self, key: &str, code: &str, mods: u32) -> bool {
+        let (name, mods) = self.layout_key(key, code, mods);
+        self.global_key(&name, mods)
     }
 
     /// `page/1`: `{"format","zoom":{"in","out","wheel"},"view_commands":[name],"autosave_ms","settings_ms","limits":{entry:characters},

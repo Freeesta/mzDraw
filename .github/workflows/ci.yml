@@ -1,4 +1,4 @@
-# Fast CI of every PR and of main: format, lints, Rust tests, the site build (wasm + size cap), golden parity wasm == native, the PDFs checked by qpdf and poppler, e2e in Chromium, the PDFs in Chromium's viewer, the drawing-speed regression guard.
+# Fast CI of every PR and of main: format, lints, Rust tests, the site build (wasm + size cap), golden parity wasm == native, the PDFs checked by qpdf and poppler, e2e in Chromium, the PDFs in Chromium's viewer, the page in the three browser engines (tests/browsers.mjs), the drawing-speed regression guard.
 name: ci
 on:
   pull_request:
@@ -35,6 +35,8 @@ jobs:
         run: |
           tools/test_queue_check.sh
           tools/queue_check.sh
+      - name: The check of the published files finds a stale file (tools/published_check.sh)
+        run: tools/test_published_check.sh
       - name: Format and lints
         run: |
           cargo fmt --check
@@ -57,10 +59,17 @@ jobs:
           echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps --only-shell chromium
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium
+      - name: Every file the page asks for carries the version of the build (tools/site_version.sh)
+        run: node tests/site_version.mjs
       - name: e2e of the built page
         run: node tests/e2e.mjs
       - name: Chromium's PDF viewer opens the PDFs
         run: node tools/check_pdf_viewer.mjs
+      - name: Playwright (Firefox, WebKit)
+        run: |
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps firefox webkit
+      - name: The page starts and draws in Chromium, Firefox and WebKit
+        run: node tests/browsers.mjs
       - name: Drawing-speed regression guard (no task needs more actions than the baseline; the guard fails on a doctored baseline)
         run: |
           cargo build --locked -p mzdraw --example replay --example canon

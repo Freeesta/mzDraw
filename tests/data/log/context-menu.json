@@ -1118,6 +1118,48 @@
         ],
         "out": "context-state:800,600"
       }
+    },
+    {
+      "name": "the menu stands right of and below the point where it fits (a mouse, 6 px away)",
+      "out": "[406.0,306.0,0.0]",
+      "request": {
+        "out": "context-place:400,300,6,252,400,1280,800"
+      }
+    },
+    {
+      "name": "the menu goes left of the point at the right edge and above it at the bottom",
+      "out": "[1006.0,378.0,0.0]",
+      "request": {
+        "out": "context-place:1270,790,12,252,400,1280,800"
+      }
+    },
+    {
+      "name": "a phone held upright, a finger in the middle: the menu fits on neither side and is cut to the room below the finger, never over it",
+      "out": "[156.0,312.0,523.0]",
+      "request": {
+        "out": "context-place:206,300,12,252,582,412,839"
+      }
+    },
+    {
+      "name": "a phone held upright, a finger low on the page: the menu is cut to the room above the finger",
+      "out": "[156.0,4.0,484.0]",
+      "request": {
+        "out": "context-place:206,500,12,252,582,412,839"
+      }
+    },
+    {
+      "name": "a phone held upright, a short menu: below the finger, whole",
+      "out": "[156.0,312.0,0.0]",
+      "request": {
+        "out": "context-place:206,300,12,252,200,412,839"
+      }
+    },
+    {
+      "name": "a phone held upright, a short menu and a finger low on the page: above the finger, whole",
+      "out": "[156.0,488.0,0.0]",
+      "request": {
+        "out": "context-place:206,700,12,252,200,412,839"
+      }
     }
   ]
 }

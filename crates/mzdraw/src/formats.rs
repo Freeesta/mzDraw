@@ -482,6 +482,35 @@ pub(crate) fn assemble(
     assemble_grouped(atoms, bonds, &[], objects, far, info, key)
 }
 
+/// `assemble` for a file that says how long its bonds are (`unit`, in the units of its coordinates): a drawing with no bond to
+/// measure (ions, atoms alone, objects only) is scaled by it. A `unit` that is not a positive number leaves such a drawing alone.
+pub(crate) fn assemble_unit(
+    atoms: &[String],
+    bonds: &[String],
+    mut objects: Vec<Placed>,
+    (far, unit): ((f64, usize, bool), f64),
+    info: &mut Imported,
+    key: &'static str,
+) -> Result<Document, &'static str> {
+    let k = if bonds.is_empty() && unit.is_finite() && unit > 1e-6 {
+        1.0 / unit
+    } else {
+        1.0
+    };
+    // with no bond the reader leaves the atoms where the file has them (and the objects with them): both are scaled here
+    for o in &mut objects {
+        o.1 = o.1.map(|c| c * k);
+    }
+    let mut d = assemble(atoms, bonds, objects, far, info, key)?;
+    if k != 1.0 {
+        for a in &mut d.atoms {
+            a.x = crate::doc::round4(a.x * k);
+            a.y = crate::doc::round4(a.y * k);
+        }
+    }
+    Ok(d)
+}
+
 /// The hydrogen counts a file states atom by atom (`counts`: the index of the atom in file order and its count of implicit
 /// hydrogens) put on the drawing read from it: a count is kept on its atom only where the valence rules would show another number
 /// (as `Document::from_mol` keeps one), so a file that states what the rules give anyway reads as before. An atom drawn as a label
