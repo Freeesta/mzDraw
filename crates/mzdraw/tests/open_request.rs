@@ -65,10 +65,7 @@ fn what_is_not_a_document_is_refused_and_named() {
         ask(json!({ "open": "CCO" })).unwrap_err(),
         "error.draw2.document"
     );
-    assert_eq!(
-        ask(json!({ "open": "{\"format\":\"other/1\"}" })).is_err(),
-        true
-    );
+    assert!(ask(json!({ "open": "{\"format\":\"other/1\"}" })).is_err());
     assert_eq!(
         ask(json!({ "open": 7 })).unwrap_err(),
         "error.draw2.request"
