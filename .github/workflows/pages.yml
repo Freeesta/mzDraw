@@ -18,7 +18,8 @@ env:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # the same steps as the test job of ci.yml (16-20 minutes measured) plus the digest and the upload: same margin as there
+    timeout-minutes: 40
     outputs:
       index: ${{ steps.digest.outputs.index }}
       wasm: ${{ steps.digest.outputs.wasm }}
@@ -94,7 +95,7 @@ jobs:
   live:
     needs: [build, deploy]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       URL: ${{ needs.deploy.outputs.url }}
       INDEX_SHA: ${{ needs.build.outputs.index }}
@@ -112,9 +113,12 @@ jobs:
       # reason. Once they are, the e2e test runs once and any failure of it is a failure of the job.
       - name: The published files are the built ones
         run: |
+          # curl itself retries a refused or reset connection; a failed fetch gives an empty digest, never the digest of an error page
+          # (-f), and each try asks for a fresh copy (query string + no-cache) so that a stale CDN edge is not what is compared
+          fetch() { curl -fsS --retry 3 --retry-delay 2 --retry-all-errors --max-time 60 -H 'Cache-Control: no-cache' "${URL%/}/$1?t=$(date +%s)" | sha256sum | cut -d' ' -f1; }
           for i in $(seq 1 30); do
-            idx=$(curl -fsS "${URL%/}/index.html" | sha256sum | cut -d' ' -f1 || true)
-            wasm=$(curl -fsS "${URL%/}/pkg/mzdraw_wasm_bg.wasm" | sha256sum | cut -d' ' -f1 || true)
+            idx=$(fetch index.html || true)
+            wasm=$(fetch pkg/mzdraw_wasm_bg.wasm || true)
             [ "$idx" = "$INDEX_SHA" ] && [ "$wasm" = "$WASM_SHA" ] && exit 0
             echo "try $i: the published files are not the built ones yet"; sleep 10
           done

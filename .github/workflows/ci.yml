@@ -15,7 +15,9 @@ env:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Measured on main (2026-12-04): 16-20 minutes, of which the cache restore alone took up to 3.5 and the Rust tests about 8. 20 left no
+    # margin, so a slow runner cancelled a healthy job; 35 keeps a real hang bounded without cutting into the normal spread.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
