@@ -85,7 +85,9 @@ async function context(browser, opts, init = null, arg = undefined) {
   pg.on("response", r => { if (r.status() >= 400) errs.push(["http " + r.status(), r.url()]); });
   pg.on("requestfailed", r => errs.push(["requestfailed", r.url()]));
   await pg.goto(base);
-  await until(pg, "document.documentElement.dataset.d2Ready === '1'");
+  // the first load fetches and compiles the wasm module: on a published site from a cold runner that is slower than 10 s now and then,
+  // which is the page not being ready yet, not the page being broken; every later wait keeps its 10 s
+  await until(pg, "document.documentElement.dataset.d2Ready === '1'", 60000);
   const b = await pg.locator("#d2-canvas").boundingBox();
   return { ctx, pg, cx: b.x + b.width / 2, cy: b.y + b.height / 2 };
 }
