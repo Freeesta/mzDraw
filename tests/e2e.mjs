@@ -3540,6 +3540,9 @@ try {
     await touch("touchStart", [px(d0.atoms[0].id)]); await hold(pg); await touch("touchEnd", []);
     await shown(pg); eq((await menuNow(pg)).target, "atom");
     eq(await pg.getAttribute(item("hot.repeat"), "aria-disabled"), "true", "nothing to repeat yet");
+    // the items are worded from the catalog of the page (the same texts the module gives a request)
+    const worded = async ids => { for (const id of ids) eq(await pg.evaluate(i => document.querySelector(i).textContent, item(id) + " .n"), await pg.evaluate(k => I18N.t(k), "draw2.ctx." + id), id); };
+    await worded(["hot.add", "hot.repeat"]);
     await tapItem("hot.add"); await tapItem("hot.sprout.O2"); await shown(pg, false);
     await want(pg, { atoms: 4, bonds: 3 });
     eq(JSON.parse(await doc()).bonds.at(-1).o, 2);
@@ -3563,13 +3566,14 @@ try {
     await pen("mouseMoved", ...mid); await pen("mousePressed", ...mid); await hold(pg); await pen("mouseReleased", ...mid);
     penAt = await pg.evaluate("performance.now()");
     await shown(pg); eq([(await menuNow(pg)).kind, (await menuNow(pg)).target], ["pen", "bond"]);
-    await pg.click(item("hot.add")); await pg.click(item("hot.fuseBenzene")); await shown(pg, false);
+    await pg.click(item("hot.add")); await worded(["hot.fuseBenzene", "hot.fuse.6", "hot.fuse.5", "hot.fuse.8"]); await pg.click(item("hot.fuseBenzene")); await shown(pg, false);
     await want(pg, { atoms: 8, bonds: 8 });
     // the keyboard: the Menu key on the focused atom, the group Grow, its first item by Enter
     await pg.focus("#d2-canvas"); await pg.keyboard.press("Home"); await until(pg, `${STATE}.focus === 1`);
     await pg.keyboard.press("ContextMenu"); await shown(pg);
     assert((await menuNow(pg)).ids.includes("hot.add"), "the group is in the menu opened by the key");
     await pg.focus(item("hot.add")); await pg.keyboard.press("ArrowRight"); eq((await menuNow(pg)).active, "hot.sprout.C");
+    await worded(["hot.sprout.C", "hot.sprout.Br", "hot.sprout.O2", "hot.six", "hot.sixBenzene", "hot.chain.2", "hot.chain.4"]);
     await pg.keyboard.press("Enter"); await shown(pg, false); await want(pg, { atoms: 9, bonds: 9 });
   });
   await step("stereo group menu (arch-std-12) by pen and touch: with everything selected a pen held still opens the menu of the selection and sets the group of the centre it holds; a finger held still opens it again and takes the group away", async () => {
