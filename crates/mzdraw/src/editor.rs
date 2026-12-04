@@ -1020,6 +1020,9 @@ impl Editor {
         if crate::pathmodel::looks_like(text) {
             return self.import_model(text);
         }
+        if crate::tptable::looks_like_json(text) {
+            return self.import_list(&crate::tptable::json_as_csv(text)?);
+        }
         if crate::tp_list::looks_like(text) {
             return self.import_list(text);
         }
@@ -1107,6 +1110,9 @@ impl Editor {
         if let Ok(text) = std::str::from_utf8(bytes) {
             if crate::pathmodel::looks_like(text) {
                 return self.import_model(text);
+            }
+            if crate::tptable::looks_like_json(text) {
+                return self.import_list(&crate::tptable::json_as_csv(text)?);
             }
             if crate::tp_list::looks_like(text) {
                 return self.import_list(text);
