@@ -722,8 +722,8 @@ function events() {
     const n = e.target;
     if (e.defaultPrevented || n === cv) return;
     if (n instanceof HTMLElement && (n.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(n.tagName))) return;
-    if (!ed.global_key(e.key, mods(e))) return;
-    if (after(ed.key(e.key, "", mods(e), e.timeStamp)) & HANDLED) e.preventDefault();
+    if (!ed.global_key(e.key, e.code, mods(e))) return;       // the typed key and the physical key, as the canvas sends them
+    if (after(ed.key(e.key, e.code, mods(e), e.timeStamp)) & HANDLED) e.preventDefault();
   });
   addEventListener("resize", () => { menu.close(); layout(); });
   // the theme changes softly (fade.js): the old canvas fades out over the new one while the colours of the page cross-fade in CSS
