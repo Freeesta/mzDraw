@@ -847,6 +847,27 @@ try {
       for (let i = 0; i < 7; i++) await p.mouse.wheel(0, 100);
       await p.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
       assert(await hits(cx - 20, cy), "the wheel back");
+      // a trackpad: one swipe is many small wheel events; seventy of 10 pixels are those seven notches, not seventy of them
+      const raf = () => p.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+      await p.mouse.move(cx + 20, cy);
+      for (let i = 0; i < 70; i++) await p.mouse.wheel(0, -10);
+      await raf();
+      assert(await hits(cx + 20 - 40 * page.zoom.wheel ** 7, cy), "a trackpad swipe zooms by its distance");
+      // a sideways swipe has no vertical movement: the view stays where it is
+      await p.mouse.move(cx + 20, cy);
+      for (let i = 0; i < 5; i++) await p.mouse.wheel(40, 0);
+      await raf();
+      assert(await hits(cx + 20 - 40 * page.zoom.wheel ** 7, cy), "a sideways swipe does not zoom");
+      await p.mouse.move(cx + 20, cy);
+      for (let i = 0; i < 70; i++) await p.mouse.wheel(0, 10);
+      await raf();
+      assert(await hits(cx - 20, cy), "the swipe back");
+      // a browser that counts the wheel in lines sends 3 lines a notch (deltaMode 1): the page forwards the mode, seven such events are the seven notches
+      const lines = dy => p.evaluate(([x, y, dy]) => { for (let i = 0; i < 7; i++) document.getElementById("d2-canvas").dispatchEvent(new WheelEvent("wheel", { deltaY: dy, deltaMode: 1, clientX: x, clientY: y, bubbles: true, cancelable: true })); }, [cx + 20, cy, dy]);
+      await lines(-3); await raf();
+      assert(await hits(cx + 20 - 40 * page.zoom.wheel ** 7, cy), "seven notches counted in lines");
+      await lines(3); await raf();
+      assert(await hits(cx - 20, cy), "and back");
       // a finger on Zoom in, five times; a pen on Fit
       const mid = async sel => { await reveal(p, sel); const b = await p.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
       for (let i = 0; i < 5; i++) { const [x, y] = await mid('[data-testid="d2-zoom-in"]'); await p.touchscreen.tap(x, y); }
