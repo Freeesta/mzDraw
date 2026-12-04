@@ -38,11 +38,12 @@ const steps = [], errs = [];
 const assert = (ok, what) => { if (!ok) throw new Error(typeof what === "string" ? what : JSON.stringify(what)); };
 const eq = (a, b) => assert(JSON.stringify(a) === JSON.stringify(b), `${JSON.stringify(a)} != ${JSON.stringify(b)}`);
 async function step(name, fn) {
-  try { await fn(); steps.push([name, "ok"]); }
+  try { await fn(); steps.push([name, "ok"]); console.log("  ok  ", name.slice(0, 90)); }
   catch (e) {
     // the first line says what failed; the call log of the page (what was waited for, what covered the target) and the line of this
     // file that threw say where, which is what a failure on a machine other than this one needs
     const lines = String(e && e.message || e).split("\n").map(l => l.trim().replace(/\u001b\[[0-9;]*m/g, "")).filter(Boolean), at = String(e && e.stack || "").split("\n").find(l => l.includes("e2e.mjs"));
+    console.log("  FAIL", name.slice(0, 200), "::", lines.slice(0, 6).join(" | ").slice(0, 700), at || "");
     steps.push([name, "FAIL " + lines.slice(0, 30).join(" | ").slice(0, 2400) + (at ? " @ " + at.trim().replace(/^at /, "").replace(/^.*\//, "") : "")]);
   }
 }
@@ -81,8 +82,8 @@ async function context(browser, opts, init = null, arg = undefined) {
   const ctx = await browser.newContext({ acceptDownloads: true, ...opts });
   if (init) await ctx.addInitScript(init, arg);
   const pg = await ctx.newPage();
-  pg.on("pageerror", e => errs.push(["pageerror", String(e)]));
-  pg.on("console", m => { if (m.type() === "error") errs.push(["console.error", m.text()]); });
+  pg.on("pageerror", e => { errs.push(["pageerror", String(e)]); console.log("  page: pageerror", String(e).slice(0, 400)); });
+  pg.on("console", m => { if (m.type() === "error") { errs.push(["console.error", m.text()]); console.log("  page: console.error", m.text().slice(0, 400)); } });
   pg.on("response", r => { if (r.status() >= 400) errs.push(["http " + r.status(), r.url()]); });
   pg.on("requestfailed", r => errs.push(["requestfailed", r.url()]));
   await pg.goto(base);
@@ -6041,7 +6042,7 @@ try {
   // made in Rust (`feedback`), nothing is sent by the page itself, and the command log is off unless the box is ticked. Keyboard, touch and pen.
   {
     const { ctx: fb, pg: fp } = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, hasTouch: true });
-    await fb.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(base).origin });
+    if (BROWSER === "chromium") await fb.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(base).origin });
     // the new tab is intercepted: nothing reaches GitHub, and the page itself must never ask for it
     await fb.route(/^https:\/\/github\.com\//, r => r.fulfill({ status: 200, contentType: "text/html", body: "<title>issue</title>" }));
     const ghReq = [];
