@@ -653,13 +653,36 @@ pub fn text_cut() -> u32 {
     act(|e| e.text_delete(true))
 }
 
-/// The colours of the picker as JSON `[{"key", "name", "hex"}]`; the automatic colour is the empty text and is the page's first entry.
+/// The choices of a colour list as JSON `[{"key", "name", "hex"}]`: the automatic colour first (key `auto`, the empty hex), then
+/// the colours of the picker (`mzdraw::page::colour_choices_json`).
 #[wasm_bindgen]
 pub fn colour_palette() -> String {
-    let rows: Vec<String> = (mzdraw::ink::PALETTE.iter())
-        .map(|(k, n, h)| format!(r#"{{"key":"{k}","name":"{n}","hex":"{h}"}}"#))
-        .collect();
-    format!("[{}]", rows.join(","))
+    mzdraw::page::colour_choices_json()
+}
+
+/// A typed entry of the page (`atom`, `label`, `text`: it picks a tool; `rotate`, `scale`: a command on the selection), given as
+/// typed: `{"empty", "done", "what", "say", "error", "flags"}`. `empty`: nothing but blanks, nothing was asked. `done`: the module
+/// took it (`what` is the value it read, `say` the key of the line to say, empty for a command that says its own). Else `error`
+/// is the key of the refusal. `flags` is what the page does next.
+#[wasm_bindgen]
+pub fn typed(kind: &str, raw: &str) -> String {
+    let Some(what) = mzdraw::page::typed_value(kind, raw) else {
+        return r#"{"empty":true,"done":false,"what":"","say":"","error":"","flags":0}"#.into();
+    };
+    let flags = command(&format!("{kind}:{what}"));
+    let refused = with(|p| p.editor.error);
+    let arrange = mzdraw::page::ARRANGE_FIELDS.contains(&kind);
+    let done = flags != 0 && !(arrange && !refused.is_empty());
+    let own = format!("error.draw2.{kind}");
+    serde_json::json!({
+        "empty": false,
+        "done": done,
+        "what": what,
+        "say": if done && !arrange { format!("draw2.say.{kind}Tool") } else { String::new() },
+        "error": if done { "" } else if arrange && !refused.is_empty() { refused } else { &own },
+        "flags": flags,
+    })
+    .to_string()
 }
 
 /// Sets the atom-to-atom map (1..=999, 0 for none) of the focused atom, or of the only selected one; a refusal changes nothing
@@ -686,7 +709,8 @@ pub fn set_data(anchor: u32, json: &str) -> u32 {
                 .collect::<Option<Vec<(String, String)>>>()
         });
         match rows.flatten() {
-            Some(data) => p.editor.set_data(anchor, data),
+            // the rows as typed: the module makes them ready (names without blanks around, a row with no name taken away)
+            Some(data) => p.editor.set_data(anchor, mzdraw::page::data_rows(data)),
             None => {
                 p.editor.error = "error.draw2.data";
                 mzdraw::editor::REPAINT
@@ -709,8 +733,13 @@ pub fn annotate(
     note: &str,
 ) -> u32 {
     with(|p| {
+        // the two boxes as typed: the module takes the carriage returns away (`page::typed_lines`)
+        let (evidence, note) = (
+            mzdraw::page::typed_lines(evidence),
+            mzdraw::page::typed_lines(note),
+        );
         p.editor
-            .annotate(anchor, scale, level, identifier, evidence, note)
+            .annotate(anchor, scale, level, identifier, &evidence, &note)
     })
 }
 

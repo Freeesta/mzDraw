@@ -2,7 +2,7 @@
   "results": [
     {
       "name": "the numbers of the page that are choices: zoom factors, view commands, delays",
-      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"{\\\"autosave_ms\\\":1000,\\\"format\\\":\\\"page/1\\\",\\\"settings_ms\\\":500,\\\"view_commands\\\":[\\\"zoom-in\\\",\\\"zoom-out\\\",\\\"fit\\\"],\\\"zoom\\\":{\\\"in\\\":1.25,\\\"out\\\":0.8,\\\"wheel\\\":1.1}}\",\"created\":{},\"removed\":{},\"dirty\":false}",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"{\\\"arrange_fields\\\":[\\\"rotate\\\",\\\"scale\\\"],\\\"autosave_ms\\\":1000,\\\"format\\\":\\\"page/1\\\",\\\"global_keys\\\":[\\\"\\\\\\\\\\\"],\\\"limits\\\":{\\\"ann.identifier\\\":200,\\\"atom\\\":3,\\\"data.name\\\":80,\\\"label\\\":200,\\\"rotate\\\":200,\\\"scale\\\":200,\\\"text\\\":200},\\\"settings_ms\\\":500,\\\"view_commands\\\":[\\\"zoom-in\\\",\\\"zoom-out\\\",\\\"fit\\\"],\\\"zoom\\\":{\\\"in\\\":1.25,\\\"out\\\":0.8,\\\"wheel\\\":1.1}}\",\"created\":{},\"removed\":{},\"dirty\":false}",
       "request": {
         "out": "page",
         "report": true

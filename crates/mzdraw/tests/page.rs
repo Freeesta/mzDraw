@@ -94,3 +94,131 @@ fn the_page_holds_none_of_the_numbers() {
         assert!(page.contains(asked), "web/mzdraw.js does not ask {asked}");
     }
 }
+
+#[test]
+fn a_typed_entry_is_read_by_the_module() {
+    use mzdraw::page::{typed_value, ARRANGE_FIELDS, GLOBAL_KEYS, LIMITS};
+    // a line of text is taken as typed; anything else loses the blanks around it; blanks alone are nothing
+    assert_eq!(
+        typed_value("text", " two words "),
+        Some(" two words ".into())
+    );
+    assert_eq!(typed_value("atom", " Cl "), Some("Cl".into()));
+    assert_eq!(typed_value("rotate", "\t30 "), Some("30".into()));
+    for kind in ["atom", "label", "text", "rotate", "scale"] {
+        assert_eq!(typed_value(kind, ""), None, "{kind}");
+        assert_eq!(typed_value(kind, " \t "), None, "{kind}");
+    }
+    // the limits the page had: 3 characters for an element, 200 for the other entries, the name of a data row as an SDF holds it
+    let limit = |k: &str| LIMITS.iter().find(|(n, _)| *n == k).unwrap().1;
+    assert_eq!(limit("atom"), 3);
+    for k in ["label", "text", "rotate", "scale", "ann.identifier"] {
+        assert_eq!(limit(k), 200, "{k}");
+    }
+    assert_eq!(limit("data.name"), 80);
+    assert_eq!(limit("data.name"), mzdraw::doc::MAX_DATA.1);
+    assert_eq!(ARRANGE_FIELDS, ["rotate", "scale"]);
+    assert_eq!(GLOBAL_KEYS, ["\\"]);
+    let v: serde_json::Value = serde_json::from_str(&page_json()).unwrap();
+    assert_eq!(v["limits"]["atom"], 3);
+    assert_eq!(v["limits"]["data.name"], 80);
+    assert_eq!(v["global_keys"][0], "\\");
+    // every symbol the module takes as an element fits the limit of its entry
+    for el in ["C", "Cl", "Uue", "Og"] {
+        assert!(el.chars().count() <= limit("atom"));
+    }
+}
+
+#[test]
+fn the_rows_of_data_are_made_ready_by_the_module() {
+    use mzdraw::page::data_rows;
+    let row = |k: &str, v: &str| (k.to_string(), v.to_string());
+    assert_eq!(
+        data_rows(vec![
+            row("  name ", "a\r\nb\n\n"),
+            row("", "dropped"),
+            row("   ", "dropped too"),
+            row("kept", "  spaces stay  "),
+            row("empty value", ""),
+        ]),
+        vec![
+            row("name", "a\nb"),
+            row("kept", "  spaces stay  "),
+            row("empty value", "")
+        ]
+    );
+    assert!(data_rows(Vec::new()).is_empty());
+    // the lines of a box lose their carriage returns and nothing else
+    assert_eq!(
+        mzdraw::page::typed_lines("ms2: a\r\nnmr: b \r\n"),
+        "ms2: a\nnmr: b \n"
+    );
+    // what is made ready is what the editor then takes: one undo step, the data on the structure
+    let mut e = Editor::default();
+    e.import("CCO").unwrap();
+    let anchor = e.doc().atoms[0].id;
+    let before = e.save("mzdraw").unwrap();
+    e.set_data(anchor, data_rows(vec![row(" id ", "7\n"), row("", "x")]));
+    assert_eq!(e.doc().atoms[0].data(), [row("id", "7")]);
+    e.undo();
+    assert_eq!(e.save("mzdraw").unwrap(), before);
+}
+
+#[test]
+fn the_colour_choices_start_with_the_automatic_colour() {
+    let v: serde_json::Value = serde_json::from_str(&mzdraw::page::colour_choices_json()).unwrap();
+    let rows = v.as_array().unwrap();
+    assert_eq!(
+        rows[0],
+        serde_json::json!({"key": "auto", "name": "", "hex": ""})
+    );
+    assert_eq!(rows.len(), 1 + mzdraw::ink::PALETTE.len());
+    for (r, (k, n, h)) in rows[1..].iter().zip(mzdraw::ink::PALETTE.iter()) {
+        assert_eq!(
+            (r["key"].as_str(), r["name"].as_str(), r["hex"].as_str()),
+            (Some(*k), Some(*n), Some(*h))
+        );
+        assert!(!h.is_empty());
+    }
+}
+
+#[test]
+fn the_script_of_the_theme_knows_the_words_the_module_knows() {
+    // web/theme.js runs before the module is loaded and cannot ask it: the words it accepts are the module's, checked here
+    let js = std::fs::read_to_string(root().join("web/theme.js")).unwrap();
+    let line = js
+        .lines()
+        .find(|l| l.trim_start().starts_with("if (v !=="))
+        .expect("the line that checks the stored word");
+    let mut words: Vec<&str> = line
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .filter(|w| !w.is_empty())
+        .collect();
+    let mut known: Vec<&str> = mzdraw::prefs::THEMES.to_vec();
+    words.sort_unstable();
+    known.sort_unstable();
+    assert_eq!(words, known, "web/theme.js and prefs::THEMES");
+}
+
+#[test]
+fn the_page_holds_no_input_rule() {
+    let page = std::fs::read_to_string(root().join("web/mzdraw.js")).unwrap();
+    for gone in [
+        "maxLength = 80",
+        "maxLength = 200",
+        "? 3 : 200",
+        "key: \"auto\", hex: \"\"",
+        "e.key !== \"\\\\\"",
+        ".value.trim(), /**",
+        "replace(/\\r/g",
+        "kind === \"rotate\" || kind === \"scale\"",
+        "kind === \"text\" ? input.value",
+    ] {
+        assert!(!page.contains(gone), "web/mzdraw.js still holds {gone}");
+    }
+    for asked in ["ed.typed(", "LIMITS[kind]", "GLOBAL_KEYS.includes"] {
+        assert!(page.contains(asked), "web/mzdraw.js does not ask {asked}");
+    }
+}
