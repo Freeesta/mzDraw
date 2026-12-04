@@ -383,7 +383,15 @@ pub(crate) fn from_tree(
     }
     info.other += r.other;
     info.runs_adjusted += r.runs_cut;
-    let mut d = crate::formats::assemble(&r.atoms, &bonds, r.objects, r.far, info, key)?;
+    // the bond length of the file in points, the scale of a drawing that has no bond; a file that states none is read at the one
+    // this program writes
+    let unit = (root
+        .attr("BondLength")
+        .and_then(|v| v.trim().parse::<f64>().ok()))
+    .filter(|v| v.is_finite() && *v > 1e-6)
+    .unwrap_or(BOND);
+    let mut d =
+        crate::formats::assemble_unit(&r.atoms, &bonds, r.objects, (r.far, unit), info, key)?;
     for (i, lab) in r.groups {
         if let Some(a) = d.atoms.get_mut(i) {
             a.lab = lab;
