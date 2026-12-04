@@ -96,11 +96,12 @@ impl Editor {
 }
 
 impl Editor {
-    /// The chords that reach a global command now, as texts (`Backslash`, `Ctrl+Alt+H`): a view of `Shortcuts::chords`.
+    /// The chords that reach a global command now, as texts (`Backslash`, `Ctrl+Alt+H`): a view of `Shortcuts::live`, the
+    /// chords `global_key` answers for (a chord of one key is none of them while the shortcuts of one key are off).
     pub fn global_chords(&self) -> Vec<String> {
         (GLOBAL_COMMANDS.iter())
             .filter_map(|id| crate::shortcuts::command(id))
-            .flat_map(|c| self.shortcuts.chords(c))
+            .flat_map(|c| self.shortcuts.live(c))
             .collect()
     }
 

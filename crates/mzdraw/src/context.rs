@@ -160,9 +160,11 @@ impl Editor {
             Target::Object(o) => self.object_items(o),
             Target::Canvas => self.canvas_items(),
         };
-        // a key the settings moved is shown as it is now (`Shortcuts::relabel`); without a map nothing is rewritten
+        // a key the settings moved or turned off is shown as it is now (`Shortcuts::relabel`); with the keys as the table has
+        // them nothing is rewritten. The letter of an element stays on in the menu of the atom that has the keyboard focus
         let mut items = items;
-        self.shortcuts.relabel(&mut items);
+        let typed = matches!(target, Target::Atom(a) if self.over.focus == Some(a));
+        self.shortcuts.relabel(&mut items, typed);
         let mut ids = Vec::new();
         runnable(&items, &mut ids);
         self.ctx.open = Some(Open {
