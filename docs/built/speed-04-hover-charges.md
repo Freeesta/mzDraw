@@ -17,4 +17,4 @@ Slice of the drawing-speed plan ("Not built" of `sprout.md`). Before: `+` and `-
 - A limit of the charge at what is chemically sensible (the context menu stops at 4; the keys and the operation go as far as the field holds).
 - Radicals, isotopes and lone pairs by a key over the pointer's atom (`U` stays a key of the focus).
 - Touch: no hover; a finger sets a charge with the charge tool or the menu of the atom, as before.
-- Rebinding waits for arch-std-06.
+- (Built since, `arch-std-06-shortcut-settings.md`: rebinding.)

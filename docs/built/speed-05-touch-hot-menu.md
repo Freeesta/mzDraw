@@ -12,7 +12,7 @@ Slice of the drawing-speed plan ("Not built" of `hover-keys.md`, `sprout.md`, `s
 - Tests: `crates/mzdraw/tests/context.rs` (the items, their keys and order; an item gives the same document and log as its key; Repeat; disabled where the key would refuse; the bond menu). e2e (Chromium): one step (a finger held on an atom, Grow, =O; Repeat from another atom; a disabled item; a pen held on a bond, Fuse a benzene ring; the Menu key and the keyboard). The existing step "context menu, mouse" pins the ids of the bond menu: the new ids are added to that list. Screenshot at deviceScaleFactor 2: `docs/shots/hot-menu-touch.png`.
 
 ## Not built
-- The texts of the new items are the module's English texts; the page catalog has no entry for them yet (it has none for most menu items).
+- (Built since, `speed-06-hot-menu-texts.md`: the new items have entries in the page catalog, and a test holds the catalog and the module's texts together. The other menu items still have no catalog text.)
 - The group is named Grow, not Add: the menu is walked by letters and A is taken (Annotation, Apply step). Groups (Me, Et, CF3, OH) are not in it: "Label or abbreviation..." of the same menu does them. Orders and wedges are items of the bond menu already. Charges are items of the atom menu already.
 - A palette of these commands always in view on a tablet, and a tap-and-hold preview of where the new atom goes.
 - The menu of a selection has no Grow and no Repeat (the key `G` does a selection).

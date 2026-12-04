@@ -20,6 +20,6 @@ Slice of the drawing-speed plan. Before: a ring needed the ring tool (a toolbar 
 - By the keyboard alone only rings of six are placed and fused (`R`, `Shift+R`); a ring of another size is fused by the keyboard only through the pointer route (`Shift+digit` on a focus shares the atom). An angular fusion by keys needs the arrow keys to walk to the bond first.
 - An undo takes the focus with the ring it was on: the next `R` then places a ring of its own (golden case 2 says so) instead of fusing.
 - A ring placed by the keyboard goes below the drawing, not under the pointer: the editor does not keep the place of a pointer that is over nothing.
-- No mouse path of `velocity/1` with the ring keys (gonane by `R` and hover was tried and not finished: the place of a keyboard-placed ring on the screen is not known to the path file).
-- Touch: no hover, so no fused ring by a key on a finger (the keys place a ring instead); a long press that opens the hover keys is its own slice.
-- Rebinding waits for arch-std-06; `R` then a digit (the wording of the old keyboard map) is not built: the sizes are `Shift+digit`.
+- No mouse path of `velocity/1` placed a ring by the key `R` (gonane by `R` and hover was tried and not finished: the place of a keyboard-placed ring on the screen is not known to the path file). (Built since, `speed-07-velocity-ring-keys.md`: paths that place the first ring with the ring tool and fuse the others with the keys.)
+- Touch: no hover, so no fused ring by a key on a finger (the keys place a ring instead); (Built since, `speed-05-touch-hot-menu.md`: the menu a finger or a pen opens has the ring items.)
+- (Built since, `arch-std-06-shortcut-settings.md`: the keys can be moved.) `R` then a digit (the wording of the old keyboard map) is not built: the sizes are `Shift+digit`.

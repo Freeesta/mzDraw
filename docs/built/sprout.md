@@ -13,10 +13,10 @@ First slice of the drawing-speed plan (the plan was sent to the coordinator; the
 - The test `the_table_has_no_clash_and_every_row_is_valid` now reads the reserved plain keys for rows without Alt and the Alt bindings of `Editor::key` (arrows, brackets) for rows with Alt: an Alt + element letter does not clash with the plain letter.
 
 ## Not built
-- `=` on a layout where it is typed with Shift on a digit key (Italian, German: Shift+0): the page sends the physical digit for a shifted digit key, so the key arrives as `0` with Shift and is not the carbonyl key there. `Alt` + letter works on every layout (the page sends the physical letter). Fixed with the table of typed key and physical code of `arch-cd-03b-hover-keys-layouts`.
+- `=` on a layout where it is typed with Shift on a digit key (Italian, German: Shift+0): the page sends the physical digit for a shifted digit key, so the key arrives as `0` with Shift and is not the carbonyl key there. `Alt` + letter works on every layout (the page sends the physical letter). Still open: the table of typed key and physical code of `arch-cd-03b-hover-keys-layouts` is queued (`docs/plan/queue.md`), not built.
 - `Alt+H` (a hydrogen as a substituent), sprouts of a group label, of a charged atom, or of several atoms in one op (`n`), an explicit angle. A sprout that lands on an existing atom is refused, not bonded to it (ring closure is `bond.add`).
-- Touch: no hover, so no sprout key on a finger (the focus route serves a keyboard on a tablet); a long press that opens the hover keys is a later slice.
-- Hover `+` / `-` for the charge of the atom under the pointer (they act on the focused atom or pick the charge tool, as before): glycine keeps four actions for its two charges.
+- Touch: no hover, so no sprout key on a finger (the focus route serves a keyboard on a tablet); (Built since, `speed-05-touch-hot-menu.md`: a finger or a pen held still opens the menu, whose Grow items do the same as the keys.)
+- (Built since, `speed-04-hover-charges.md`: `+` / `-` over the atom under the pointer change its charge.) At the time of this slice they acted on the focused atom or picked the charge tool: glycine kept four actions for its two charges.
 - The existing `grow` of the Enter key still writes its own `atom.add` + `bond.add` (same placement); it was left as it is.
 - The engine of mzLab does not read `sprout` yet (`mzlab` false in the table): the shape is agreed, the engine follows with a later pin; no parity with the engine is claimed. Until the placement rule lives in `mzlab-mol`, a sprout without `x`,`y` is placed by this editor's rule only.
 - A unit test `the_hover_read_after_a_mouse_release_moves_nothing` holds the extra hover read to changing nothing after a select-tool drag.

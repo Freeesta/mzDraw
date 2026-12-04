@@ -19,7 +19,7 @@ Built from `docs/prompts/arch-cd-03-hover-hotkeys.md`; study rows B02 and B03 of
 - **Replay field `keys`** refuses an id that is not in the drawing (as the keys before it left it) or not a number with `error.draw2.keys`.
 
 ## Not built
-- Touch has no hover: a tap is no pointer over an atom, so the hover keys do nothing on a finger (a pen that hovers works like the mouse; a keyboard on a tablet has the focus route). A long press that opens the same keys is not built.
-- Keys over a hovered object other than an atom or a bond (arrows, texts), a ring fused on a hovered bond (the ring keys make a spiro ring on an atom), benzene on a key, rebinding of the keys (arch-std-06), new bond kinds (arch-cd-04, arch-web-20).
-- The table is not the command table of arch-std-06 (not on `main`); when it lands, `TABLE` is the data to move into it.
+- Touch has no hover: a tap is no pointer over an atom, so the hover keys do nothing on a finger (a pen that hovers works like the mouse; a keyboard on a tablet has the focus route). (Built since, `speed-05-touch-hot-menu.md`: a held finger or pen opens a menu with the same commands.)
+- Keys over a hovered object other than an atom or a bond (arrows, texts), a ring fused on a hovered bond (the ring keys make a spiro ring on an atom), benzene on a key, new bond kinds (arch-cd-04, arch-web-20).
+- (Built since, `arch-std-06-shortcut-settings.md`: the command table with rebinding is on `main`; `hotkeys::TABLE` is still its own table of the hover commands.)
 - The group letters are labels, not a free chemical interpretation; they replace the label of the atom (a hovered atom with several bonds is labelled too, as the label tool does).
