@@ -447,7 +447,7 @@ function stepEvents() {
   // every key goes to the module, which says which are the field's (`[` `]` Enter Escape, the arrows); the others are typed
   input.addEventListener("keydown", e => {
     if (((e.ctrlKey && !e.altKey) || e.metaKey) || e.isComposing) return;       // Ctrl with Alt is AltGr: the module decides
-    const f = ed.key(e.key, mods(e), e.timeStamp);
+    const f = ed.key(e.key, "", mods(e), e.timeStamp);
     if (after(f) & HANDLED) e.preventDefault();
   });
   $("d2-step-list").addEventListener("click", e => { const li = /** @type {HTMLElement} */ (e.target).closest("li"); if (li) after(ed.step_pick(Number(li.dataset.i))); });
@@ -677,13 +677,6 @@ function hotkeyHelp() {
   retitle();   // the tooltips of the buttons name the keys as the settings leave them
 }
 
-/** the key as the layout names it, except a digit pressed with Shift or Alt and a letter pressed with Alt: the physical key (Shift+6 types ^ on one layout, Alt+6 or Alt+M a symbol on another) */
-const keyName = (/** @type {KeyboardEvent} */ e) => {
-  if (e.ctrlKey || e.metaKey) return e.key;
-  if ((e.shiftKey || e.altKey) && /^Digit[0-9]$/.test(e.code)) return e.code.slice(5);
-  return e.altKey && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key;
-};
-
 function events() {
   hotkeyHelp();
   const at = (/** @type {PointerEvent | WheelEvent} */ e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -714,7 +707,7 @@ function events() {
   cv.addEventListener("wheel", e => { e.preventDefault(); const [x, y] = at(e); after(ed.wheel(x, y, e.deltaY)); }, { passive: false });
   // the text being edited has its own focus (a field that takes no look, for input methods and the keyboards of phones): its keys go to the module like the canvas's
   const key = (/** @type {KeyboardEvent} */ e) => {
-    const f = ed.key(e.currentTarget === cv ? keyName(e) : e.key, mods(e), e.timeStamp);   // the field that takes the typed text keeps the character typed
+    const f = ed.key(e.key, e.currentTarget === cv ? e.code : "", mods(e), e.timeStamp);   // the module reads the typed key and the physical key; the field that takes the typed text keeps the character typed
     if (after(f ? f | CHANGED : 0) & HANDLED) e.preventDefault();
     if (f & MENU) menu.openAtAnchor();
     if (f & (ASK_LABEL | ASK_TEXT)) { open(f & ASK_LABEL ? "charges" : "text", true); const l = /** @type {HTMLInputElement} */ ($(f & ASK_LABEL ? "d2-label" : "d2-text-tool")); l.focus(); l.select(); }
@@ -730,7 +723,7 @@ function events() {
     if (e.defaultPrevented || n === cv) return;
     if (n instanceof HTMLElement && (n.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(n.tagName))) return;
     if (!ed.global_key(e.key, mods(e))) return;
-    if (after(ed.key(e.key, mods(e), e.timeStamp)) & HANDLED) e.preventDefault();
+    if (after(ed.key(e.key, "", mods(e), e.timeStamp)) & HANDLED) e.preventDefault();
   });
   addEventListener("resize", () => { menu.close(); layout(); });
   // the theme changes softly (fade.js): the old canvas fades out over the new one while the colours of the page cross-fade in CSS

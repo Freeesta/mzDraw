@@ -847,6 +847,16 @@ impl Editor {
     }
 
     /// `key` with the time stamp `t` of the press in milliseconds, which joins repeated nudges into one undo step.
+    /// The key and the modifiers a press stands for, from the typed key and the physical code (`shortcuts::key_name`). It also learns
+    /// the layout: a digit key pressed alone that types a symbol or a letter shows a digit row of symbols (AZERTY), one that types its
+    /// digit shows the other; only on such a layout is a digit typed with Shift the plain digit.
+    pub fn layout_key(&mut self, key: &str, code: &str, mods: u32) -> (String, u32) {
+        if let Some(symbols) = crate::shortcuts::digit_row_symbols(key, code, mods) {
+            self.digit_row_symbols = symbols;
+        }
+        crate::shortcuts::key_name(key, code, mods, self.digit_row_symbols)
+    }
+
     pub fn key_at(&mut self, key: &str, mods: u32, t: f64) -> u32 {
         // the shortcuts of the settings first (`shortcuts.rs`): a key the map moved arrives as the default key of its command, a
         // key that is off does nothing. Not while the keys are text: a text being edited, the step field, the count of the chain tool

@@ -199,7 +199,7 @@ fn the_page_state_carries_the_values_of_each_structure_and_of_the_selection() {
         json!({"[M+Na]+": "69.0311"})
     );
     // another selection is asked for without a change of the drawing
-    mzdraw_wasm::key("Escape", 0, 0.0);
+    mzdraw_wasm::key("Escape", "Escape", 0, 0.0);
     let st: Value = serde_json::from_str(&mzdraw_wasm::state()).unwrap();
     assert_eq!(st["values"]["selection"], Value::Null);
 }

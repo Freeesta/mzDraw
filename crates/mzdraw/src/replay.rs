@@ -55,7 +55,7 @@ struct Request {
     /// kind, mods, t]` (`Editor::pointer_event`) and `["key", key, mods, t]` (`Editor::key_at`). Their flags are kept for the
     /// output `context-state:<w>,<h>`.
     events: Vec<Event>,
-    /// `keys`: keys pressed over an object, run after `events` and before `out`, each through `Editor::key_over`: `{"key", "mods",
+    /// `keys`: keys pressed over an object, run after `events` and before `out`, each through `Editor::key_over`: `{"key", "code", "mods",
     /// "hover": {"atom": id} or {"bond": id}, "focus": {"atom": id, "from": id}}` (`mods` 0 when absent; `hover` and `focus` optional).
     keys: Vec<KeyReq>,
     /// `values`: the answer is `values/1` (`values::document_json`): the calculated values of every structure and, when `atoms` is
@@ -83,6 +83,7 @@ enum ViewStep {
 /// One entry of the request field `keys`: the key, its modifiers, the pointer (atom: true, else bond) and the focus (atom and origin).
 struct KeyReq {
     key: String,
+    code: String,
     mods: u32,
     hover: Option<(bool, u32)>,
     focus: Option<(u32, Option<u32>)>,
@@ -306,7 +307,7 @@ impl Request {
                     let bad = "error.draw2.keys";
                     let o = k.as_object().ok_or(bad)?;
                     if o.keys()
-                        .any(|x| !["key", "mods", "hover", "focus"].contains(&x.as_str()))
+                        .any(|x| !["key", "code", "mods", "hover", "focus"].contains(&x.as_str()))
                     {
                         return Err(bad);
                     }
@@ -338,7 +339,12 @@ impl Request {
                         None => 0,
                         Some(m) => u32::try_from(m.as_u64().ok_or(bad)?).map_err(|_| bad)?,
                     };
+                    let code = match o.get("code") {
+                        None => String::new(),
+                        Some(c) => c.as_str().ok_or(bad)?.to_string(),
+                    };
                     Ok(KeyReq {
+                        code,
                         key: o
                             .get("key")
                             .and_then(|k| k.as_str())
@@ -853,7 +859,8 @@ pub fn replay_carrying(
             e.culprit.index = Some(ki);
             return Err(e);
         }
-        flags.push(e.key_over(&k.key, k.mods, k.hover, k.focus));
+        let (name, mods) = e.layout_key(&k.key, &k.code, k.mods);
+        flags.push(e.key_over(&name, mods, k.hover, k.focus));
     }
     if let Some(slot) = carry {
         *slot = Some(e.doc().to_json());
