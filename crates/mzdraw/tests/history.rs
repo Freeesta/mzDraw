@@ -292,3 +292,44 @@ fn a_redo_that_cannot_apply_is_refused_and_the_step_waits() {
     assert_eq!(s.redo_steps(), 1, "the step stays in the list");
     assert!(!s.jump(1), "a jump that cannot arrive says so");
 }
+
+/// The start of a request (`import`) is a step of its own, named as the page names an import; the first operation of the log keeps
+/// its own name, and an operation that changes nothing names no step.
+#[test]
+fn the_import_of_a_request_is_named_and_leaves_the_names_of_the_log_alone() {
+    let history = |request: &str| -> Vec<(String, String)> {
+        let text = mzdraw::replay::replay(request).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        // oldest first
+        (v["steps"].as_array().unwrap().iter().rev())
+            .map(|s| {
+                (
+                    s["say"].as_str().unwrap().to_string(),
+                    s["what"].as_str().unwrap().to_string(),
+                )
+            })
+            .collect()
+    };
+    let pair = |say: &str, what: &str| (say.to_string(), what.to_string());
+    let imported = pair("draw2.say.imported", "3");
+    assert_eq!(
+        history(r#"{"import":"CCO","out":"history"}"#),
+        [imported.clone()]
+    );
+    // the first operation after the start is named after itself, as the later ones are
+    assert_eq!(
+        history(
+            r#"{"import":"CCO","log":[{"op":"atom.set","id":1,"el":"N"},{"op":"atom.set","id":2,"el":"S"}],"out":"history"}"#
+        ),
+        [
+            imported.clone(),
+            pair("draw2.history.op", "atom.set"),
+            pair("draw2.history.op", "atom.set")
+        ]
+    );
+    // a chain drawn over atoms that are there adds nothing: no step, and the start keeps its name
+    assert_eq!(
+        history(r#"{"import":"CCO","log":[{"op":"chain","n":2,"atom":1}],"out":"history"}"#),
+        [imported]
+    );
+}
