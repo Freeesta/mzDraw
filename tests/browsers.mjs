@@ -163,7 +163,7 @@ for (engine of asked) {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }), pg = await ctx.newPage();
       try {
         watch(pg, `${NAMES.wasm}_bg.wasm`);
-        await pg.route(`**/${NAMES.wasm}_bg.wasm`, r => r.abort());
+        await pg.route(u => u.pathname.endsWith(`/${NAMES.wasm}_bg.wasm`), r => r.abort());       // by path: the address carries the version of the build
         await pg.goto(base);
         await until(pg, "document.documentElement.dataset.d2Ready === '0'", 60000);
         eq(await pg.innerText("#d2-status"), await pg.evaluate("I18N.t('draw2.unavailable')"));
