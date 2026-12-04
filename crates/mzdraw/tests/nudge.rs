@@ -61,6 +61,50 @@ fn each_key_gives_one_move_or_rotate_op_in_the_log() {
 }
 
 #[test]
+fn option_and_a_bracket_key_on_a_mac_turn_the_selection() {
+    // macOS types a curly quote for Option+[ and Option+]: the page sends that typed key with the physical code, and the turn
+    // is the one of the US keys
+    let mut us = chain();
+    for (key, code) in [
+        ("[", "BracketLeft"),
+        ("]", "BracketRight"),
+        ("]", "BracketRight"),
+    ] {
+        let (name, mods) = us.layout_key(key, code, ALT);
+        us.key_at(&name, mods, 5000.0);
+    }
+    let mut mac = chain();
+    let start = positions(&mac);
+    for (i, (key, code)) in [
+        ("\u{201c}", "BracketLeft"),
+        ("\u{2018}", "BracketRight"),
+        ("\u{2018}", "BracketRight"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (name, mods) = mac.layout_key(key, code, ALT);
+        let f = mac.key_at(&name, mods, 5000.0);
+        assert!(f & HANDLED != 0 && f & CHANGED != 0, "press {i} turns");
+    }
+    let turns: Vec<f64> = (mac.session.log().iter())
+        .filter_map(|o| match o {
+            Op::Rotate { deg, .. } => Some(*deg),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(turns, vec![15.0, -15.0, -15.0]);
+    assert!(!near(&positions(&mac), &start, 1e-9));
+    assert_eq!(mac.doc().to_json(), us.doc().to_json());
+    // the same typed characters with no Alt are not the turn keys
+    let mut plain = chain();
+    let before = plain.doc().to_json();
+    let (name, mods) = plain.layout_key("\u{201c}", "BracketLeft", 0);
+    plain.key_at(&name, mods, 0.0);
+    assert_eq!(plain.doc().to_json(), before);
+}
+
+#[test]
 fn three_presses_are_one_undo_step_and_undo_restores_the_document() {
     let mut e = chain();
     let before = e.doc().to_json();

@@ -196,6 +196,26 @@
         ],
         "out": "history"
       }
+    },
+    {
+      "name": "a start text is a step named as an import; the first operation keeps its own name and a chain that adds nothing names no step",
+      "out": "{\"format\":\"history/1\",\"at\":2,\"start\":\"done\",\"steps\":[{\"say\":\"draw2.history.op\",\"what\":\"atom.set\",\"index\":2,\"state\":\"current\"},{\"say\":\"draw2.say.imported\",\"what\":\"3\",\"index\":1,\"state\":\"done\"}]}",
+      "request": {
+        "import": "CCO",
+        "log": [
+          {
+            "atom": 1,
+            "n": 2,
+            "op": "chain"
+          },
+          {
+            "el": "N",
+            "id": 1,
+            "op": "atom.set"
+          }
+        ],
+        "out": "history"
+      }
     }
   ],
   "refused": [

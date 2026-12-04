@@ -350,6 +350,89 @@ fn the_global_keys_are_a_view_of_the_shortcut_table() {
     assert!(e.global_key("h", CTRL | ALT));
 }
 
+/// A canvas that changes size (a tablet turned from its side upright, a window made smaller): a drawing that was wholly in view
+/// stays wholly in view, moved by the least that does it and never zoomed; a drawing that still is inside does not move, nor does
+/// one the person was looking at a part of; the first size the page tells moves nothing.
+#[test]
+fn a_drawing_wholly_in_view_stays_in_view_when_the_canvas_changes_size() {
+    use mzdraw::editor::MOUSE;
+    use mzdraw::editor_touch::{DOWN, UP};
+    let ring_at = |e: &mut Editor, x: f64, y: f64| {
+        e.set_tool("ring:6a");
+        e.pointer_event(DOWN, 1, x, y, MOUSE, 0, 0.0);
+        e.pointer_event(UP, 1, x, y, MOUSE, 0, 10.0);
+    };
+    // the box of the drawing in pixels: left, top, right, bottom
+    let boxed = |e: &Editor| {
+        let (x0, y0, x1, y1) = e.doc().bounds().unwrap();
+        let ((l, b), (r, t)) = (e.view.to_px(x0, y0), e.view.to_px(x1, y1));
+        (l, t, r, b)
+    };
+    let inside = |e: &Editor, w: f64, h: f64| {
+        let (l, t, r, b) = boxed(e);
+        l >= 0.0 && t >= 0.0 && r <= w && b <= h
+    };
+    // a phone on its side (713 x 298 of canvas): a ring on the right, wholly in view
+    let mut e = Editor::default();
+    assert_eq!(
+        e.resize_canvas(713.0, 298.0),
+        0,
+        "the first size is where the page starts"
+    );
+    ring_at(&mut e, 600.0, 149.0);
+    assert!(inside(&e, 713.0, 298.0));
+    let (view, doc) = (e.view, e.doc().to_json());
+    // turned upright (412 x 609): the ring would be off the page on the right; it is brought back, 20 px from the edge, the zoom kept
+    assert!(!inside(&e, 412.0, 609.0));
+    assert_ne!(e.resize_canvas(412.0, 609.0), 0);
+    assert!(inside(&e, 412.0, 609.0));
+    let (_, _, right, _) = boxed(&e);
+    assert!((right - 392.0).abs() < 1e-9, "{right}");
+    assert_eq!(e.view.scale, view.scale);
+    assert_eq!(
+        e.view.oy, view.oy,
+        "it was inside from top to bottom: no move there"
+    );
+    assert_eq!(e.doc().to_json(), doc, "a change of size never edits");
+    assert!(!e.session.can_redo() && e.session.steps() == 1);
+    // the same size again, and a larger canvas: it is inside, nothing moves
+    let v = e.view;
+    assert_eq!(e.resize_canvas(412.0, 609.0), 0);
+    assert_eq!(e.resize_canvas(1280.0, 800.0), 0);
+    assert_eq!((e.view.ox, e.view.oy, e.view.scale), (v.ox, v.oy, v.scale));
+    // a canvas narrower than the drawing: centred along that side
+    e.resize_canvas(60.0, 800.0);
+    let (l, _, r, _) = boxed(&e);
+    assert!(
+        ((l + r) / 2.0 - 30.0).abs() < 1e-9 && r - l > 60.0,
+        "{l} {r}"
+    );
+    // a drawing the person looks at a part of (it was not wholly in view) is left where it is
+    let mut e = Editor::default();
+    e.resize_canvas(713.0, 298.0);
+    ring_at(&mut e, 356.0, 149.0);
+    e.zoom(356.0, 149.0, 6.0);
+    assert!(!inside(&e, 713.0, 298.0));
+    let v = e.view;
+    assert_eq!(e.resize_canvas(412.0, 609.0), 0);
+    assert_eq!((e.view.ox, e.view.oy, e.view.scale), (v.ox, v.oy, v.scale));
+    // nothing drawn, and sizes that are not sizes: nothing moves, nothing is poisoned
+    let mut e = Editor::default();
+    e.resize_canvas(713.0, 298.0);
+    assert_eq!(e.resize_canvas(412.0, 609.0), 0);
+    ring_at(&mut e, 200.0, 200.0);
+    let v = e.view;
+    for (w, h) in [
+        (f64::NAN, 100.0),
+        (0.0, 100.0),
+        (-5.0, 100.0),
+        (100.0, f64::INFINITY),
+    ] {
+        assert_eq!(e.resize_canvas(w, h), 0);
+    }
+    assert_eq!((e.view.ox, e.view.oy, e.view.scale), (v.ox, v.oy, v.scale));
+}
+
 #[test]
 fn a_moved_global_key_is_forwarded_as_the_layout_types_it() {
     use mzdraw::editor::{ALT, SHIFT};

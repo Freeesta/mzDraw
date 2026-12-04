@@ -201,12 +201,29 @@ pub fn key_name(key: &str, code: &str, mods: u32, symbols: bool) -> (String, u32
         }
         return (d.to_string(), mods);
     }
+    // the two bracket keys with Alt (the turn keys): Option on a Mac types a curly quote there, so the physical key says which
+    // bracket it is, as it does for the letters; a bracket or a brace the layout did type is kept as typed
+    if mods & ALT != 0 && !matches!(key, "[" | "]" | "{" | "}") {
+        match code {
+            "BracketLeft" => return ("[".to_string(), mods),
+            "BracketRight" => return ("]".to_string(), mods),
+            _ => {}
+        }
+    }
     match code.strip_prefix("Key") {
         Some(l) if mods & ALT != 0 && l.len() == 1 && l.as_bytes()[0].is_ascii_uppercase() => {
             (l.to_ascii_lowercase(), mods)
         }
         _ => (key.to_string(), mods),
     }
+}
+
+/// Whether a key pressed on the drawing is one a browser takes for itself when the page lets it through: `'` and `/` open the
+/// quick find of Firefox, which then has the keyboard, and the keys typed next go to its field and not to the drawing. The drawing
+/// has no use of its own for the two keys; the page keeps them from the browser (`key` of the bridge says so with `HANDLED`).
+/// Not with Ctrl or Alt (those chords are the browser's or the key map's), and not in a field, where the two characters are text.
+pub fn browser_find_key(key: &str, mods: u32) -> bool {
+    mods & (CTRL | ALT) == 0 && matches!(key, "'" | "/")
 }
 
 /// What a press shows of the layout: `Some(true)` when a digit key pressed alone typed a symbol or a letter (a digit row of
@@ -695,6 +712,43 @@ mod key_name_tests {
     }
 
     #[test]
+    fn the_bracket_keys_with_alt_are_the_physical_keys() {
+        // a Mac: Option+[ types a left curly quote, Option+] a right one, with Shift the closing ones
+        for (typed, code, name) in [
+            ("\u{201c}", "BracketLeft", "["),
+            ("\u{2018}", "BracketRight", "]"),
+        ] {
+            assert_eq!(key_name(typed, code, ALT, false), (name.to_string(), ALT));
+        }
+        assert_eq!(
+            key_name("\u{201d}", "BracketLeft", ALT | SHIFT, false),
+            ("[".to_string(), ALT | SHIFT)
+        );
+        // a bracket or a brace the layout typed is kept (an Italian Mac types `[` with Option on that key; a layout may type `]` there)
+        assert_eq!(
+            key_name("[", "BracketLeft", ALT, false),
+            ("[".to_string(), ALT)
+        );
+        assert_eq!(
+            key_name("]", "BracketLeft", ALT, false),
+            ("]".to_string(), ALT)
+        );
+        assert_eq!(
+            key_name("{", "BracketLeft", ALT | SHIFT, false),
+            ("{".to_string(), ALT | SHIFT)
+        );
+        // without Alt the key is what it types (the step field and the proposal read `[` and `]`), and Ctrl keeps the typed key
+        assert_eq!(
+            key_name("\u{e8}", "BracketLeft", 0, false),
+            ("\u{e8}".to_string(), 0)
+        );
+        assert_eq!(
+            key_name("\u{201c}", "BracketLeft", ALT | CTRL, false),
+            ("\u{201c}".to_string(), ALT | CTRL)
+        );
+    }
+
+    #[test]
     fn the_equal_sign_typed_with_shift_on_a_digit_key_is_kept() {
         // Italian and German layouts: Shift+0
         assert_eq!(
@@ -704,6 +758,21 @@ mod key_name_tests {
         assert_eq!(key_name("=", "Equal", 0, true), ("=".to_string(), 0));
         // a sign on a digit key of AZERTY keeps its meaning (`-` is the minus key, not the digit 6)
         assert_eq!(key_name("-", "Digit6", 0, true), ("-".to_string(), 0));
+    }
+
+    #[test]
+    fn the_quick_find_keys_of_a_browser_are_kept_from_it_on_the_drawing() {
+        assert!(browser_find_key("'", 0));
+        assert!(browser_find_key("/", 0));
+        assert!(
+            browser_find_key("/", SHIFT),
+            "a layout that types / with Shift"
+        );
+        assert!(!browser_find_key("/", CTRL));
+        assert!(!browser_find_key("'", ALT));
+        for other in ["a", "1", "?", "Enter", " ", "F3", ""] {
+            assert!(!browser_find_key(other, 0), "{other}");
+        }
     }
 
     #[test]
