@@ -1540,8 +1540,14 @@ try {
     eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.scaled', { what: '1.5' })"));
     await pg.keyboard.press("Escape"); await tool(pg, "fit"); await frames(pg); await shot(pg, "arrange-scale-after");
     await tool(pg, "undo"); eq(await save(), start);                               // one step
+    // one axis only: "x:2" typed in the same field, the bytes of the command scale:x:2, one step
+    await pg.keyboard.press("Escape"); await pg.focus("#d2-canvas"); await pg.keyboard.press("Escape");
+    await reveal(pg, "#d2-scale"); await pg.focus("#d2-scale"); await pg.keyboard.press("Control+A"); await pg.keyboard.type("x:2"); await shot(pg, "arrange-scale-axis"); await pg.keyboard.press("Enter"); await frames(pg);
+    eq(await save(), g("whole drawing: scale along x by 2").out.mzdraw);
+    eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.scaled', { what: 'x:2' })"));
+    await tool(pg, "undo"); eq(await save(), start);
     // a factor that is none is refused in words and nothing changes
-    for (const bad of ["0", "abc", "1000"]) {
+    for (const bad of ["0", "abc", "1000", "z:2", "x:"]) {
       await reveal(pg, "#d2-scale"); await pg.fill("#d2-scale", bad); await pg.press("#d2-scale", "Enter"); await frames(pg);
       eq(await pg.getAttribute("#d2-scale", "aria-invalid"), "true"); eq(await save(), start);
       eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('error.draw2.arrangeScale')"));
@@ -2610,6 +2616,11 @@ try {
     await hold(pg, 800);
     await reveal(pg, "#d2-scale"); await pg.tap("#d2-scale"); await pg.fill("#d2-scale", "1.5"); await pg.press("#d2-scale", "Enter"); await frames(pg);
     eq(await save(), want15);
+    await tool(pg, "undo"); eq(await save(), start);
+    // a finger taps the field and one axis is typed
+    await hold(pg, 800);
+    await reveal(pg, "#d2-scale"); await pg.tap("#d2-scale"); await pg.fill("#d2-scale", "x:2"); await pg.press("#d2-scale", "Enter"); await frames(pg);
+    eq(await save(), gold.find(c => c.name === "whole drawing: scale along x by 2").out.mzdraw);
     await tool(pg, "undo"); eq(await save(), start);
   });
 
