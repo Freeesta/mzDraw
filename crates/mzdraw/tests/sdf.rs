@@ -136,8 +136,14 @@ fn an_sdf_is_written_one_record_per_structure_with_its_data() {
     assert_eq!(joined.matches("$$$$\n").count(), 2);
     let first = joined.split("$$$$\n").next().unwrap();
     assert!(first.find(">  <name>").unwrap() < first.find(">  <MELTING.POINT>").unwrap());
-    // arrows and texts are not in an SDF; nothing drawn gives an empty file; the editor and the replay door write it
-    assert_eq!(Document::default().to_sdf(), "");
+    // arrows and texts are not in an SDF; nothing drawn gives one record without atoms (a file of no bytes could not be read
+    // back: `tests/empty_files.rs`); the editor and the replay door write it
+    let nothing = Document::default().to_sdf();
+    assert_eq!(
+        nothing,
+        format!("{}$$$$\n", Document::default().to_molfile())
+    );
+    assert!(import(&nothing).unwrap().0.is_empty());
     let mut e = Editor::default();
     e.import(&sdf()).unwrap();
     assert_eq!(e.save("sdf").unwrap(), e.doc().to_sdf());

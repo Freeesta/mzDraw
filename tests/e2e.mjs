@@ -853,11 +853,18 @@ try {
       for (let i = 0; i < 70; i++) await p.mouse.wheel(0, -10);
       await raf();
       assert(await hits(cx + 20 - 40 * page.zoom.wheel ** 7, cy), "a trackpad swipe zooms by its distance");
-      // a sideways swipe has no vertical movement: the view stays where it is
+      // a sideways swipe has no vertical movement: the view moves sideways by as far as the swipe went and does not zoom
+      // (slice wheel-sideways: before it the view stayed where it was), and the swipe back brings it back
       await p.mouse.move(cx + 20, cy);
-      for (let i = 0; i < 5; i++) await p.mouse.wheel(40, 0);
+      for (let i = 0; i < 5; i++) await p.mouse.wheel(-30, 0);
       await raf();
-      assert(await hits(cx + 20 - 40 * page.zoom.wheel ** 7, cy), "a sideways swipe does not zoom");
+      assert(await hits(cx + 170 - 40 * page.zoom.wheel ** 7, cy), "a sideways swipe moved the left atom 150 pixels to the right");
+      assert(await hits(cx + 170, cy), "and the right atom with it: the zoom is the same");
+      assert(!await hits(cx + 20 - 40 * page.zoom.wheel ** 7, cy), "nothing is left where the atom was");
+      await p.mouse.move(cx - 90, cy + 40);
+      for (let i = 0; i < 5; i++) await p.mouse.wheel(30, 0);
+      await raf();
+      assert(await hits(cx + 20 - 40 * page.zoom.wheel ** 7, cy), "the sideways swipe back");
       await p.mouse.move(cx + 20, cy);
       for (let i = 0; i < 70; i++) await p.mouse.wheel(0, 10);
       await raf();
@@ -6387,6 +6394,34 @@ try {
   });
 
 
+  await step("a phone (412x839, finger): the page, the menu a finger opens and the list of a tool group are cut to the height in view (dvh), and stand inside it", async () => {
+    const t = await context(browser, { viewport: { width: 412, height: 839 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const { pg, cx, cy } = t;
+    try {
+      const cdp = await t.ctx.newCDPSession(pg);
+      const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
+      assert(await pg.evaluate("CSS.supports('height', '100dvh')"), "this browser knows dvh");
+      // what the stylesheet says the height of a rule is (the last declaration wins): the height in view, not the largest the page can have
+      const said = (sel, prop) => pg.evaluate(([sel, prop]) => {
+        let v = "";
+        const walk = rules => { for (const r of rules) { if (r.cssRules && !r.selectorText) walk(r.cssRules); else if (r.selectorText === sel && r.style[prop]) v = r.style[prop]; } };
+        for (const sheet of document.styleSheets) walk(sheet.cssRules);
+        return v;
+      }, [sel, prop]);
+      eq(await said("#d2-stage", "height"), "100dvh");
+      for (const sel of [".ctx", "#d2-flys .fly", ".pal.side"]) { const v = await said(sel, "maxHeight"); assert(/\ddvh/.test(v) && !/\dvh/.test(v), `${sel} is cut to the height in view: ${v}`); }
+      // the stage (the module's layout places it between the palettes) ends inside the window in view
+      eq(await pg.evaluate("(r => r.top >= 0 && r.bottom <= innerHeight)(document.getElementById('d2-stage').getBoundingClientRect())"), true);
+      // the menu a finger opens on an atom, with its longest group unfolded, ends inside the window
+      await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 2, bonds: 1 });
+      await touch("touchStart", [[1, cx, cy]]); await hold(pg, 700); await touch("touchEnd", []);
+      await until(pg, "!document.getElementById('d2-menu').hidden");
+      await pg.locator('[data-testid="d2-ctx-hot.add"]').scrollIntoViewIfNeeded(); await pg.tap('[data-testid="d2-ctx-hot.add"]');
+      await until(pg, "document.querySelector('[data-testid=\"d2-ctx-hot.add\"]').getAttribute('aria-expanded') === 'true'");
+      eq(await pg.evaluate("(r => r.top >= 0 && r.bottom <= innerHeight)(document.querySelector('#d2-menu .ctx').getBoundingClientRect())"), true);
+      await pg.keyboard.press("Escape"); await until(pg, "document.getElementById('d2-menu').hidden");
+    } finally { await t.ctx.close(); }
+  });
   await step("calculated values by touch and by pen: on a tablet a tap on an atom with the select tool gives the values of the selection, a pen press on a style checkbox changes the adducts, and the panel follows", async () => {
     const t = await context(browser, { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
     try {
@@ -6702,6 +6737,17 @@ try {
       await pg.keyboard.press("Control+z"); await want(pg, { atoms: 2, bonds: 1 });
       await press("=", "Digit0", { shiftKey: true }); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms.length === 3");   // Italian: Shift+0 types =
       eq(await pg.evaluate("JSON.parse(window.MZDRAW.save('mzdraw')).atoms.some(a => a.el === 'O')"), true);
+    });
+    await step("a character typed with AltGr on a digit key is the character, not the digit key: the page sends the AltGr state, Rust decides; over a bond, superscript two on the key of 2 and [ on the key of 8 (German) set no order, with AltGr alone (Firefox, Linux) or with Ctrl and Alt too; the plain 2 still does", async () => {
+      await draw();
+      const press = (key, code, mods = {}) => pg.evaluate(([key, code, mods]) => document.getElementById("d2-canvas").dispatchEvent(new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true, ...mods })), [key, code, mods]);
+      const log = () => pg.evaluate("window.MZDRAW.save('log')");
+      await pg.mouse.move(...await bondPx(), { steps: 3 }); await pg.focus("#d2-canvas");
+      const before = await log();
+      await press("\u00b2", "Digit2", { modifierAltGraph: true }); eq(await log(), before);                                  // German: AltGr+2, as Firefox and Linux say it
+      await press("[", "Digit8", { modifierAltGraph: true }); eq(await log(), before);
+      await press("\u00b3", "Digit3", { modifierAltGraph: true, ctrlKey: true, altKey: true }); eq(await log(), before);     // with the Ctrl and Alt another browser adds
+      await press("2", "Digit2"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).bonds[0].o === 2");
     });
     await step("hover keys by keyboard focus: the walked bond takes 2 and W, the focused atom takes Shift+6, Alt+M, Alt+Shift+F; a key that changes nothing or loses something says so; E still picks the erase tool", async () => {
       await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "select");

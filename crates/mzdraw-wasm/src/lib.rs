@@ -172,7 +172,7 @@ pub fn pointer(phase: u32, x: f64, y: f64, kind: u32, mods: u32, id: u32, t: f64
 
 /// A key press: `key` as the layout typed it and `code` the physical key (`KeyboardEvent.code`, empty for a field that keeps the typed
 /// character); Rust decides which key it stands for (`shortcuts::key_name`: on a layout whose digit row types symbols the digit keys
-/// are still `1 2 3`). `mods` bit 1 Shift, bit 2 Ctrl/Cmd, bit 8 Alt/Option; `t` the time stamp of the event in milliseconds (repeated
+/// are still `1 2 3`). `mods` bit 1 Shift, bit 2 Ctrl/Cmd, bit 8 Alt/Option, bit 64 AltGr; `t` the time stamp of the event in milliseconds (repeated
 /// nudges within a second are one undo step). A key of the drawing that the browser would take for itself is `HANDLED` even when it
 /// does nothing (`kept_from_the_browser`).
 #[wasm_bindgen]
@@ -260,12 +260,12 @@ pub fn pan(dx: f64, dy: f64) -> u32 {
     act(|e| e.pan(dx, dy))
 }
 
-/// A wheel event at a point of the canvas (`Editor::wheel_event`): `delta` is `WheelEvent.deltaY` and `mode` its `deltaMode`
-/// (0 pixels, 1 lines, 2 pages). The module chooses the factor from how far the wheel went: a whole notch, or the part of one
-/// that a trackpad sends; an event with no vertical movement changes nothing.
+/// A wheel event at a point of the canvas (`Editor::wheel_scroll`): `delta` is `WheelEvent.deltaY`, `mode` its `deltaMode`
+/// (0 pixels, 1 lines, 2 pages) and `side` its `deltaX`. The module chooses: a part up and down zooms, by a whole notch or the
+/// part of one the wheel went; with none, the part sideways moves the view sideways.
 #[wasm_bindgen]
-pub fn wheel(x: f64, y: f64, delta: f64, mode: u32) -> u32 {
-    act(|e| e.wheel_event(x, y, delta, mode))
+pub fn wheel(x: f64, y: f64, delta: f64, mode: u32, side: f64) -> u32 {
+    act(|e| e.wheel_scroll(x, y, delta, side, mode))
 }
 
 /// A view command of the page (`zoom-in`, `zoom-out`, `fit`; `Editor::view_command`): flags, or -1 when `name` is no view command.

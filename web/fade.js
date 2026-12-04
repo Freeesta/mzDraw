@@ -26,11 +26,22 @@ export function themeFade(cv) {
     window.setTimeout(() => { if (held === mine) drop(); }, 1000);     // no change of theme followed: the copy is not kept
   };
   return {
-    before: copy,
+    // the class goes on with the copy, while the root still has the old theme: the transitions are then in force whenever the browser
+    // computes the new colours (Firefox computed them before `change` ran when the theme was chosen with the keyboard, and the page
+    // jumped to the new colours while the canvas faded); with no change of theme after it, the class comes off with the copy
+    before() {
+      copy();
+      if (still.matches) return;
+      root.classList.add("d2-fading");
+      clearTimeout(timer);
+      timer = window.setTimeout(() => root.classList.remove("d2-fading"), 1000);
+    },
     change() {
       const old = paper;
       if (still.matches) { paper = getComputedStyle(cv).backgroundColor; drop(); return; }
-      // the class goes on before the new colours are computed, so that the change starts a transition (read after, it would be a jump)
+      // the class goes on before the new colours are computed, so that the change starts a transition (read after, it would be a jump);
+      // `before` has put it on already when the page itself changed the theme
+      clearTimeout(timer);
       root.classList.add("d2-fading");
       paper = getComputedStyle(cv).backgroundColor;
       if (old === paper) { root.classList.remove("d2-fading"); drop(); return; }

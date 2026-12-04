@@ -9,7 +9,7 @@
 use std::io::Read;
 
 /// `--batch`: NDJSON, one request per line on stdin, one `draw-batch/1` line per request on stdout, flushed as it is made
-/// (`mzdraw::batch`); `--carry` starts each request that has no `import` from the document the one before it left; `--stop-on-error`
+/// (`mzdraw::batch`); `--carry` starts each request that has no start of its own (`open`, `import`) from the document the one before it left, opened as it is; `--stop-on-error`
 /// ends the batch at the first request whose code is not 0. The exit code is 0, or the code of the first request that did not end
 /// with 0, or 2 when stdin could not be read, or 4 for a flag that is none.
 fn batch(flags: &[String]) -> ! {
