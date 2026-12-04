@@ -1,0 +1,33 @@
+# Scratch probe (never merged): runs the e2e file in Firefox on a runner to see what differs from Chromium.
+name: fx-probe
+on:
+  push:
+    branches: [claude/firefox-probe]
+permissions:
+  contents: read
+env:
+  PLAYWRIGHT_VERSION: 1.63.0
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            tools/.bin
+          key: fx-probe-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'tools/install_tools.sh') }}
+      - run: tools/build_site.sh
+      - name: Playwright (Firefox)
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" "playwright@$PLAYWRIGHT_VERSION"
+          echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps firefox
+      - name: e2e in Firefox
+        run: MZDRAW_BROWSER=firefox node tests/e2e.mjs || true
+      - name: extra probes
+        run: for f in tests/fx/*.mjs; do [ -e "$f" ] && { echo "== $f"; MZDRAW_BROWSER=firefox node "$f" || true; }; done

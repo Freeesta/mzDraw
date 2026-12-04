@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { NAMES } from "../web/names.js";
 
-const { chromium } = createRequire(import.meta.url)("playwright");       // require, so that a global install (NODE_PATH) is found too
+const PW = createRequire(import.meta.url)("playwright"), BROWSER = process.env.MZDRAW_BROWSER || "chromium", chromium = PW[BROWSER];       // require, so that a global install (NODE_PATH) is found too
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // a CDX file made of the example of the CDX documentation (dimethylamine: a nitrogen and two carbons, two bonds), as printed there byte by byte
 const CDX = Buffer.from("566A4344303130300403020100000000000000000000000000000000018001000000038008000000048005000000000208000040A40000809400020402000700000004800600000000020800BA03AC004F7AB100000005800200000004060400050000000506040006000000000004800400000000020800BA03AC00B08577000000058003000000040604000500000005060400040000000000000000000000", "hex");
@@ -77,6 +77,7 @@ async function until(pg, expr, ms = 10000) {
  * since `t0`, a `performance.now()` read just after the pen's last event; never a fixed sleep */
 const palmOver = (pg, t0) => until(pg, `performance.now() - ${t0} > 650`);
 async function context(browser, opts, init = null, arg = undefined) {
+  if (BROWSER !== "chromium") { opts = { ...opts }; delete opts.isMobile; delete opts.permissions; }
   const ctx = await browser.newContext({ acceptDownloads: true, ...opts });
   if (init) await ctx.addInitScript(init, arg);
   const pg = await ctx.newPage();
