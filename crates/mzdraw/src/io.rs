@@ -701,7 +701,8 @@ impl Document {
         Mol::from_molfile(&text).unwrap_or(m)
     }
 
-    /// Scales the coordinates so that the median bond length is 1 (a drawing without bonds is left alone).
+    /// Scales the coordinates so that the median bond length is 1 (a drawing without bonds, or one whose median is 1 within
+    /// `SCALE_NOISE`, is left alone).
     fn normalise(&mut self) {
         let index = self.index_map();
         let mut len: Vec<f64> = self
@@ -716,10 +717,12 @@ impl Document {
             .map(|(p, q)| m::hypot(p.x - q.x, p.y - q.y))
             .collect();
         m::sort_by(&mut len, |a, b| a.total_cmp(b).is_lt());
+        // a median within the rounding of the coordinates (4 decimals) of 1 is 1: a drawing written at its own scale comes back at
+        // that scale, where scaling by 1/0.99998 again at every save and open would move the atoms far from the origin a little each time
         let k = len
             .get(len.len() / 2)
             .copied()
-            .filter(|&m| m > 1e-6)
+            .filter(|&m| m > 1e-6 && (m - 1.0).abs() > SCALE_NOISE)
             .map_or(1.0, |m| 1.0 / m);
         for a in &mut self.atoms {
             a.x = round4(a.x * k);
@@ -894,6 +897,10 @@ pub fn import(text: &str) -> Result<(Document, Imported), &'static str> {
 pub(crate) fn import_unbounded(text: &str) -> Result<(Document, Imported), &'static str> {
     read(text, usize::MAX)
 }
+
+/// How far from 1 the median bond of a file may be and still be taken for 1: coordinates are kept to 4 decimals, so a bond of length 1
+/// drawn at an angle measures up to about 0.00015 off.
+const SCALE_NOISE: f64 = 3e-4;
 
 fn read(text: &str, limit: usize) -> Result<(Document, Imported), &'static str> {
     let t = text.trim();

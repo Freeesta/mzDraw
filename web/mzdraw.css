@@ -29,6 +29,8 @@ button[aria-pressed="true"] { background: var(--mzd-accent-soft); color: var(--f
 .field { display: flex; align-items: center; gap: 4px; }
 .field select { min-height: 32px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; font: inherit; }
 .field select:focus-visible { outline: 2px solid var(--mzd-focus); outline-offset: 1px; }
+/* a list in a side palette is never wider than the room its row has: its longest word would otherwise push the row past the palette, which then scrolls sideways and cuts the names of the rows (a native list shortens what it shows; the open list has every word in full). WebKit counts the words of a shortened list as content that sticks out of it, and scrolls sideways by that much: `contain: paint` keeps them inside the list. */
+.pal.side .field select { min-width: 0; contain: paint; }
 .field input { min-height: 28px; padding: 2px 6px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; font: inherit; }
 #d2-style-fields .field { justify-content: space-between; margin: 4px 0; }
 #d2-style-fields .field span { flex: 1; }
@@ -180,6 +182,10 @@ p { margin: 4px 0; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* a finger or a pen: handles of 44 px */
 @media (pointer: coarse), (any-pointer: coarse) { button { min-height: 44px; min-width: 44px; } .menu input { width: 44px; height: 44px; } #d2-flys .fly { max-height: calc(100vh - 8px); max-height: calc(100dvh - 8px); }
+/* a field under a finger: an iPhone enlarges the whole page when a field whose text is smaller than 16 px takes the focus, and does
+   not go back when the field is left. Where the main pointer is a finger every field has text of 16 px; with a mouse nothing changes.
+   `!important` because the rules above set the font of a field through its palette (`font: inherit`, the 12 px of a text area) */
+@media (pointer: coarse) { input, select, textarea { font-size: 16px !important; } }
   /* larger handles and buttons take more of the column: its open palettes get less */
   .pal.side { max-height: max(120px, calc((100vh - 350px) / 3)); max-height: max(120px, calc((100dvh - 350px) / 3)); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

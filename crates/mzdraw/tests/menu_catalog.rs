@@ -188,3 +188,32 @@ fn every_menu_item_is_worded_in_the_catalog_as_the_module_words_it() {
         );
     }
 }
+
+/// The page words an item from the catalog when the catalog has its line, else with the label of the module (`worded_by_the_module`).
+/// It asks the catalog whether it has the line (`has`) and does not ask for a line it does not hold: asking gives the warning
+/// "i18n: missing key" in the console, once per symbol, adduct and stereo group, each time such a menu opens.
+#[test]
+fn the_page_asks_the_catalog_whether_it_has_a_line_before_asking_for_it() {
+    let web = |name: &str| {
+        std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../web")
+                .join(name),
+        )
+        .unwrap()
+    };
+    let (ctx, i18n, page) = (web("context.js"), web("i18n.js"), web("mzdraw.js"));
+    assert!(
+        ctx.contains("h.has(k) ? t(k) : item.label"),
+        "web/context.js words an item without asking whether the catalog has it"
+    );
+    assert!(
+        i18n.contains("function has(key) { return cat.en[key] !== undefined; }")
+            && i18n.contains("const I18N = { add, t, has,"),
+        "web/i18n.js has no quiet question"
+    );
+    assert!(
+        page.contains("has: I.has"),
+        "web/mzdraw.js does not hand the question to the menu"
+    );
+}
