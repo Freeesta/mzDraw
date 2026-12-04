@@ -218,6 +218,14 @@ pub fn key_name(key: &str, code: &str, mods: u32, symbols: bool) -> (String, u32
     }
 }
 
+/// Whether a key pressed on the drawing is one a browser takes for itself when the page lets it through: `'` and `/` open the
+/// quick find of Firefox, which then has the keyboard, and the keys typed next go to its field and not to the drawing. The drawing
+/// has no use of its own for the two keys; the page keeps them from the browser (`key` of the bridge says so with `HANDLED`).
+/// Not with Ctrl or Alt (those chords are the browser's or the key map's), and not in a field, where the two characters are text.
+pub fn browser_find_key(key: &str, mods: u32) -> bool {
+    mods & (CTRL | ALT) == 0 && matches!(key, "'" | "/")
+}
+
 /// What a press shows of the layout: `Some(true)` when a digit key pressed alone typed a symbol or a letter (a digit row of
 /// symbols, AZERTY), `Some(false)` when it typed its digit, `None` when the press shows nothing (a modifier is held, no digit key,
 /// a named key, a sign).
@@ -750,6 +758,21 @@ mod key_name_tests {
         assert_eq!(key_name("=", "Equal", 0, true), ("=".to_string(), 0));
         // a sign on a digit key of AZERTY keeps its meaning (`-` is the minus key, not the digit 6)
         assert_eq!(key_name("-", "Digit6", 0, true), ("-".to_string(), 0));
+    }
+
+    #[test]
+    fn the_quick_find_keys_of_a_browser_are_kept_from_it_on_the_drawing() {
+        assert!(browser_find_key("'", 0));
+        assert!(browser_find_key("/", 0));
+        assert!(
+            browser_find_key("/", SHIFT),
+            "a layout that types / with Shift"
+        );
+        assert!(!browser_find_key("/", CTRL));
+        assert!(!browser_find_key("'", ALT));
+        for other in ["a", "1", "?", "Enter", " ", "F3", ""] {
+            assert!(!browser_find_key(other, 0), "{other}");
+        }
     }
 
     #[test]
