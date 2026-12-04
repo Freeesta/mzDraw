@@ -199,6 +199,9 @@ pub struct Editor {
     pub(crate) orient_steps: Vec<crate::orient::Step>,
     /// The free objects the last `grid` left where they were (`grid::Plan::left`), for the result document.
     pub(crate) grid_left: Vec<u32>,
+    /// What the last `core:align` found, for the result document: the other structures that hold the core, how many of them it
+    /// turned, and in how many the core occurs more than once (`core_align::Aligned`).
+    pub(crate) core_found: (usize, usize, usize),
     /// The rows `tp:import` refused in its last run, `(line, key)` in line order (`failed.rows` of the result document); empty otherwise.
     pub(crate) failed_rows: Vec<(u32, String)>,
     pub view: View,
@@ -488,6 +491,7 @@ impl Default for Editor {
             move_here: false,
             orient_steps: Vec::new(),
             grid_left: Vec::new(),
+            core_found: (0, 0, 0),
             failed_rows: Vec::new(),
             ctx: Default::default(),
             proposal: None,
