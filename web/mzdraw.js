@@ -965,7 +965,7 @@ try {
   /** @type {any} */ (window)[NAMES.global] = ed;
   build({ ed, t, run, field, focusCanvas: () => cv.focus({ preventScroll: true }), saveDefault, keep, area: place, say: (/** @type {string} */ s) => { $("d2-live").textContent = s; } });
   mapField(); colourField(); propsField(); $("d2-props").addEventListener("toggle", () => propsState(JSON.parse(ed.state()))); proposalEvents(); stepEvents(); historyEvents(); feedbackBoxes({ ed, t, focusCanvas: () => cv.focus({ preventScroll: true }), menu: (show) => open("prefs", show) });
-  menu = contextMenu({ ed, t, cv, after, saveDefault, copyPng, say: (/** @type {string} */ s) => { $("d2-live").textContent = s; },
+  menu = contextMenu({ ed, t, has: I.has, cv, after, saveDefault, copyPng, say: (/** @type {string} */ s) => { $("d2-live").textContent = s; },
     pick: (/** @type {string} */ palette, /** @type {string} */ id) => { open(palette, true); const l = /** @type {HTMLInputElement} */ ($(id)); l.focus(); l.select(); } });
   events(); clipboardEvents(); panels(); await styles(); preferences(); layout(); refresh();
   document.addEventListener("visibilitychange", () => { if (document.hidden) autosave.flush(); });
