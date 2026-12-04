@@ -4,7 +4,7 @@
 //! under it; the eraser end of a pen erases. The page forwards every pointer with its id and its time stamp and decides nothing.
 
 use crate::editor::{
-    Editor, Hit, Tool, CHANGED, HANDLED, MENU, MIDDLE, MOUSE, PEN, REPAINT, SECONDARY, TOUCH,
+    Editor, Hit, Tool, CHANGED, CTRL, HANDLED, MENU, MIDDLE, MOUSE, PEN, REPAINT, SECONDARY, TOUCH,
 };
 use crate::m;
 
@@ -16,6 +16,10 @@ pub const UP: u32 = 2;
 pub const CANCEL: u32 = 3;
 /// The pointer left the canvas: a mouse is over nothing any more (`Editor::pointer_leave`).
 pub const LEAVE: u32 = 4;
+/// The system asks for its context menu at the pointer (the page forwards its `contextmenu` event and cancels it). Only one case
+/// is not already a press of the secondary button or a long press: on a Mac, Control with a click of the main button is the
+/// secondary click, and it arrives as a press of the main button with Control held (`Editor::menu_asked`).
+pub const ASK_MENU: u32 = 5;
 
 /// Modifier bit: the eraser end or eraser button of a pen.
 pub const ERASER: u32 = 4;
@@ -56,6 +60,9 @@ pub struct Gesture {
     before_eraser: Option<Tool>,
     /// The press of the middle or secondary button of the mouse in progress.
     aux: Option<Aux>,
+    /// The selection as it was before a press of the main button of the mouse with Control held, while that press lasts: the
+    /// system may still say that the press is its secondary click (`ASK_MENU`), and a secondary click leaves the selection alone.
+    ctrl_press: Option<[Vec<u32>; 3]>,
 }
 
 impl Editor {
@@ -74,6 +81,9 @@ impl Editor {
     ) -> u32 {
         if phase == LEAVE {
             return self.pointer_leave(kind);
+        }
+        if phase == ASK_MENU {
+            return self.menu_asked(kind);
         }
         if let Some(f) = self.step_pointer(phase, id, x, y, kind, mods) {
             return f;
@@ -106,12 +116,35 @@ impl Editor {
         }
     }
 
+    /// The system asks for its context menu while the main button of the mouse is pressed, still in place, with Control held
+    /// since the press: the secondary click of a Mac. The press is dropped with nothing committed, the selection is what it was
+    /// before it (as after a click of the secondary button) and the menu is asked for. Anything else is not answered here: a
+    /// press of the secondary button, a long press and the menu key ask for the menu themselves.
+    fn menu_asked(&mut self, kind: u32) -> u32 {
+        let still = (self.press.as_ref()).is_some_and(|p| p.kind == MOUSE && !p.moved);
+        if kind != MOUSE || !still {
+            return 0;
+        }
+        let Some([atoms, bonds, objs]) = self.gesture.ctrl_press.take() else {
+            return 0;
+        };
+        self.cancel_press();
+        let o = &mut self.over;
+        (o.sel_atoms, o.sel_bonds, o.sel_objs) = (atoms, bonds, objs);
+        MENU | HANDLED | REPAINT
+    }
+
     /// One pointer on its own, as the tools take it.
     fn single(&mut self, phase: u32, x: f64, y: f64, kind: u32, mods: u32) -> u32 {
         if kind == MOUSE
             && (self.gesture.aux.is_some() || (phase == DOWN && mods & (SECONDARY | MIDDLE) != 0))
         {
             return self.aux_press(phase, x, y, mods);
+        }
+        if phase != MOVE {
+            let o = &self.over;
+            self.gesture.ctrl_press = (phase == DOWN && kind == MOUSE && mods & CTRL != 0)
+                .then(|| [o.sel_atoms.clone(), o.sel_bonds.clone(), o.sel_objs.clone()]);
         }
         match phase {
             DOWN => self.pointer_down(x, y, kind, mods),

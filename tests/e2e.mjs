@@ -3379,6 +3379,37 @@ try {
     await pg.keyboard.press("Escape");
   });
 
+  await step("context menu, the secondary click of a Mac: Control with the main button, then the menu event of the system, opens the menu and uses no tool; without Control, with a finger, with a pen and from the keyboard that event opens nothing of its own", async () => {
+    // a Mac sends Control + click as a press of the main button with Control held and then asks for its menu (`contextmenu`); this
+    // machine sends no such event for that press, so the step sends it between the press and the release, as a Mac does
+    const asks = (x, y, more = {}) => pg.evaluate(`document.getElementById("d2-canvas").dispatchEvent(new PointerEvent("contextmenu", ${JSON.stringify({ clientX: x, clientY: y, cancelable: true, bubbles: true, ...more })}))`);
+    const { atom } = await firstLine(pg);
+    for (const name of ["atom:N", "select"]) {
+      await tool(pg, name); const before = await doc();
+      await pg.keyboard.down("Control"); await pg.mouse.move(...atom); await pg.mouse.down();
+      eq(await asks(...atom, { ctrlKey: true }), false);                 // cancelled: no menu of the browser
+      await shown(pg); eq((await menuNow(pg)).target, "atom");
+      await pg.mouse.up(); await pg.keyboard.up("Control");
+      await shown(pg); eq(await doc(), before);                          // the release used no tool and left the menu open
+      await pg.keyboard.press("Escape"); await shown(pg, false);
+    }
+    // without Control the press is a press: the event of the system opens nothing and the tool acts at the release
+    await tool(pg, "atom:N"); const before = await doc();
+    await pg.mouse.move(...atom); await pg.mouse.down(); await asks(...atom); await pg.mouse.up();
+    await shown(pg, false); assert((await doc()) !== before, "the tool acted"); await pg.keyboard.press("Control+z"); eq(await doc(), before);
+    await tool(pg, "select");
+    // a finger and a pen: their short press with that event in it opens nothing (their long press asks by itself)
+    for (const pointerType of ["touch", "pen"]) {
+      const ev = type => pg.evaluate(`document.getElementById("d2-canvas").dispatchEvent(new PointerEvent("${type}", ${JSON.stringify({ clientX: atom[0], clientY: atom[1], pointerId: 7, pointerType, isPrimary: true, ctrlKey: true, buttons: type === "pointerdown" ? 1 : 0, cancelable: true, bubbles: true })}))`);
+      await ev("pointerdown"); await asks(...atom, { pointerType, pointerId: 7, ctrlKey: true }); await ev("pointerup");
+      await shown(pg, false); eq(await doc(), before);
+    }
+    // the keyboard: Shift+F10 asks through its key; the menu event that the browser sends with it adds nothing
+    await pg.focus("#d2-canvas"); await pg.keyboard.press("Shift+F10"); await shown(pg);
+    await pg.keyboard.press("Escape"); await shown(pg, false);
+    await pg.keyboard.press("Escape");                                    // nothing selected for the next step
+  });
+
   await step("context menu, keyboard: the Menu key and Shift+F10 open it on the focused atom, arrows, Home, End and letters walk it, Enter runs, Escape gives the canvas back", async () => {
     await ring(pg, cx, cy); await pg.focus("#d2-canvas");
     await pg.keyboard.press("Home"); await until(pg, `${STATE}.focus === 1`);
