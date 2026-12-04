@@ -876,14 +876,25 @@ try {
       await until(p, "document.querySelector('#d2-data-note').textContent.length > 0");
       eq(JSON.stringify((await state()).outline[0].data), JSON.stringify([["id", "7"]]));
       // the key that hides every palette, from a button of a palette (not the canvas): the module's list of such keys
-      eq(JSON.stringify(page.global_keys), JSON.stringify(["\\"]));
+      eq(JSON.stringify(page.global_keys), JSON.stringify(["Backslash"]));
       const hidden = () => p.evaluate(() => JSON.parse(window.MZDRAW.palettes(innerWidth, innerHeight, "")).all_hidden);
       eq(await hidden(), false);
       // in a text entry the key is a character, and nothing is hidden
       await reveal(p, "#d2-text"); await p.fill("#d2-text", "C"); await p.focus("#d2-text"); await p.keyboard.press("End"); await p.keyboard.press("\\");
       eq(await p.inputValue("#d2-text"), "C\\"); eq(await hidden(), false);
-      // from a button of a palette the module takes it: every palette is hidden
+      // the keys forwarded from a button are those of the shortcut table as the settings have it: a key map that gives the
+      // command another chord and takes the backslash away moves the key (the palettes are hidden and shown by the new chord,
+      // the backslash does nothing), and the default brings it back
       const UNDO = '[data-testid="d2-undo"]';
+      const allHidden = v => until(p, `JSON.parse(window.MZDRAW.palettes(innerWidth, innerHeight, '')).all_hidden === ${v}`);
+      await p.evaluate(() => { window.MZDRAW.set("shortcuts.map.Ctrl+Alt+H=palettes.hide"); window.MZDRAW.set("shortcuts.map.Backslash="); });
+      eq(JSON.stringify(JSON.parse(await p.evaluate("window.MZDRAW.page()")).global_keys), JSON.stringify(["Ctrl+Alt+H"]));
+      await reveal(p, UNDO); await p.focus(UNDO); await p.keyboard.press("\\"); eq(await hidden(), false);
+      await p.keyboard.press("Control+Alt+h"); await allHidden(true);
+      await p.keyboard.press("Control+Alt+h"); await allHidden(false);
+      await p.evaluate(() => { window.MZDRAW.set("shortcuts.map.Ctrl+Alt+H=default"); window.MZDRAW.set("shortcuts.map.Backslash=default"); });
+      eq(JSON.stringify(JSON.parse(await p.evaluate("window.MZDRAW.page()")).global_keys), JSON.stringify(["Backslash"]));
+      // from a button of a palette the module takes it: every palette is hidden
       await reveal(p, UNDO); await p.focus(UNDO); await p.keyboard.press("\\"); await until(p, "JSON.parse(window.MZDRAW.palettes(innerWidth, innerHeight, '')).all_hidden === true");
     } finally { await c.ctx.close(); }
   });

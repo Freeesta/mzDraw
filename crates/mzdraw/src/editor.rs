@@ -936,7 +936,7 @@ impl Editor {
             "buttons" => self.buttons_json(),
             // the shortcuts as they are now: every command with its default chords and the chords that reach it
             "shortcuts" => self.shortcuts.json(),
-            "page" => crate::page::page_json(),
+            "page" => self.page_json(),
             "steps" => crate::tp::steps_json(),
             // the TP table of the pathway (tp-09): `tptable/1` and the same rows as CSV; the notes of the last one are kept for `lost_on_save`
             "tptable" | "tptable-csv" => {

@@ -17,9 +17,8 @@ const TABLE_COLUMNS = ["name", "structure", "formula", "mass", "adduct", "mz", "
 const COLOURS = ["--d2-ink", "--d2-select", "--d2-hover", "--d2-warn", "--d2-preview", "--d2-n", "--d2-o", "--d2-s", "--d2-x", "--d2-p", "--d2-focus", "--d2-accent", "--d2-muted"];
 
 /** @type {any} */ let ed = null;
-/** the longest text of each typed entry and the keys forwarded from anywhere on the page, as the module says (`page/1`), read once
- * the module is loaded @type {Record<string, number>} */ let LIMITS = {};
-/** @type {string[]} */ let GLOBAL_KEYS = [];
+/** the longest text of each typed entry, as the module says (`page/1`), read once the module is loaded
+ * @type {Record<string, number>} */ let LIMITS = {};
 /** copies the canvas before a new theme is put on the page (fade.js) @type {() => void} */ let beforeTheme = () => {};
 /** the context menu of the canvas (context.js) @type {ReturnType<typeof contextMenu>} */ let menu;
 const cv = /** @type {HTMLCanvasElement} */ ($("d2-canvas")), g = /** @type {CanvasRenderingContext2D} */ (cv.getContext("2d"));
@@ -723,11 +722,13 @@ function events() {
   $("d2-text-input").addEventListener("keydown", key);
   cv.addEventListener("dblclick", e => { const [x, y] = at(e); after(ed.text_double(x, y) | CHANGED); });
   // the key that hides every palette also works from a palette button or a handle (the canvas forwards its own keys above); the
-  // module decides what the key does, a text field keeps its own keys
+  // module says which keys those are now (the shortcut table and the key map of the settings) and what they do, a text field
+  // keeps its own keys
   document.addEventListener("keydown", e => {
     const n = e.target;
-    if (!GLOBAL_KEYS.includes(e.key) || e.defaultPrevented || n === cv || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.defaultPrevented || n === cv) return;
     if (n instanceof HTMLElement && (n.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(n.tagName))) return;
+    if (!ed.global_key(e.key, mods(e))) return;
     if (after(ed.key(e.key, mods(e), e.timeStamp)) & HANDLED) e.preventDefault();
   });
   addEventListener("resize", () => { menu.close(); layout(); });
@@ -966,7 +967,7 @@ I.apply(document);
 document.title = t("draw2.name");
 try {
   ed = await load();
-  { const pg = JSON.parse(ed.page()); LIMITS = pg.limits; GLOBAL_KEYS = pg.global_keys; }
+  LIMITS = JSON.parse(ed.page()).limits;
   /** @type {any} */ (window)[NAMES.global] = ed;
   build({ ed, t, run, field, focusCanvas: () => cv.focus({ preventScroll: true }), saveDefault, keep, area: place, say: (/** @type {string} */ s) => { $("d2-live").textContent = s; } });
   mapField(); colourField(); propsField(); $("d2-props").addEventListener("toggle", () => propsState(JSON.parse(ed.state()))); proposalEvents(); stepEvents(); historyEvents(); feedbackBoxes({ ed, t, focusCanvas: () => cv.focus({ preventScroll: true }), menu: (show) => open("prefs", show) });

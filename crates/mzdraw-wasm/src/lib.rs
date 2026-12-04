@@ -256,10 +256,18 @@ pub fn view_command(name: &str) -> i32 {
     with(|p| p.editor.view_command(name).map_or(-1, |f| f as i32))
 }
 
-/// `page/1` (`mzdraw::page`): the delays of the page before it keeps the drawing and the settings, and the zoom factors.
+/// `page/1` (`mzdraw::page`): the delays of the page before it keeps the drawing and the settings, the zoom factors, the limits
+/// of the typed entries, the chords of the global commands as the settings have them now.
 #[wasm_bindgen]
 pub fn page() -> String {
-    mzdraw::page::page_json()
+    with(|p| p.editor.page_json())
+}
+
+/// Whether a key pressed outside the canvas is one the page forwards to `key` (`Editor::global_key`): a chord that reaches a
+/// global command of the shortcut table now (hiding every palette), whatever the key map made of it.
+#[wasm_bindgen]
+pub fn global_key(key: &str, mods: u32) -> bool {
+    with(|p| p.editor.global_key(key, mods))
 }
 
 /// Tells the editor the size of the canvas in pixels, so that a paste lands at the view centre; the view does not change.
