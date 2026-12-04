@@ -675,9 +675,13 @@ impl Document {
     /// of the structure (V2000; V3000 above 999 atoms), then its data (the data of its atoms in pool order) as `>  <name>`
     /// fields, then its annotation if it has one (`ann::FIELDS`: the level, the identifier and the evidence of the current
     /// entry, and the whole annotation as one line of JSON), then `$$$$`. Arrows, plus signs and texts have no place in an SDF.
-    /// The same drawing gives the same bytes.
+    /// The same drawing gives the same bytes. A canvas without atoms gives one record without atoms and not a text of no bytes,
+    /// which no reader could take for an SDF.
     pub fn to_sdf(&self) -> String {
         let mut out = String::new();
+        if self.atoms.is_empty() {
+            return format!("{}\n$$$$\n", self.to_molfile().trim_end_matches('\n'));
+        }
         for ids in crate::layout::pieces(self) {
             let piece = self.part(&ids);
             out += piece.to_molfile().trim_end_matches('\n');

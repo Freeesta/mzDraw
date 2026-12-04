@@ -97,9 +97,9 @@ fn carrier(slug: &str) -> (String, &'static str) {
 }
 
 /// The SVG with its document inside (the document as the text of a `metadata` element, after the opening tag): the picture can be
-/// opened again and edited. A viewer does not show the element.
+/// opened again and edited (an empty drawing too: it opens as an empty drawing). A viewer does not show the element.
 pub fn carrying(svg: String, doc: &Document) -> String {
-    let Some(at) = svg.find('\n').filter(|_| !doc.is_empty()) else {
+    let Some(at) = svg.find('\n') else {
         return svg;
     };
     let (head, body) = svg.split_at(at + 1);

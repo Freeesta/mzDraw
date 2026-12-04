@@ -1181,6 +1181,10 @@ pub(crate) fn record_of(
     info: &mut Imported,
 ) -> Result<(Document, bool), &'static str> {
     let (clean, labels) = formats::prepare(record, info);
+    // the strict reader takes no V3000 record without atoms: the empty drawing this program writes as V3000 is an empty drawing
+    if empty_v3000(&clean) {
+        return Ok((Document::default(), false));
+    }
     let m = Mol::from_molfile(&clean).map_err(|_| "error.draw2.molfile")?;
     admit(info, m.atoms.len())?;
     let (mut d, placeholder) = labelled(&m, labels, info);
@@ -1199,6 +1203,28 @@ pub(crate) fn record_of(
         }
     }
     Ok((d, placeholder))
+}
+
+/// A V3000 record whose counts say no atom and no bond, and which holds no atom line.
+fn empty_v3000(molfile: &str) -> bool {
+    let mut atoms = false;
+    let mut lines = 0;
+    let mut counts = None;
+    for l in molfile.lines().filter_map(|l| l.strip_prefix("M  V30 ")) {
+        let l = l.trim();
+        match l {
+            "BEGIN ATOM" => atoms = true,
+            "END ATOM" => atoms = false,
+            _ if atoms => lines += 1,
+            _ => {}
+        }
+        if let Some(c) = l.strip_prefix("COUNTS ") {
+            counts = Some(c.split_whitespace().take(2).all(|n| n == "0"));
+        }
+    }
+    (molfile.lines().nth(3)).is_some_and(|l| l.contains("V3000"))
+        && counts == Some(true)
+        && lines == 0
 }
 
 /// The chiral flag of a molfile record: the fifth field of the counts line of V2000 (columns 13 to 15), the fifth number of
