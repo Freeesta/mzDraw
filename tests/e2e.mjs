@@ -4455,7 +4455,8 @@ try {
     // the rows the map does not touch are as they were
     eq((await all()).filter((k, i) => k !== start[i]).length, 4);
     await closePrefs();
-    await reveal(pg, "#d2-hotkeys"); await shot(pg, "shortcuts-shown-help");
+    await pg.evaluate("(() => { const t = document.getElementById('d2-hotkeys'); for (let n = t; n; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true; t.scrollIntoView({ block: 'center' }); })()"); await frames(pg);
+    await shot(pg, "shortcuts-shown-help");
     // back to the defaults: the table is what it was
     await pg.evaluate("window.MZDRAW.set_style('mzlab')"); await openPrefs();
     for (const [f, v] of [[O, "Alt+O"], [B, "1"], [R, "Shift+3"]]) { await pg.fill(f, v); await pg.press(f, "Tab"); await frames(pg); }
