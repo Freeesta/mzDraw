@@ -1036,3 +1036,58 @@ fn the_menu_stands_beside_the_point_and_never_over_it() {
     let (l, t, m) = place(f64::NAN, f64::INFINITY, 12.0, 252.0, 300.0, 412.0, 839.0);
     assert!(l.is_finite() && t.is_finite() && m.is_finite());
 }
+
+/// While the menu is open a press on the canvas only closes it: the tool takes neither the press nor its moves nor its release
+/// (a tap meant to put the menu away drew a bond). The press after it is for the tool again. The secondary button and the barrel
+/// button of a pen are not held back: they ask for the menu of the new point.
+#[test]
+fn a_press_on_the_canvas_while_the_menu_is_open_only_closes_it() {
+    for (kind, id) in [(TOUCH, 7), (PEN, 1), (MOUSE, 1)] {
+        let mut e = drawing();
+        e.set_tool("bond:1");
+        let (doc, steps) = (e.doc().to_json(), e.session.steps());
+        // the menu of the empty canvas is open
+        e.context_menu_at(500.0, 500.0, kind);
+        assert!(e.context_open() && e.context_valid());
+        // a press and a drag on the empty canvas, as long as a bond: nothing is drawn, no preview, the menu is closed
+        let f = e.pointer_event(DOWN, id, 520.0, 100.0, kind, 0, 5000.0);
+        assert_eq!(f & HANDLED, HANDLED, "the press is taken");
+        assert!(!e.context_open() && !e.context_valid());
+        assert_eq!(e.pointer_event(MOVE, id, 580.0, 100.0, kind, 0, 5050.0), 0);
+        assert!(e.over.preview.is_none(), "no bond is being drawn");
+        let f = e.pointer_event(UP, id, 580.0, 100.0, kind, 0, 5100.0);
+        assert_eq!(
+            f & (CHANGED | MENU),
+            0,
+            "the release draws nothing and asks for no menu"
+        );
+        assert_eq!((e.doc().to_json(), e.session.steps()), (doc.clone(), steps));
+        // the next press is for the tool: a bond is drawn
+        e.pointer_event(DOWN, id, 520.0, 100.0, kind, 0, 7000.0);
+        e.pointer_event(UP, id, 520.0, 100.0, kind, 0, 7050.0);
+        assert_eq!(e.session.steps(), steps + 1, "kind {kind}");
+    }
+    // a press held long while the menu is open is no long press either: it closed the menu, it asks for none
+    let mut e = drawing();
+    e.context_menu_at(500.0, 500.0, TOUCH);
+    e.pointer_event(DOWN, 7, 300.0, 260.0, TOUCH, 0, 5000.0);
+    let f = e.pointer_event(UP, 7, 300.0, 260.0, TOUCH, 0, 6000.0);
+    assert_eq!(f & MENU, 0);
+    // the secondary button goes through: its release asks for the menu of the new point; so does the barrel button of a pen
+    let mut e = drawing();
+    e.context_menu_at(500.0, 500.0, MOUSE);
+    e.pointer_event(DOWN, 1, 100.0, 100.0, MOUSE, SECONDARY, 5000.0);
+    let f = e.pointer_event(UP, 1, 100.0, 100.0, MOUSE, 0, 5050.0);
+    assert_eq!(f & MENU, MENU);
+    let mut e = drawing();
+    e.context_menu_at(500.0, 500.0, PEN);
+    let f = e.pointer_event(DOWN, 1, 100.0, 100.0, PEN, SECONDARY, 5000.0);
+    assert_eq!(f & MENU, MENU);
+    // with no menu open a press is the tool's, as ever
+    let mut e = drawing();
+    e.set_tool("bond:1");
+    let steps = e.session.steps();
+    e.pointer_event(DOWN, 7, 520.0, 100.0, TOUCH, 0, 5000.0);
+    e.pointer_event(UP, 7, 520.0, 100.0, TOUCH, 0, 5050.0);
+    assert_eq!(e.session.steps(), steps + 1);
+}

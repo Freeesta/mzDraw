@@ -3686,6 +3686,49 @@ try {
       } finally { await t.ctx.close(); }
     }
   });
+  await step("a tap beside the open menu only closes it: with a finger, a pen and the mouse the bond tool draws nothing on that press and draws on the next; the secondary button still opens the menu of the new point", async () => {
+    // (a page of its own: the tap comes before the synthetic touch points)
+    const t = await context(browser, { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const { pg, cx, cy } = t;
+    try {
+      const cdp = await t.ctx.newCDPSession(pg);
+      const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
+      const pen = (type, x, y) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+      const open = () => until(pg, "!document.getElementById('d2-menu').hidden"), closed = () => until(pg, "document.getElementById('d2-menu').hidden");
+      await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 2, bonds: 1 });           // a bond from (cx, cy), the bond tool stays
+      // a finger held on the atom opens its menu; a finger tap on the empty canvas closes it and draws nothing
+      await touch("touchStart", [[1, cx, cy]]); await hold(pg, 700); await touch("touchEnd", []);
+      await open(); await want(pg, { atoms: 2, bonds: 1, selected: 1 });
+      await touch("touchStart", [[1, cx - 200, cy + 250]]); await touch("touchEnd", []);
+      await closed(); await frames(pg); await want(pg, { atoms: 2, bonds: 1 });
+      // the same tap again is for the tool: a bond
+      await touch("touchStart", [[1, cx - 200, cy + 250]]); await touch("touchEnd", []);
+      await want(pg, { atoms: 4, bonds: 2 });
+      // a pen: its barrel button opens the menu of the empty canvas, a pen tap beside it closes it and draws nothing, the next draws
+      await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: cx + 200, y: cy - 300, pointerType: "pen", button: "right", buttons: 2, clickCount: 1 });
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: cx + 200, y: cy - 300, pointerType: "pen", button: "right", buttons: 0, clickCount: 1 });
+      await open();
+      for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await pen(type, cx + 200, cy + 300);
+      await closed(); await frames(pg); await want(pg, { atoms: 4, bonds: 2 });
+      for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await pen(type, cx + 200, cy + 300);
+      await want(pg, { atoms: 6, bonds: 3 });
+      for (const [a, b] of [[4, 2], [2, 1]]) { await pg.keyboard.press("Control+z"); await want(pg, { atoms: a, bonds: b }); }
+    } finally { await t.ctx.close(); }
+    // the mouse: the secondary button opens the menu, a click beside it closes it and draws nothing; the secondary button beside an open menu opens the menu there
+    const m = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+    try {
+      const { pg, cx, cy } = m, open = () => until(pg, "!document.getElementById('d2-menu').hidden"), closed = () => until(pg, "document.getElementById('d2-menu').hidden");
+      await pg.mouse.click(cx, cy); await want(pg, { atoms: 2, bonds: 1 });
+      await pg.mouse.click(cx + 200, cy + 200, { button: "right" }); await open();
+      await pg.mouse.click(cx - 250, cy + 200); await closed(); await frames(pg); await want(pg, { atoms: 2, bonds: 1 });
+      await pg.mouse.click(cx - 250, cy + 200); await want(pg, { atoms: 4, bonds: 2 });
+      await pg.mouse.click(cx + 200, cy + 200, { button: "right" }); await open();
+      eq(await pg.evaluate("document.getElementById('d2-menu').dataset.target"), "canvas");
+      await pg.mouse.click(cx, cy, { button: "right" }); await open();
+      eq(await pg.evaluate("document.getElementById('d2-menu').dataset.target"), "atom");
+      await pg.keyboard.press("Escape"); await closed(); await want(pg, { atoms: 4, bonds: 2 });
+    } finally { await m.ctx.close(); }
+  });
   await step("stereo group menu (arch-std-12) by pen and touch: with everything selected a pen held still opens the menu of the selection and sets the group of the centre it holds; a finger held still opens it again and takes the group away", async () => {
     const cdp = await ctx.newCDPSession(pg);
     const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ id: 1, x, y })) });

@@ -185,7 +185,9 @@ export function contextMenu(h) {
     }
   });
   // a press anywhere outside the menu, the window losing the focus and the Escape key from elsewhere close it
-  document.addEventListener("pointerdown", e => { if (shown && !host.contains(/** @type {Node} */ (e.target))) close(false); }, true);
+  // a press outside the menu closes it. On the canvas the module does it (the press is the module's: it closes the menu and keeps the
+  // press from the tool, and `sync` then takes the menu away); anywhere else the page does
+  document.addEventListener("pointerdown", e => { if (shown && e.target !== cv && !host.contains(/** @type {Node} */ (e.target))) close(false); }, true);
   addEventListener("blur", () => close(false));
   document.addEventListener("keydown", e => { if (shown && e.key === "Escape" && !host.contains(/** @type {Node} */ (e.target))) close(); }, true);
 

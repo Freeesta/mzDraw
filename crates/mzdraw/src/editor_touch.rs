@@ -56,6 +56,8 @@ pub struct Gesture {
     before_eraser: Option<Tool>,
     /// The press of the middle or secondary button of the mouse in progress.
     aux: Option<Aux>,
+    /// The pointer (kind, id) whose press closed the open menu: the rest of that press is not for the tool.
+    closing: Option<(u32, u32)>,
 }
 
 impl Editor {
@@ -75,6 +77,9 @@ impl Editor {
         if phase == LEAVE {
             return self.pointer_leave(kind);
         }
+        if let Some(f) = self.menu_press(phase, id, kind, mods) {
+            return f;
+        }
         if let Some(f) = self.step_pointer(phase, id, x, y, kind, mods) {
             return f;
         }
@@ -87,6 +92,34 @@ impl Editor {
             _ => self.single(phase, x, y, kind, mods),
         };
         f | self.settle_proposal()
+    }
+
+    /// A press on the canvas while the context menu is open only closes the menu, as a press beside a menu does everywhere: the
+    /// tool does not take it (a tap meant to put the menu away drew a bond), and neither do its moves and its release. A press
+    /// with the secondary or the middle button, or the barrel button of a pen, is not held back: it asks for the menu of the new
+    /// point, or pans. `None`: the event is not part of such a press.
+    fn menu_press(&mut self, phase: u32, id: u32, kind: u32, mods: u32) -> Option<u32> {
+        if phase == DOWN && self.context_open() && mods & (SECONDARY | MIDDLE) == 0 {
+            self.context_close();
+            self.cancel_press();
+            self.gesture.closing = Some((kind, id));
+            return Some(HANDLED | REPAINT);
+        }
+        if self.gesture.closing != Some((kind, id)) {
+            return None;
+        }
+        match phase {
+            // a new press of the same pointer: the release of the closing one was lost, this one is for the tool
+            DOWN => {
+                self.gesture.closing = None;
+                None
+            }
+            MOVE => Some(0),
+            _ => {
+                self.gesture.closing = None;
+                Some(HANDLED)
+            }
+        }
     }
 
     /// The pointer left the canvas. A mouse that is not pressed is over nothing of the drawing any more, so the hover keys have no

@@ -52,7 +52,8 @@ struct Request {
     /// `id`: echoed in the document (a string or an integer).
     id: Option<serde_json::Value>,
     /// `events`: pointer and key events the page would forward, run after `commands` and before `out`: `["pointer", phase, id, x, y,
-    /// kind, mods, t]` (`Editor::pointer_event`) and `["key", key, mods, t]` (`Editor::key_at`). Their flags are kept for the
+    /// kind, mods, t]` (`Editor::pointer_event`), `["key", key, mods, t]` (`Editor::key_at`) and `["menu", x, y, kind]` (the page
+    /// opening the context menu at a point, `Editor::context_menu_at`). Their flags are kept for the
     /// output `context-state:<w>,<h>`.
     events: Vec<Event>,
     /// `keys`: keys pressed over an object, run after `events` and before `out`, each through `Editor::key_over`: `{"key", "code", "mods",
@@ -93,6 +94,8 @@ struct KeyReq {
 enum Event {
     Pointer([f64; 7]),
     Key(String, u32, f64),
+    /// The page opens the context menu at a point, as it does when an event answers the flag MENU: x, y, pointer kind.
+    Menu(f64, f64, u32),
 }
 
 /// The fields of a request. A field outside this list is refused (`error.draw2.requestField`); `engines` belongs to the glue door.
@@ -295,6 +298,7 @@ impl Request {
                             num(2)? as u32,
                             num(3)?,
                         )),
+                        (Some("menu"), 4) => Ok(Event::Menu(num(1)?, num(2)?, num(3)? as u32)),
                         _ => Err(BAD),
                     }
                 })
@@ -852,6 +856,10 @@ pub fn replay_carrying(
                 e.pointer_event(phase as u32, id as u32, x, y, kind as u32, mods as u32, t)
             }
             Event::Key(key, mods, t) => e.key_at(key, *mods, *t),
+            Event::Menu(x, y, kind) => {
+                e.context_menu_at(*x, *y, *kind);
+                0
+            }
         })
         .collect();
     let mut flags = flags;
