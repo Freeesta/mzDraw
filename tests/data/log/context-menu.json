@@ -1160,6 +1160,132 @@
       "request": {
         "out": "context-place:206,700,12,252,200,412,839"
       }
+    },
+    {
+      "name": "a finger held on an atom that wanders 8 px while it is held is held in place: it selects the atom and asks for the menu, nothing is drawn",
+      "out": "{\"anchor\":[200.0,200.0],\"flags\":[1,0,0,523],\"selected\":[[1],[],[]],\"target\":\"atom\",\"valid\":[true,false]}",
+      "request": {
+        "events": [
+          [
+            "pointer",
+            0,
+            1,
+            200,
+            200,
+            2,
+            0,
+            1000
+          ],
+          [
+            "pointer",
+            1,
+            1,
+            208,
+            200,
+            2,
+            0,
+            1300
+          ],
+          [
+            "pointer",
+            1,
+            1,
+            200,
+            194,
+            2,
+            0,
+            1500
+          ],
+          [
+            "pointer",
+            2,
+            1,
+            200,
+            194,
+            2,
+            0,
+            1700
+          ]
+        ],
+        "log": [
+          {
+            "el": "C",
+            "op": "atom.add",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "el": "C",
+            "op": "atom.add",
+            "x": 1,
+            "y": 0
+          },
+          {
+            "a": 1,
+            "b": 2,
+            "op": "bond.add"
+          }
+        ],
+        "out": "context-state:800,600"
+      }
+    },
+    {
+      "name": "a pen held on an atom that wanders 5 px is held in place too",
+      "out": "{\"anchor\":[200.0,200.0],\"flags\":[1,0,523],\"selected\":[[1],[],[]],\"target\":\"atom\",\"valid\":[true,false]}",
+      "request": {
+        "events": [
+          [
+            "pointer",
+            0,
+            1,
+            200,
+            200,
+            1,
+            0,
+            1000
+          ],
+          [
+            "pointer",
+            1,
+            1,
+            205,
+            200,
+            1,
+            0,
+            1300
+          ],
+          [
+            "pointer",
+            2,
+            1,
+            205,
+            200,
+            1,
+            0,
+            1700
+          ]
+        ],
+        "log": [
+          {
+            "el": "C",
+            "op": "atom.add",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "el": "C",
+            "op": "atom.add",
+            "x": 1,
+            "y": 0
+          },
+          {
+            "a": 1,
+            "b": 2,
+            "op": "bond.add"
+          }
+        ],
+        "out": "context-state:800,600"
+      }
     }
   ]
 }

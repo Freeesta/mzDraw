@@ -298,3 +298,61 @@ fn a_finger_that_lands_again_takes_the_view_gesture_up_without_a_jump() {
     e.pointer_event(UP, 1, 410.0, 500.0, TOUCH, 0, 90.0);
     assert_eq!(e.doc().to_json(), doc, "a view gesture never edits");
 }
+
+/// A finger held "still" is not still: it wanders by a few pixels. Within 10 px (a pen: 6 px, a mouse: 4 px) a press is a press
+/// held in place: a tap uses the tool where it began, a hold of half a second asks for the menu and draws nothing. Further, it is a
+/// drag. (Under the 4 px of a mouse a finger that asked for the menu of an atom drew a bond from it.)
+#[test]
+fn a_finger_that_wanders_a_little_is_held_in_place_and_one_that_goes_further_drags() {
+    use mzdraw::editor::{HANDLED, MENU};
+    let slop = Editor::slop;
+    assert_eq!((slop(MOUSE), slop(PEN), slop(TOUCH)), (4.0, 6.0, 10.0));
+    for (kind, id) in [(TOUCH, 7), (PEN, 1), (MOUSE, 1)] {
+        let near = slop(kind) - 1.0;
+        // held half a second on an atom while it wanders just inside the distance: the menu is asked, the atom is selected,
+        // nothing is drawn (the mouse has no long press: there the same press is a click, which sprouts one bond)
+        let mut e = benzene();
+        let (p, doc) = (px(&e, 1), e.doc().to_json());
+        e.pointer_event(DOWN, id, p.0, p.1, kind, 0, 1000.0);
+        e.pointer_event(MOVE, id, p.0 + near, p.1, kind, 0, 1300.0);
+        assert!(
+            e.over.preview.is_none(),
+            "kind {kind}: no bond is being drawn"
+        );
+        e.pointer_event(MOVE, id, p.0, p.1 - near, kind, 0, 1500.0);
+        let f = e.pointer_event(UP, id, p.0, p.1 - near, kind, 0, 1700.0);
+        if kind == MOUSE {
+            assert_eq!(
+                e.doc().atoms.len(),
+                7,
+                "a click of the mouse sprouts a bond"
+            );
+        } else {
+            assert_eq!(
+                f & (MENU | HANDLED),
+                MENU | HANDLED,
+                "kind {kind}: the menu"
+            );
+            assert_eq!(e.doc().to_json(), doc, "kind {kind}: nothing is drawn");
+            assert_eq!(e.over.sel_atoms, vec![1]);
+        }
+        // a quick tap that wanders the same way uses the tool where it began: one bond from the atom, as a still tap does
+        let mut e = benzene();
+        let p = px(&e, 1);
+        e.pointer_event(DOWN, id, p.0, p.1, kind, 0, 1000.0);
+        e.pointer_event(MOVE, id, p.0 + near, p.1, kind, 0, 1050.0);
+        e.pointer_event(UP, id, p.0 + near, p.1, kind, 0, 1100.0);
+        let mut still = benzene();
+        still.pointer_event(DOWN, id, p.0, p.1, kind, 0, 1000.0);
+        still.pointer_event(UP, id, p.0, p.1, kind, 0, 1100.0);
+        assert_eq!(e.doc().to_json(), still.doc().to_json(), "kind {kind}");
+        // one pixel past the distance it is a drag: a bond is being drawn, and a long hold asks for no menu
+        let mut e = benzene();
+        let p = px(&e, 1);
+        e.pointer_event(DOWN, id, p.0, p.1, kind, 0, 1000.0);
+        e.pointer_event(MOVE, id, p.0 + slop(kind) + 1.0, p.1, kind, 0, 1300.0);
+        assert!(e.over.preview.is_some(), "kind {kind}: a drag draws");
+        let f = e.pointer_event(UP, id, p.0 + 40.0, p.1, kind, 0, 1700.0);
+        assert_eq!(f & MENU, 0, "kind {kind}");
+    }
+}

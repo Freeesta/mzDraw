@@ -755,6 +755,19 @@ impl Editor {
         REPAINT | CHANGED
     }
 
+    /// A press that moves further than this from where it began, in pixels, is a drag; nearer, it is a press held in place (a click,
+    /// a tap, a long press). A mouse is steady: 4 px. A finger held "still" on glass is not: its contact patch rolls and its
+    /// reported centre wanders by several pixels within the half second of a long press, so it gets 10 px (the systems themselves
+    /// take 8 dp on Android and about 10 pt on iOS before a touch is a move); a pen tip slips a little on glass and gets 6 px.
+    /// Under the 4 px of a mouse a finger that asked for the menu drew a bond instead.
+    pub fn slop(kind: u32) -> f64 {
+        match kind {
+            TOUCH => 10.0,
+            PEN => 6.0,
+            _ => 4.0,
+        }
+    }
+
     /// Reach of the pointer in pixels.
     pub(crate) fn reach(kind: u32) -> f64 {
         match kind {

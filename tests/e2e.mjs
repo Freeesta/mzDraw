@@ -2609,6 +2609,43 @@ try {
       await pg.keyboard.press("Control+z"); await want(pg, { atoms: 2, bonds: 1 });
     } finally { await t.ctx.close(); }
   });
+  await step("tablet with touch and a pen: a finger held on an atom that wanders 7 px (a pen: 5 px) is a hold, not a drag: the menu opens and nothing is drawn; a finger that goes further draws a bond", async () => {
+    // (a page of its own, the tap first, as above)
+    const t = await context(browser, { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const { pg, cx, cy } = t;
+    try {
+      const cdp = await t.ctx.newCDPSession(pg);
+      const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
+      const pen = (type, x, y, buttons) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" && !buttons ? "none" : "left", buttons, clickCount: 1 });
+      const open = () => until(pg, "!document.getElementById('d2-menu').hidden"), closed = () => until(pg, "document.getElementById('d2-menu').hidden");
+      await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 2, bonds: 1 });           // a bond from (cx, cy), the bond tool stays
+      const doc = await pg.evaluate("window.MZDRAW.save('mzdraw')");
+      // the finger lands on the atom, slides 7 px and back a little while it is held, and lifts: the menu of the atom, nothing drawn
+      await touch("touchStart", [[1, cx, cy]]); await touch("touchMove", [[1, cx + 7, cy]]); await touch("touchMove", [[1, cx + 3, cy - 6]]);
+      await hold(pg, 700); await touch("touchEnd", []);
+      await open();
+      eq(await pg.evaluate("document.getElementById('d2-menu').dataset.target"), "atom");
+      eq(await pg.evaluate("window.MZDRAW.save('mzdraw')"), doc);
+      await pg.keyboard.press("Escape"); await closed();
+      // the pen: 5 px of slip while it is held
+      const t0 = await pg.evaluate("performance.now()"); await palmOver(pg, t0);
+      await pen("mouseMoved", cx, cy, 0); await pen("mousePressed", cx, cy, 1); await pen("mouseMoved", cx + 5, cy, 1);
+      await hold(pg, 700); await pen("mouseReleased", cx + 5, cy, 0);
+      await open();
+      eq(await pg.evaluate("document.getElementById('d2-menu').dataset.target"), "atom");
+      eq(await pg.evaluate("window.MZDRAW.save('mzdraw')"), doc);
+      await pg.keyboard.press("Escape"); await closed();
+      // a finger that goes 40 px is a drag, however long it is held: a bond is drawn on the empty canvas, and no menu
+      // (Escape went to the canvas after a menu a finger opened, and there it also picks the select tool: the bond tool again)
+      await tool(pg, "bond:1"); await want(pg, { tool: "bond:1" });
+      const t1 = await pg.evaluate("performance.now()"); await palmOver(pg, t1);
+      await touch("touchStart", [[1, cx - 200, cy + 200]]); await touch("touchMove", [[1, cx - 180, cy + 200]]); await touch("touchMove", [[1, cx - 160, cy + 200]]);
+      await hold(pg, 700); await touch("touchEnd", []);
+      await want(pg, { atoms: 4, bonds: 2 });
+      assert(await pg.evaluate("document.getElementById('d2-menu').hidden"), "a drag asks for no menu");
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 2, bonds: 1 });
+    } finally { await t.ctx.close(); }
+  });
   await step("tablet with touch and a pen: a messy scheme is selected and laid out by the button, with a finger and with a pen, and each press is undone", async () => {
     const gold = JSON.parse(readFileSync(path.join(root, "tests/data/log/scheme-row.json"), "utf8")).cases[0];
     const openMessy = async () => { await pg.evaluate(text => /** @type {any} */ (window).MZDRAW.open(text), gold.request.import); await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 8, objects: 4 }); };       // (the page repaints on the next command)
