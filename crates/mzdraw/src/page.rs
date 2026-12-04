@@ -96,7 +96,7 @@ impl Editor {
     /// A wheel event as the page has it: `delta` is `WheelEvent.deltaY` and `mode` its `deltaMode`. The zoom follows how far the
     /// wheel went, up to one notch per event: a trackpad sends many small events for one swipe (and goes on sending them while the
     /// swipe coasts), which together zoom as the notches of a wheel over the same distance do. No vertical movement (a sideways
-    /// swipe, a delta that is no number) changes nothing.
+    /// swipe, a delta that is no number) changes nothing here: the sideways part of an event is `wheel_side` (`wheel_scroll`).
     pub fn wheel_event(&mut self, px: f64, py: f64, delta: f64, mode: u32) -> u32 {
         let notch = WHEEL_NOTCH
             .get(mode as usize)
@@ -107,6 +107,31 @@ impl Editor {
             return 0;
         }
         self.zoom(px, py, m::pow(WHEEL, -part))
+    }
+
+    /// A wheel event with both its parts, as the page has it: `delta` is `WheelEvent.deltaY`, `side` its `deltaX` and `mode` its
+    /// `deltaMode`. A part up and down zooms, and nothing else happens (`wheel_event`: the view does not slide while it zooms).
+    /// With no part up and down, the part sideways moves the view sideways and never zooms (`wheel_side`).
+    pub fn wheel_scroll(&mut self, px: f64, py: f64, delta: f64, side: f64, mode: u32) -> u32 {
+        match self.wheel_event(px, py, delta, mode) {
+            0 if delta == 0.0 && px.is_finite() && py.is_finite() => self.wheel_side(side, mode),
+            flags => flags,
+        }
+    }
+
+    /// The sideways part of a wheel event (two fingers across a trackpad, a tilting wheel): the view moves sideways by as far as
+    /// the fingers went, the drawing following them as a page does (a `side` above 0 shows what is further right). The unit
+    /// rule is that of the zoom: a notch of `WHEEL_NOTCH` in the `mode` of the event is the pixels of a notch in pixels. A `side`
+    /// of nothing, or one that is no number, changes nothing.
+    pub fn wheel_side(&mut self, side: f64, mode: u32) -> u32 {
+        let notch = WHEEL_NOTCH
+            .get(mode as usize)
+            .copied()
+            .unwrap_or(WHEEL_NOTCH[0]);
+        match side / notch * WHEEL_NOTCH[0] {
+            d if d.is_finite() && d != 0.0 => self.pan(-d, 0.0),
+            _ => 0,
+        }
     }
 
     /// Centres the drawing in the canvas as it is known: what follows an import and the restore of a kept drawing.

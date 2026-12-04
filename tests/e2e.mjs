@@ -853,11 +853,18 @@ try {
       for (let i = 0; i < 70; i++) await p.mouse.wheel(0, -10);
       await raf();
       assert(await hits(cx + 20 - 40 * page.zoom.wheel ** 7, cy), "a trackpad swipe zooms by its distance");
-      // a sideways swipe has no vertical movement: the view stays where it is
+      // a sideways swipe has no vertical movement: the view moves sideways by as far as the swipe went and does not zoom
+      // (slice wheel-sideways: before it the view stayed where it was), and the swipe back brings it back
       await p.mouse.move(cx + 20, cy);
-      for (let i = 0; i < 5; i++) await p.mouse.wheel(40, 0);
+      for (let i = 0; i < 5; i++) await p.mouse.wheel(-30, 0);
       await raf();
-      assert(await hits(cx + 20 - 40 * page.zoom.wheel ** 7, cy), "a sideways swipe does not zoom");
+      assert(await hits(cx + 170 - 40 * page.zoom.wheel ** 7, cy), "a sideways swipe moved the left atom 150 pixels to the right");
+      assert(await hits(cx + 170, cy), "and the right atom with it: the zoom is the same");
+      assert(!await hits(cx + 20 - 40 * page.zoom.wheel ** 7, cy), "nothing is left where the atom was");
+      await p.mouse.move(cx - 90, cy + 40);
+      for (let i = 0; i < 5; i++) await p.mouse.wheel(30, 0);
+      await raf();
+      assert(await hits(cx + 20 - 40 * page.zoom.wheel ** 7, cy), "the sideways swipe back");
       await p.mouse.move(cx + 20, cy);
       for (let i = 0; i < 70; i++) await p.mouse.wheel(0, 10);
       await raf();

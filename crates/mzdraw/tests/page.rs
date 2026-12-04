@@ -85,6 +85,44 @@ fn a_wheel_event_with_no_vertical_movement_changes_nothing() {
 }
 
 #[test]
+fn a_scroll_sideways_moves_the_view_sideways_and_never_zooms() {
+    use mzdraw::page::WHEEL_NOTCH;
+    let (mut a, mut b) = (drawn(), drawn());
+    // two fingers to the left on a trackpad (a side above 0): what is further right comes into view, the drawing goes left
+    assert_ne!(a.wheel_scroll(120.0, 80.0, 0.0, 30.0, 0), 0);
+    b.pan(-30.0, 0.0);
+    assert_eq!(a.view, b.view);
+    assert_eq!(a.view.scale, drawn().view.scale, "no zoom");
+    // and back, wherever the pointer is; many small events add up to their distance
+    for _ in 0..6 {
+        a.wheel_scroll(5.0, 300.0, -0.0, -5.0, 0);
+    }
+    assert_eq!(a.view, drawn().view);
+    // the unit rule of the zoom: a notch in lines (3) or in pages (1) is the pixels of a notch in pixels
+    for (mode, notch) in [(1, 3.0), (2, 1.0)] {
+        let (mut a, mut b) = (drawn(), drawn());
+        a.wheel_scroll(120.0, 80.0, 0.0, notch, mode);
+        b.pan(-WHEEL_NOTCH[0], 0.0);
+        assert_eq!(a.view, b.view, "mode {mode}");
+    }
+    // an event that goes both ways is the zoom of its part up and down, exactly: the view does not slide while it zooms
+    let (mut a, mut b) = (drawn(), drawn());
+    a.wheel_scroll(120.0, 80.0, -5.0, 40.0, 0);
+    b.wheel_event(120.0, 80.0, -5.0, 0);
+    assert_eq!(a.view, b.view);
+    // nothing, or a number that is none, changes nothing; the drawing is never touched
+    let view = a.view;
+    assert_eq!(a.wheel_scroll(1.0, 1.0, 0.0, 0.0, 0), 0);
+    assert_eq!(a.wheel_scroll(1.0, 1.0, 0.0, f64::NAN, 0), 0);
+    assert_eq!(a.wheel_scroll(1.0, 1.0, 0.0, f64::INFINITY, 1), 0);
+    assert_eq!(a.wheel_scroll(1.0, 1.0, f64::NAN, 30.0, 0), 0);
+    assert_eq!(a.wheel_scroll(f64::NAN, 1.0, 0.0, 30.0, 0), 0);
+    assert_eq!(a.wheel_side(0.0, 2), 0);
+    assert_eq!(a.view, view);
+    assert_eq!(a.doc().to_json(), drawn().doc().to_json());
+}
+
+#[test]
 fn the_small_events_of_a_trackpad_add_up_to_the_notches_of_a_wheel() {
     let close = |a: &Editor, b: &Editor| {
         let (v, w) = (a.view, b.view);

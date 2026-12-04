@@ -705,7 +705,7 @@ function events() {
   cv.addEventListener("pointerleave", e => { if (send(4, e) & REPAINT) paint(); });
   // no menu of the browser on the canvas or on our menu: the event is cancelled and nothing else is decided here
   cv.addEventListener("contextmenu", e => e.preventDefault());
-  cv.addEventListener("wheel", e => { e.preventDefault(); const [x, y] = at(e); after(ed.wheel(x, y, e.deltaY, e.deltaMode)); }, { passive: false });
+  cv.addEventListener("wheel", e => { e.preventDefault(); const [x, y] = at(e); after(ed.wheel(x, y, e.deltaY, e.deltaMode, e.deltaX)); }, { passive: false });
   // the text being edited has its own focus (a field that takes no look, for input methods and the keyboards of phones): its keys go to the module like the canvas's
   const key = (/** @type {KeyboardEvent} */ e) => {
     const f = ed.key(e.key, e.currentTarget === cv ? e.code : "", mods(e), e.timeStamp);   // the module reads the typed key and the physical key; the field that takes the typed text keeps the character typed
