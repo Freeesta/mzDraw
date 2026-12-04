@@ -6157,6 +6157,34 @@ try {
   });
 
 
+  await step("a phone (412x839, finger): the page, the menu a finger opens and the list of a tool group are cut to the height in view (dvh), and stand inside it", async () => {
+    const t = await context(browser, { viewport: { width: 412, height: 839 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const { pg, cx, cy } = t;
+    try {
+      const cdp = await t.ctx.newCDPSession(pg);
+      const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
+      assert(await pg.evaluate("CSS.supports('height', '100dvh')"), "this browser knows dvh");
+      // what the stylesheet says the height of a rule is (the last declaration wins): the height in view, not the largest the page can have
+      const said = (sel, prop) => pg.evaluate(([sel, prop]) => {
+        let v = "";
+        const walk = rules => { for (const r of rules) { if (r.cssRules && !r.selectorText) walk(r.cssRules); else if (r.selectorText === sel && r.style[prop]) v = r.style[prop]; } };
+        for (const sheet of document.styleSheets) walk(sheet.cssRules);
+        return v;
+      }, [sel, prop]);
+      eq(await said("#d2-stage", "height"), "100dvh");
+      for (const sel of [".ctx", "#d2-flys .fly", ".pal.side"]) { const v = await said(sel, "maxHeight"); assert(/\ddvh/.test(v) && !/\dvh/.test(v), `${sel} is cut to the height in view: ${v}`); }
+      // the stage (the module's layout places it between the palettes) ends inside the window in view
+      eq(await pg.evaluate("(r => r.top >= 0 && r.bottom <= innerHeight)(document.getElementById('d2-stage').getBoundingClientRect())"), true);
+      // the menu a finger opens on an atom, with its longest group unfolded, ends inside the window
+      await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 2, bonds: 1 });
+      await touch("touchStart", [[1, cx, cy]]); await hold(pg, 700); await touch("touchEnd", []);
+      await until(pg, "!document.getElementById('d2-menu').hidden");
+      await pg.locator('[data-testid="d2-ctx-hot.add"]').scrollIntoViewIfNeeded(); await pg.tap('[data-testid="d2-ctx-hot.add"]');
+      await until(pg, "document.querySelector('[data-testid=\"d2-ctx-hot.add\"]').getAttribute('aria-expanded') === 'true'");
+      eq(await pg.evaluate("(r => r.top >= 0 && r.bottom <= innerHeight)(document.querySelector('#d2-menu .ctx').getBoundingClientRect())"), true);
+      await pg.keyboard.press("Escape"); await until(pg, "document.getElementById('d2-menu').hidden");
+    } finally { await t.ctx.close(); }
+  });
   await step("calculated values by touch and by pen: on a tablet a tap on an atom with the select tool gives the values of the selection, a pen press on a style checkbox changes the adducts, and the panel follows", async () => {
     const t = await context(browser, { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
     try {

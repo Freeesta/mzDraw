@@ -319,3 +319,39 @@ fn a_moved_global_key_is_forwarded_as_the_layout_types_it() {
         assert!(page.contains(asked), "web/mzdraw.js does not ask {asked}");
     }
 }
+
+/// The heights of the page follow the height in view. On a phone `100vh` is the page with the browser's bar hidden: with the bar in
+/// view, a menu or a list cut to `vh` went under it. Every declaration of the stylesheet that uses `vh` is followed by the same
+/// declaration in `dvh` (the height in view now); a browser that does not know `dvh` keeps the line before it.
+#[test]
+fn every_height_of_the_stylesheet_in_vh_is_followed_by_the_same_in_dvh() {
+    let css = std::fs::read_to_string(root().join("web/mzdraw.css")).unwrap();
+    let bytes = css.as_bytes();
+    let mut found = 0;
+    for (i, _) in css.match_indices("vh") {
+        // `100vh`, not `100dvh` (its own second line) and not a word that holds the letters
+        if i == 0 || !bytes[i - 1].is_ascii_digit() {
+            continue;
+        }
+        let start = css[..i].rfind([';', '{']).unwrap() + 1;
+        let end = i + css[i..].find([';', '}']).unwrap();
+        let decl = css[start..end].trim();
+        assert_eq!(
+            bytes[end], b';',
+            "`{decl}` ends its rule: no room for the dvh line"
+        );
+        let twin = format!(" {};", decl.replace("vh", "dvh"));
+        assert!(
+            css[end + 1..].starts_with(&twin),
+            "`{decl}` is not followed by `{}`",
+            twin.trim()
+        );
+        found += 1;
+    }
+    // the stage, the side palettes (twice), the lists (twice) and the context menu
+    assert!(
+        found >= 6,
+        "{found} heights in vh found: the scan is broken"
+    );
+    assert!(css.contains("#d2-stage { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100dvh; }"));
+}
