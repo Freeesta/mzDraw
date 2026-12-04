@@ -189,7 +189,9 @@ pub fn key_name(key: &str, code: &str, mods: u32, symbols: bool) -> (String, u32
         let mods = mods & !ALTGR;
         let mut chars = key.chars();
         return match (chars.next(), chars.next()) {
-            (Some(c), None) if !c.is_ascii_alphanumeric() => (key.to_string(), mods & !(CTRL | ALT)),
+            (Some(c), None) if !c.is_ascii_alphanumeric() => {
+                (key.to_string(), mods & !(CTRL | ALT))
+            }
             _ => key_name(key, code, mods, symbols),
         };
     }
@@ -710,7 +712,10 @@ mod key_name_tests {
             key_name("z", "KeyZ", ALTGR | CTRL | ALT, false),
             ("z".to_string(), CTRL | ALT)
         );
-        assert_eq!(key_name("Enter", "Enter", ALTGR, false), ("Enter".to_string(), 0));
+        assert_eq!(
+            key_name("Enter", "Enter", ALTGR, false),
+            ("Enter".to_string(), 0)
+        );
         // and the press says nothing of the digit row: a German layout is not taken for AZERTY
         assert_eq!(digit_row_symbols("[", "Digit8", ALTGR), None);
         assert_eq!(digit_row_symbols("&", "Digit1", 0), Some(true));
