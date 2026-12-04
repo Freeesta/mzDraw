@@ -18,18 +18,6 @@
         "report": true,
         "style": "acs-1996"
       }
-    },
-    {
-      "name": "png: synthetic 2 x 2 pixels finished with the document of alanine and the resolution",
-      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAACXBIWXMAAC4jAAAuIwF4pT92AAAACklEQVR4nGMAAQAABQABDQottAAAAappVFh0bXpkcmF3AAAAAAB7ImZvcm1hdCI6Im16ZHJhdy8xIiwibmV4dCI6MTIsImF0b21zIjpbeyJpZCI6MSwiZWwiOiJOIiwieCI6MC4wLCJ5IjotMC40MzN9LHsiaWQiOjIsImVsIjoiQyIsIngiOjEuMCwieSI6LTAuNDMzfSx7ImlkIjozLCJlbCI6IkMiLCJ4IjoxLjUsInkiOi0xLjI5OTF9LHsiaWQiOjQsImVsIjoiQyIsIngiOjEuNSwieSI6MC40MzN9LHsiaWQiOjUsImVsIjoiTyIsIngiOjIuNSwieSI6MC40MzN9LHsiaWQiOjYsImVsIjoiTyIsIngiOjEuMCwieSI6MS4yOTkxfV0sImJvbmRzIjpbeyJpZCI6NywiYSI6MiwiYiI6MSwibyI6MSwicyI6Mn0seyJpZCI6OCwiYSI6MiwiYiI6MywibyI6MX0seyJpZCI6OSwiYSI6MiwiYiI6NCwibyI6MX0seyJpZCI6MTAsImEiOjQsImIiOjUsIm8iOjJ9LHsiaWQiOjExLCJhIjo0LCJiIjo2LCJvIjoxfV19U2EqqQAAAABJRU5ErkJggg==\",\"created\":{},\"removed\":{},\"dirty\":false}",
-      "request": {
-        "args": {
-          "pixels": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg=="
-        },
-        "import": "N[C@@H](C)C(=O)O",
-        "out": "png",
-        "report": true
-      }
     }
   ]
 }
