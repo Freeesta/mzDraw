@@ -3776,7 +3776,8 @@ try {
   await step("tp:derive by mouse (right-click) and keyboard (Shift+D): the page equals the golden (document and picture), the copy is selected, a chemical edit of the copy through the page replays from the log, one undo each", async () => {
     await pg.evaluate("window.MZDRAW.set('pathway.derive=on')");
     let before = await tpOpen(); const at = await tpAtom();
-    await pg.mouse.click(...at, { button: "right" }); await tpShown(); eq((await tpMenu()).target, "atom");
+    console.log("  TP", JSON.stringify({ at, box: await pg.locator("#d2-canvas").boundingBox(), d: await pg.evaluate("Array.from(window.MZDRAW.scene().slice(0, 16))"), cv: await pg.evaluate("[document.getElementById('d2-canvas').width, document.getElementById('d2-canvas').height, devicePixelRatio, innerWidth, innerHeight]") }));
+    await pg.mouse.click(...at, { button: "right" }); await tpShown(); console.log("  TP menu", JSON.stringify(await tpMenu()).slice(0, 300)); eq((await tpMenu()).target, "atom");
     eq((await pg.innerText(`[data-testid="d2-ctx-tp.derive"]`)).split("\n"), [await pg.evaluate("I18N.t('draw2.ctx.tp.derive')"), "Shift+D"]);
     await pg.click('[data-testid="d2-ctx-tp.derive"]'); await tpShown(false); await frames(pg);
     await tpSame("mouse"); await want(pg, { selected: 16 }); await shot(pg, "tp03-derived");
@@ -4458,7 +4459,9 @@ try {
     await pg.click(B); await pg.fill(B, "1 Ctrl+Alt+B"); await pg.press(B, "Tab"); await frames(pg);
     eq(await K("d2-hot-bond-1"), "1, Ctrl+Alt+B");
     // a finger: a tap on the field of the ring of three, emptied
-    await pg.locator(R).scrollIntoViewIfNeeded(); await pg.touchscreen.tap(...await center(pg, R)); await pg.fill(R, ""); await pg.press(R, "Tab"); await frames(pg);
+    await pg.locator(R).scrollIntoViewIfNeeded(); { const c = await center(pg, R); console.log("  TAP", JSON.stringify({ c, under: await pg.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e && (e.id || e.tagName); }, c), single: await pg.isChecked("#d2-keys-single"), r: await pg.locator(R).boundingBox(), fly: await pg.locator("#d2-fly-prefs").boundingBox(), sy: await pg.evaluate("[scrollY, document.getElementById('d2-fly-prefs').scrollTop]") })); }
+    await pg.evaluate(() => { const w = /** @type {any} */ (window); w.__tp = []; for (const n of ["pointerdown", "touchstart", "mousedown", "click", "change"]) document.addEventListener(n, w.__tpOn = e => w.__tp.push(n + ":" + (e.target.id || e.target.tagName) + "@" + Math.round(e.clientX ?? -1) + "," + Math.round(e.clientY ?? -1)), true); });
+    await pg.touchscreen.tap(...await center(pg, R)); console.log("  TAP after", JSON.stringify({ ev: await pg.evaluate("window.__tp"), single: await pg.isChecked("#d2-keys-single"), active: await pg.evaluate("document.activeElement.id") })); await pg.fill(R, ""); await pg.press(R, "Tab"); await frames(pg);
     eq([await K("d2-hot-atom-shift-3"), await K("d2-hot-bond-shift-3")], ["", ""]);
     // the rows the map does not touch are as they were
     eq((await all()).filter((k, i) => k !== start[i]).length, 4);
