@@ -1,0 +1,78 @@
+{
+  "cases": [
+    {
+      "name": "an empty drawing: every file it is written as (the SDF is one record without atoms, the SVG carries the empty document)",
+      "out": {
+        "cdxml": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE CDXML SYSTEM \"http://www.camsoft.com/xml/cdxml.dtd\">\n<CDXML CreationProgram=\"mzDraw\" BondLength=\"30\">\n<fonttable><font id=\"3\" charset=\"iso-8859-1\" name=\"Arial\"/></fonttable>\n<page>\n</page>\n</CDXML>\n",
+        "cml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<cml xmlns=\"http://www.xml-cml.org/schema\" xmlns:convention=\"http://www.xml-cml.org/convention/\" xmlns:mzdraw=\"https://freeesta.github.io/mzDraw/\" convention=\"convention:molecular\">\n</cml>\n",
+        "ket": "{\"root\":{\"nodes\":[]}}",
+        "log": "[]",
+        "molfile": "mzDraw\n  mzLab             2D\n\n  0  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n",
+        "molfile-v3000": "mzDraw\n  mzLab             2D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 0 0 0 0 0\nM  V30 BEGIN ATOM\nM  V30 END ATOM\nM  V30 END CTAB\nM  END\n",
+        "mzdraw": "{\"format\":\"mzdraw/1\",\"next\":1,\"atoms\":[],\"bonds\":[]}",
+        "sdf": "mzDraw\n  mzLab             2D\n\n  0  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n$$$$\n",
+        "smiles": "",
+        "std": "{\"format\":\"std/1\",\"checks\":[]}",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\" viewBox=\"0 0 1 1\" role=\"img\" aria-labelledby=\"t-cde86359 d-cde86359\" xml:lang=\"en\">\n<metadata id=\"mzdraw\">{\"format\":\"mzdraw/1\",\"next\":1,\"atoms\":[],\"bonds\":[]}</metadata>\n<title id=\"t-cde86359\">Empty drawing</title>\n<desc id=\"d-cde86359\">Empty drawing</desc>\n</svg>\n"
+      },
+      "request": {}
+    },
+    {
+      "name": "the V3000 molfile of an empty drawing is read back as an empty drawing",
+      "out": {
+        "cdxml": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE CDXML SYSTEM \"http://www.camsoft.com/xml/cdxml.dtd\">\n<CDXML CreationProgram=\"mzDraw\" BondLength=\"30\">\n<fonttable><font id=\"3\" charset=\"iso-8859-1\" name=\"Arial\"/></fonttable>\n<page>\n</page>\n</CDXML>\n",
+        "cml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<cml xmlns=\"http://www.xml-cml.org/schema\" xmlns:convention=\"http://www.xml-cml.org/convention/\" xmlns:mzdraw=\"https://freeesta.github.io/mzDraw/\" convention=\"convention:molecular\">\n</cml>\n",
+        "ket": "{\"root\":{\"nodes\":[]}}",
+        "log": "[]",
+        "molfile": "mzDraw\n  mzLab             2D\n\n  0  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n",
+        "molfile-v3000": "mzDraw\n  mzLab             2D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 0 0 0 0 0\nM  V30 BEGIN ATOM\nM  V30 END ATOM\nM  V30 END CTAB\nM  END\n",
+        "mzdraw": "{\"format\":\"mzdraw/1\",\"next\":1,\"atoms\":[],\"bonds\":[]}",
+        "sdf": "mzDraw\n  mzLab             2D\n\n  0  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n$$$$\n",
+        "smiles": "",
+        "std": "{\"format\":\"std/1\",\"checks\":[]}",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\" viewBox=\"0 0 1 1\" role=\"img\" aria-labelledby=\"t-cde86359 d-cde86359\" xml:lang=\"en\">\n<metadata id=\"mzdraw\">{\"format\":\"mzdraw/1\",\"next\":1,\"atoms\":[],\"bonds\":[]}</metadata>\n<title id=\"t-cde86359\">Empty drawing</title>\n<desc id=\"d-cde86359\">Empty drawing</desc>\n</svg>\n"
+      },
+      "request": {
+        "import": "mzDraw\n  mzLab             2D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 0 0 0 0 0\nM  V30 BEGIN ATOM\nM  V30 END ATOM\nM  V30 END CTAB\nM  END\n"
+      }
+    },
+    {
+      "name": "the SDF of an empty drawing is read back as an empty drawing",
+      "out": {
+        "cdxml": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE CDXML SYSTEM \"http://www.camsoft.com/xml/cdxml.dtd\">\n<CDXML CreationProgram=\"mzDraw\" BondLength=\"30\">\n<fonttable><font id=\"3\" charset=\"iso-8859-1\" name=\"Arial\"/></fonttable>\n<page>\n</page>\n</CDXML>\n",
+        "cml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<cml xmlns=\"http://www.xml-cml.org/schema\" xmlns:convention=\"http://www.xml-cml.org/convention/\" xmlns:mzdraw=\"https://freeesta.github.io/mzDraw/\" convention=\"convention:molecular\">\n</cml>\n",
+        "ket": "{\"root\":{\"nodes\":[]}}",
+        "log": "[]",
+        "molfile": "mzDraw\n  mzLab             2D\n\n  0  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n",
+        "molfile-v3000": "mzDraw\n  mzLab             2D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 0 0 0 0 0\nM  V30 BEGIN ATOM\nM  V30 END ATOM\nM  V30 END CTAB\nM  END\n",
+        "mzdraw": "{\"format\":\"mzdraw/1\",\"next\":1,\"atoms\":[],\"bonds\":[]}",
+        "sdf": "mzDraw\n  mzLab             2D\n\n  0  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n$$$$\n",
+        "smiles": "",
+        "std": "{\"format\":\"std/1\",\"checks\":[]}",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\" viewBox=\"0 0 1 1\" role=\"img\" aria-labelledby=\"t-cde86359 d-cde86359\" xml:lang=\"en\">\n<metadata id=\"mzdraw\">{\"format\":\"mzdraw/1\",\"next\":1,\"atoms\":[],\"bonds\":[]}</metadata>\n<title id=\"t-cde86359\">Empty drawing</title>\n<desc id=\"d-cde86359\">Empty drawing</desc>\n</svg>\n"
+      },
+      "request": {
+        "import": "mzDraw\n  mzLab             2D\n\n  0  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n$$$$\n"
+      }
+    },
+    {
+      "name": "the SVG of an empty drawing is read back as an empty drawing",
+      "out": {
+        "cdxml": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE CDXML SYSTEM \"http://www.camsoft.com/xml/cdxml.dtd\">\n<CDXML CreationProgram=\"mzDraw\" BondLength=\"30\">\n<fonttable><font id=\"3\" charset=\"iso-8859-1\" name=\"Arial\"/></fonttable>\n<page>\n</page>\n</CDXML>\n",
+        "cml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<cml xmlns=\"http://www.xml-cml.org/schema\" xmlns:convention=\"http://www.xml-cml.org/convention/\" xmlns:mzdraw=\"https://freeesta.github.io/mzDraw/\" convention=\"convention:molecular\">\n</cml>\n",
+        "ket": "{\"root\":{\"nodes\":[]}}",
+        "log": "[]",
+        "molfile": "mzDraw\n  mzLab             2D\n\n  0  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n",
+        "molfile-v3000": "mzDraw\n  mzLab             2D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 0 0 0 0 0\nM  V30 BEGIN ATOM\nM  V30 END ATOM\nM  V30 END CTAB\nM  END\n",
+        "mzdraw": "{\"format\":\"mzdraw/1\",\"next\":1,\"atoms\":[],\"bonds\":[]}",
+        "sdf": "mzDraw\n  mzLab             2D\n\n  0  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n$$$$\n",
+        "smiles": "",
+        "std": "{\"format\":\"std/1\",\"checks\":[]}",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\" viewBox=\"0 0 1 1\" role=\"img\" aria-labelledby=\"t-cde86359 d-cde86359\" xml:lang=\"en\">\n<metadata id=\"mzdraw\">{\"format\":\"mzdraw/1\",\"next\":1,\"atoms\":[],\"bonds\":[]}</metadata>\n<title id=\"t-cde86359\">Empty drawing</title>\n<desc id=\"d-cde86359\">Empty drawing</desc>\n</svg>\n"
+      },
+      "request": {
+        "import": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\" viewBox=\"0 0 1 1\" role=\"img\" aria-labelledby=\"t-cde86359 d-cde86359\" xml:lang=\"en\">\n<metadata id=\"mzdraw\">{\"format\":\"mzdraw/1\",\"next\":1,\"atoms\":[],\"bonds\":[]}</metadata>\n<title id=\"t-cde86359\">Empty drawing</title>\n<desc id=\"d-cde86359\">Empty drawing</desc>\n</svg>\n"
+      }
+    }
+  ]
+}
