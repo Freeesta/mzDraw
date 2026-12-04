@@ -275,13 +275,12 @@ pub fn global_key(key: &str, mods: u32) -> bool {
     with(|p| p.editor.global_key(key, mods))
 }
 
-/// Tells the editor the size of the canvas in pixels, so that a paste lands at the view centre; the view does not change.
+/// Tells the editor the size of the canvas in pixels, so that a paste lands at the view centre. When the size changes, a drawing
+/// that was wholly in view is kept wholly in view (`Editor::resize_canvas`: a tablet turned, a window made smaller); else the view
+/// does not change.
 #[wasm_bindgen]
 pub fn canvas(w: f64, h: f64) -> u32 {
-    act(|e| {
-        e.set_canvas(w, h);
-        0
-    })
+    act(|e| e.resize_canvas(w, h))
 }
 
 #[wasm_bindgen]
