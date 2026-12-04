@@ -3556,9 +3556,11 @@ try {
     await tool(pg, "atom:N");
     await touch("touchStart", [[cx - 300, cy - 300]]); await hold(pg); await touch("touchEnd", []);
     await shown(pg); eq((await menuNow(pg)).target, "canvas"); eq(await doc(), before);
-    // a press elsewhere closes it and still draws
+    // a press elsewhere only closes it (menu-outside-tap.md; it used to draw as well): nothing is drawn; the press after it draws
     await touch("touchStart", [[cx - 300, cy - 300]]); await touch("touchEnd", []);
-    await shown(pg, false); await want(pg, { atoms: 7 }); await pg.keyboard.press("Control+z");
+    await shown(pg, false); await frames(pg); eq(await doc(), before);
+    await touch("touchStart", [[cx - 300, cy - 300]]); await touch("touchEnd", []);
+    await want(pg, { atoms: 7 }); await pg.keyboard.press("Control+z");
     // the pen: held still opens it (the pen kind), a stroke does not
     const pen = (type, x, y) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
     await pen("mouseMoved", ...atom); await pen("mousePressed", ...atom); await hold(pg); await pen("mouseReleased", ...atom);
