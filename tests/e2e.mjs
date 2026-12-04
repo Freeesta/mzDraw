@@ -508,7 +508,7 @@ async function loop(pg, cx, cy, tap, name) {
 }
 
 let penAt = 0;                                          // page time of the last pen event of the step before, for palmOver
-const browser = await chromium.launch();
+const browser = await chromium.launch({ headless: !process.env.MZDRAW_HEADED });
 try {
   let { ctx, pg, cx, cy } = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
 
@@ -4437,7 +4437,7 @@ try {
     eq(JSON.parse(await pg.evaluate("window.MZDRAW.save('settings')")).shortcuts, { map: { "Ctrl+Alt+N": "element.N", N: "" } });
     // back to the defaults: the section leaves the settings file
     await pg.evaluate("window.MZDRAW.set('shortcuts.keys.element.N=N')");
-    assert(!(await pg.evaluate("window.MZDRAW.save('settings')")).includes("shortcuts"), "the default keys write no section");
+    assert(!(await pg.evaluate("window.MZDRAW.save('settings')")).includes("shortcuts"), "the default keys write no section: " + await pg.evaluate("window.MZDRAW.save('settings')"));
     await pg.keyboard.press("Control+z"); eq(await doc(), start);
     await tool(pg, "clear");
   });
@@ -4469,7 +4469,7 @@ try {
     await pg.evaluate("window.MZDRAW.set_style('mzlab')"); await openPrefs();
     for (const [f, v] of [[O, "Alt+O"], [B, "1"], [R, "Shift+3"]]) { await pg.fill(f, v); await pg.press(f, "Tab"); await frames(pg); }
     eq(await all(), start);
-    assert(!(await pg.evaluate("window.MZDRAW.save('settings')")).includes("shortcuts"), "the default keys write no section");
+    assert(!(await pg.evaluate("window.MZDRAW.save('settings')")).includes("shortcuts"), "the default keys write no section: " + await pg.evaluate("window.MZDRAW.save('settings')"));
     await closePrefs();
   });
   await step("moved keys in the tooltips: the title and the name of a button that names a key say the key as the settings leave it, written again when the settings change, by keyboard, by mouse and by a finger; a button with no key left names none; the defaults come back", async () => {
@@ -5164,7 +5164,8 @@ try {
             const next = await pg.evaluate("document.querySelector('.pal[data-pal=tools]').dataset.next");
             await pg.evaluate("document.activeElement && document.activeElement.blur()");
             let tabs = 0;
-            for (; tabs < 80 && !(await pg.evaluate("!!document.activeElement.closest('.items.general')")); tabs++) await pg.keyboard.press("Tab");
+            const seen = []; for (; tabs < 80 && !(await pg.evaluate("!!document.activeElement.closest('.items.general')")); tabs++) { await pg.keyboard.press("Tab"); seen.push(await pg.evaluate("(e => e.tagName + '#' + e.id + '.' + (e.dataset.testid || '') + (e.closest('.pal') ? '@' + e.closest('.pal').dataset.pal : ''))(document.activeElement)")); }
+            if (tabs >= 80) console.log("  TABS", JSON.stringify(seen.slice(0, 40)), await pg.evaluate("JSON.stringify([...document.querySelectorAll('.pal')].map(p => [p.dataset.pal, p.hidden, getComputedStyle(p).display, p.getBoundingClientRect().width]))"));
             assert(tabs > 0 && tabs < 80, `${w}x${h}: Tab reaches the tools palette (${tabs} presses)`);
             const from = await pg.evaluate("[...document.querySelectorAll('.items.general > button')].indexOf(document.activeElement)");
             for (let i = from; i < 15; i++) await pg.keyboard.press(next);

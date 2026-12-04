@@ -14,7 +14,7 @@ const server = http.createServer(async (q, s) => {
 });
 await new Promise(r => server.listen(0, "127.0.0.1", () => r(null)));
 const base = `http://127.0.0.1:${server.address().port}/`;
-const browser = await PW[BROWSER].launch();
+const browser = await PW[BROWSER].launch({ headless: !process.env.MZDRAW_HEADED });
 const say = (...a) => console.log("  probe:", ...a);
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });

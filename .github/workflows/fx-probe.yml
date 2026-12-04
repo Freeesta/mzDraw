@@ -27,7 +27,7 @@ jobs:
           npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" "playwright@$PLAYWRIGHT_VERSION"
           echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps firefox
-      - name: e2e in Firefox
-        run: MZDRAW_BROWSER=firefox node tests/e2e.mjs || true
-      - name: extra probes
-        run: for f in tests/fx/*.mjs; do [ -e "$f" ] && { echo "== $f"; MZDRAW_BROWSER=firefox node "$f" || true; }; done
+      - name: probes, headed under xvfb
+        run: for f in tests/fx/*.mjs; do echo "== $f"; xvfb-run -a env MZDRAW_HEADED=1 MZDRAW_BROWSER=firefox node "$f" || true; done
+      - name: e2e in Firefox, headed under xvfb
+        run: xvfb-run -a env MZDRAW_HEADED=1 MZDRAW_BROWSER=firefox node tests/e2e.mjs || true
