@@ -506,6 +506,38 @@ impl Shortcuts {
         }
     }
 
+    /// A tooltip (the title of a button) with the keys the map moved: each part in parentheses that is the default chord of a
+    /// command the map changed (`Select and move (V)`) says the chords that reach the command now, with a comma between them, or
+    /// is left out (with the space before it) when the command has no key. Anything else, and every text when the map is empty,
+    /// stays as written.
+    pub fn retitle(&self, text: &str) -> String {
+        if self.map.is_empty() {
+            return text.to_string();
+        }
+        let mut out = String::with_capacity(text.len());
+        let mut rest = text;
+        while let Some(open) = rest.find('(') {
+            let Some(len) = rest[open..].find(')') else {
+                break;
+            };
+            let inner = &rest[open + 1..open + len];
+            match self.moved(inner) {
+                Some(now) if now.is_empty() => {
+                    out.push_str(rest[..open].strip_suffix(' ').unwrap_or(&rest[..open]));
+                }
+                Some(now) => {
+                    out.push_str(&rest[..=open]);
+                    out.push_str(&now.join(", "));
+                    out.push(')');
+                }
+                None => out.push_str(&rest[..open + len + 1]),
+            }
+            rest = &rest[open + len + 1..];
+        }
+        out.push_str(rest);
+        out
+    }
+
     /// The list for the page and the help: `{"single_keys":bool,"reserved":[chord],"commands":[{"id","default":[chord],"keys":[chord]}]}`,
     /// the commands in the order of the table; `keys` are the chords that reach the command now.
     pub fn json(&self) -> String {

@@ -1,0 +1,62 @@
+{
+  "contexts": [
+    {
+      "name": "a tooltip with a key moved, a second chord and a key taken away",
+      "out": "Select and move (Ctrl+Alt+V)",
+      "request": {
+        "args": {
+          "text": "Select and move (V)"
+        },
+        "import": "CC",
+        "out": "tooltip",
+        "set": [
+          "shortcuts.keys.tool.select=Ctrl+Alt+V",
+          "shortcuts.keys.tool.bond.1=1 Ctrl+Alt+B"
+        ]
+      }
+    },
+    {
+      "name": "a tooltip whose command has a second chord",
+      "out": "Single bond (1, Ctrl+Alt+B)",
+      "request": {
+        "args": {
+          "text": "Single bond (1)"
+        },
+        "import": "CC",
+        "out": "tooltip",
+        "set": [
+          "shortcuts.keys.tool.select=Ctrl+Alt+V",
+          "shortcuts.keys.tool.bond.1=1 Ctrl+Alt+B"
+        ]
+      }
+    },
+    {
+      "name": "a tooltip whose key is taken away loses the parentheses",
+      "out": "Reaction arrow: click, or drag for another length and direction",
+      "request": {
+        "args": {
+          "text": "Reaction arrow: click, or drag for another length and direction (Shift+A)"
+        },
+        "import": "CC",
+        "out": "tooltip",
+        "set": [
+          "shortcuts.keys.tool.arrow="
+        ]
+      }
+    },
+    {
+      "name": "a tooltip the settings do not touch is as written",
+      "out": "Single bond (1)",
+      "request": {
+        "args": {
+          "text": "Single bond (1)"
+        },
+        "import": "CC",
+        "out": "tooltip",
+        "set": [
+          "shortcuts.keys.tool.select=Ctrl+Alt+V"
+        ]
+      }
+    }
+  ]
+}

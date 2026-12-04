@@ -228,7 +228,7 @@ impl Request {
                 .collect::<Result<_, _>>()?,
             (None, None) => Vec::new(),
         };
-        // `args` belongs to `command`, except for the output `sites`, which takes `{"of", "step"}`
+        // `args` belongs to `command`, except for the outputs `sites` (`{"of", "step"}`), `pathway-check` and `tooltip` (`{"text"}`)
         let out_args = match (v.get("args"), v.get("command")) {
             (Some(a), None) if v.get("out").and_then(|o| o.as_str()) == Some("sites") => {
                 crate::tp::sites_args(a)?;
@@ -236,6 +236,10 @@ impl Request {
             }
             (Some(a), None) if v.get("out").and_then(|o| o.as_str()) == Some("pathway-check") => {
                 crate::pathcheck::Opts::parse(Some(a))?;
+                Some(a.clone())
+            }
+            (Some(a), None) if v.get("out").and_then(|o| o.as_str()) == Some("tooltip") => {
+                a["text"].as_str().ok_or(BAD)?;
                 Some(a.clone())
             }
             (Some(_), None) => return Err(BAD),
@@ -602,6 +606,11 @@ fn produce(
     if out == "sites" {
         let (of, step) = crate::tp::sites_args(args.ok_or("error.draw2.request")?)?;
         return crate::tp::sites(e.doc(), of, &step).map(|s| s.json());
+    }
+    // `tooltip` (with `args` `{"text"}`): a tooltip of the page with the keys the settings moved (`Shortcuts::retitle`)
+    if out == "tooltip" {
+        let text = args.and_then(|a| a["text"].as_str());
+        return Ok(e.shortcuts.retitle(text.ok_or("error.draw2.request")?));
     }
     // `context:<x>,<y>`: the context menu (JSON) of a right-click at that pixel of the default view
     if let Some(at) = out.strip_prefix("context:") {

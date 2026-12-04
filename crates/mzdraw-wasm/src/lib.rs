@@ -936,6 +936,13 @@ pub fn hotkeys() -> String {
     with(|p| mzdraw::hotkeys::help_json_with(&p.editor.shortcuts))
 }
 
+/// A tooltip with the keys the settings moved (`Select and move (V)` says the key that selects now); the text as it is without a
+/// map.
+#[wasm_bindgen]
+pub fn tooltip(text: &str) -> String {
+    with(|p| p.editor.shortcuts.retitle(text))
+}
+
 /// The labels the label tool takes: the abbreviations of the table, then `R` and `R1` ... `R9` (up to `R32` can be typed).
 #[wasm_bindgen]
 pub fn labels() -> Vec<String> {

@@ -36,6 +36,12 @@ function face(c) {
   return s;
 }
 
+/** the tooltip and the name of a button: its catalog text, with the keys the settings moved (the module says them) @param {HTMLElement} b */
+function tip(b) { b.title = ed().tooltip(ctx.t(b.dataset.tip || "")); b.setAttribute("aria-label", b.title); }
+
+/** writes the tooltips again, after the settings changed a key */
+export function retitle() { for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-tip]"))) tip(b); }
+
 /** one button of a palette or a flyout; a clone is the second button of a tool that is in view on its own, listed in its group too
  * (it has no test id: the one in view keeps it) @param {string} c @param {string} pal @param {boolean} [clone] */
 function button(c, pal, clone = false) {
@@ -45,7 +51,7 @@ function button(c, pal, clone = false) {
   if (opens) { b.dataset.opens = c; b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", P + "fly-" + c); }
   else b.dataset.cmd = c;
   b.append(opens ? icon(opens) : face(c));
-  b.title = t(`draw2.tool.${k}.title`); b.setAttribute("aria-label", b.title);
+  b.dataset.tip = `draw2.tool.${k}.title`; tip(b);
   const s = document.createElement("span"); s.className = "txt"; s.textContent = c.startsWith("atom:") ? b.title.replace(/ \(.*$/, "") : t(`draw2.tool.${k}`); b.append(s);
   // a pointer click gives the keyboard back to the canvas (shortcuts keep working); a keyboard activation stays on the button
   b.addEventListener("click", e => {

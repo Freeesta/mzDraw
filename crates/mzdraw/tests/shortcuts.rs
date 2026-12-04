@@ -533,3 +533,34 @@ fn the_menus_and_the_help_show_a_moved_key_as_it_is_now() {
         assert_eq!(a, b);
     }
 }
+
+#[test]
+fn a_tooltip_names_the_key_as_the_settings_leave_it() {
+    let mut e = scene("none");
+    let tips = [
+        "Select and move (V)",
+        "Single bond (1)",
+        "Reaction arrow: click, or drag for another length and direction (Shift+A)",
+        "Abbreviation (Ph, Boc, ...) or R group (R1): choose or type",
+        "Move here (M): a click on an empty spot brings the selection there",
+        "Cyclopropane ring",
+        "Delete (Del)",
+    ];
+    // without a map every text is as written
+    for t in tips {
+        assert_eq!(e.shortcuts.retitle(t), t);
+    }
+    // a key moved, a second chord given, a key taken away; the parentheses that are no key stay
+    e.set("shortcuts.keys.tool.select=Ctrl+Alt+V").unwrap();
+    e.set("shortcuts.keys.tool.bond.1=1 Ctrl+Alt+B").unwrap();
+    e.set("shortcuts.keys.tool.arrow=").unwrap();
+    assert_eq!(e.shortcuts.retitle(tips[0]), "Select and move (Ctrl+Alt+V)");
+    assert_eq!(e.shortcuts.retitle(tips[1]), "Single bond (1, Ctrl+Alt+B)");
+    assert_eq!(
+        e.shortcuts.retitle(tips[2]),
+        "Reaction arrow: click, or drag for another length and direction"
+    );
+    for t in &tips[3..] {
+        assert_eq!(e.shortcuts.retitle(t), *t);
+    }
+}
