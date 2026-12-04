@@ -4495,6 +4495,51 @@ try {
     eq([await T(S), await T(B), await T(A)], [s0, b0, a0]);
     await closePrefs();
   });
+  await step("keys that are off are shown nowhere: with Single-key shortcuts off the menus, the help table and the tooltips show no key of one key and keep the chords with Ctrl or Alt; switched off by keyboard, seen with the mouse and the Menu key, switched on again by a finger; the keys come back as they were", async () => {
+    const T = tip => pg.evaluate(t => { const b = document.querySelector(`[data-tip="${t}"]`); return [b.title, b.getAttribute("aria-label")]; }, tip);
+    const H = id => pg.evaluate(t => document.querySelector(`[data-testid="${t}"] kbd`)?.textContent ?? null, id);
+    const K = id => pg.evaluate(sel => document.querySelector(sel)?.querySelector(".k")?.textContent ?? null, item(id));
+    const openPrefs = async () => { await pg.focus('[data-testid="d2-prefs"]'); await pg.keyboard.press("Enter"); await until(pg, `!document.getElementById("d2-fly-prefs").hidden`); };
+    const closePrefs = async () => { await pg.keyboard.press("Escape"); await until(pg, `document.getElementById("d2-fly-prefs").hidden`); };
+    await pg.evaluate("window.MZDRAW.set_style('mzlab')");
+    await ring(pg, cx, cy); await tool(pg, "select");
+    const S = "draw2.tool.select.title", D = "draw2.tool.duplicate.title", atom = await rightmost(pg);
+    const help = () => pg.evaluate("[...document.querySelectorAll('#d2-hotkeys kbd')].map(k => k.textContent)"), help0 = await help(), s0 = await T(S), d0 = await T(D);
+    eq([s0[0], d0[0], await H("d2-hot-bond-1"), await H("d2-hot-atom-alt-o")], ["Select and move (V)", "Duplicate the selection (Ctrl+D)", "1", "Alt+O"]);
+    // keyboard: the switch off by its focus and Space
+    await openPrefs(); await pg.focus("#d2-keys-single"); await pg.keyboard.press("Space"); await frames(pg);
+    eq(await pg.evaluate("window.MZDRAW.get('shortcuts.single_keys')"), "false");
+    await closePrefs();
+    // the tooltips and the names of the buttons: a key of one key is gone, a chord with Ctrl stays
+    eq(await T(S), ["Select and move", "Select and move"]); eq(await T(D), d0);
+    // the help table: a row of one key draws no key, a row with Alt is as it was
+    eq([await H("d2-hot-bond-1"), await H("d2-hot-bond-shift-w"), await H("d2-hot-atom-shift-6"), await H("d2-hot-atom-alt-o"), await H("d2-hot-atom-alt-2")], ["", "", "", "Alt+O", "Alt+2"]);
+    // mouse: the menu of an atom shows no key of one key and names none to assistive technology; the keys that are no shortcut of one key stay
+    await pg.mouse.click(...atom, { button: "right" }); await shown(pg);
+    eq([await K("atom.chg.plus"), await K("atom.chg.minus"), await K("atom.label"), await K("hot.repeat"), await K("edit.copy"), await K("edit.delete")], [null, null, null, null, "Ctrl+C", "Del"]);
+    eq(await pg.getAttribute(item("atom.label"), "aria-keyshortcuts"), null);
+    await shot(pg, "keys-off-shown-menu");
+    await pg.keyboard.press("Escape"); await shown(pg, false);
+    // what the menu no longer shows does nothing: the charge key over the atom
+    const before = await pg.evaluate("window.MZDRAW.save('mzdraw')");
+    await pg.focus("#d2-canvas"); await pg.mouse.move(...atom, { steps: 2 }); await pg.keyboard.press("+"); await frames(pg);
+    eq(await pg.evaluate("window.MZDRAW.save('mzdraw')"), before);
+    // keyboard: the Menu key on the focused atom shows the same
+    await pg.mouse.move(5, 5); await pg.focus("#d2-canvas"); await pg.keyboard.press("Home"); await until(pg, `${STATE}.focus === 1`);
+    await pg.keyboard.press("ContextMenu"); await shown(pg);
+    eq([await K("atom.chg.plus"), await K("atom.label"), await K("edit.copy")], [null, null, "Ctrl+C"]);
+    await pg.keyboard.press("Escape"); await shown(pg, false); await pg.keyboard.press("Escape");
+    // a finger: a tap on the switch turns the keys on again, and every key is shown as it was
+    await openPrefs(); await pg.locator("#d2-keys-single").scrollIntoViewIfNeeded(); await pg.touchscreen.tap(...await center(pg, "#d2-keys-single")); await frames(pg);
+    eq(await pg.evaluate("window.MZDRAW.get('shortcuts.single_keys')"), "true");
+    await closePrefs();
+    eq([await T(S), await T(D), await help()], [s0, d0, help0]);
+    await pg.mouse.click(...atom, { button: "right" }); await shown(pg);
+    eq([await K("atom.chg.plus"), await K("atom.label")], ["+", "L"]);
+    await pg.keyboard.press("Escape"); await shown(pg, false);
+    assert(!(await pg.evaluate("window.MZDRAW.save('settings')")).includes("shortcuts"), "the default keys write no section");
+    await tool(pg, "clear");
+  });
   await step("preferences by keyboard: the gear in the File palette opens the panel without blocking the canvas, atom colours toggle to the golden pictures, Escape closes and gives the focus back; the panel is built from the schema", async () => {
     await pfOpenDoc();
     await pfSame(pfGold[0].out.svg, "the default colours");
