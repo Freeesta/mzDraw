@@ -11,4 +11,4 @@ Seen from the CLI: `{"import":"CC","log":[{"op":"atom.set","id":1,"h":2}],"out":
 
 **Tests.** `crates/mzdraw/tests/hydrogen_count.rs` (ten structures out and back through both formats, the file written again is the same file; counts the rules give are not kept; a foreign KET; both tests failed before the fix). Golden parity wasm == native: the new file `tests/data/log/hydrogen-count.json` (three cases, blessed by command; no other golden changed).
 
-Not built: CML. Its `hydrogenCount` is written but not read back: in that format the count includes the hydrogens drawn as atoms, so the reader has to subtract them, and the writer has to add them; a slice of its own. Until then a count set by hand does not survive a CML file and the manifest does not list it.
+CML: built later, in `docs/built/cml-hydrogen-count.md`.
