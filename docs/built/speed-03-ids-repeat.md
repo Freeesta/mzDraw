@@ -26,5 +26,5 @@ Third slice of the drawing-speed plan. Before: the editor refused a log with the
 - Lists on other operations (`atom.data`, `colour` has its own lists already), a list of mixed atoms and bonds, the single form `a`,`b` of mzLab's `bond.set`.
 - The log of a session does not keep the list form: it holds the single operations (as for the other shorthands), so a log written by the page is as long as before; the lists shorten what an agent writes.
 - No new page path in `velocity/1` for the repeat key: on the fixed tasks it replaces a key by a key (the count is the same); its gain is the selection, which no task has.
-- The repeat key does not repeat tool clicks, pointer drawing, charges set by `+` / `-` on the focus, or the commands of the context menu; a rebinding of `G` waits for arch-std-06.
+- The repeat key does not repeat tool clicks, pointer drawing, charges set by `+` / `-` on the focus, or the commands of the context menu; a rebinding of `G` is possible since `arch-std-06-shortcut-settings.md`.
 - `docs/built/pin-bump-6.md` and `pin-bump-7.md` still say the editor does not read the lists: they tell the state at their pins; this note is the current one.
