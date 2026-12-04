@@ -4,7 +4,7 @@
 
 Seen from the CLI: `{"import":"CCO>>CC=O","log":[{"op":"doc.labels","mode":"delta"}]}` then `{"log":[]}` under `--batch --carry`: the second line had no `labels`.
 
-**The fix.** `Editor::add_read` (every import route): when the drawing is empty (no atom, no object) and has no choice of its own, the choice of the document read is set by one `doc.labels` operation in the same undo step as the placement. So it is in the log, it replays, and undo takes it away with the rest (the inverse is the `SetMore` of `doc.labels`). A drawing that already holds something keeps its own choice, or none: adding structures to it does not change what `pathway:label` writes.
+**The fix.** `Editor::add_read` (every import route): when the drawing is empty (no atom, no object) and has no choice of its own, the choice of the document read is set by one `doc.labels` operation joined to the undo step of the placement (`Session::run_into_last`); a document that places nothing sets nothing. So it is in the log, it replays, and undo takes it away with the rest (the inverse is the `SetMore` of `doc.labels`). A drawing that already holds something keeps its own choice, or none: adding structures to it does not change what `pathway:label` writes.
 
 **Tests.** `crates/mzdraw/tests/import_labels.rs` (the request, the editor with undo, redo and log replay; a drawing that is not empty; the batch carried over three lines; all three failed before the fix). Golden parity wasm == native: the new file `tests/data/log/import-labels.json` (one case, one carried batch; blessed by command, no other golden changed).
 

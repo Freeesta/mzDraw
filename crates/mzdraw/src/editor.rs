@@ -1170,16 +1170,19 @@ impl Editor {
             (Some(r), Some(l)) => r + 2.0 - l,
             _ => 0.0,
         };
-        // the start of an empty drawing brings its mass-label choice (the document field `labels`) with it, in the same undo step; a
-        // drawing that holds something keeps its own
+        // the start of an empty drawing brings its mass-label choice (the document field `labels`) with it, in the undo step of the
+        // placement; a drawing that holds something keeps its own
         let (mode, adduct) = new.labels();
         let blank = self.doc().atoms.is_empty() && self.doc().objects.is_empty();
-        let more = if blank && !mode.is_empty() && self.doc().labels().0.is_empty() {
-            vec![Op::DocLabels { mode, adduct }]
-        } else {
-            Vec::new()
-        };
-        let placed = self.place_with(&new, dx, 0.0, more)?;
+        let choice = blank && !mode.is_empty() && self.doc().labels().0.is_empty();
+        let steps = self.session.steps();
+        let placed = self.place(&new, dx, 0.0)?;
+        if choice && self.session.steps() > steps {
+            (self
+                .session
+                .run_into_last(&[Op::DocLabels { mode, adduct }]))
+            .map_err(|e| e.key)?;
+        }
         self.said = ("draw2.say.imported", new.atoms.len().to_string());
         self.notice = ("", String::new());
         Ok((info, placed))
@@ -1192,20 +1195,8 @@ impl Editor {
         dx: f64,
         dy: f64,
     ) -> Result<Placed, &'static str> {
-        self.place_with(new, dx, dy, Vec::new())
-    }
-
-    /// `place`, with the operations `more` run after it in the same undo step.
-    fn place_with(
-        &mut self,
-        new: &Document,
-        dx: f64,
-        dy: f64,
-        more: Vec<Op>,
-    ) -> Result<Placed, &'static str> {
         let base = self.doc().next - 1;
-        let mut ops = place_ops(base, new, dx, dy);
-        ops.extend(more);
+        let ops = place_ops(base, new, dx, dy);
         self.session.run(&ops).map_err(|e| e.key)?;
         Ok(Placed {
             atoms: new.atoms.iter().map(|a| base + a.id).collect(),
