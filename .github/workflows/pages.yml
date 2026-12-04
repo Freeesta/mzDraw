@@ -21,8 +21,7 @@ jobs:
     # the same steps as the test job of ci.yml (16-20 minutes measured) plus the digest and the upload: same margin as there
     timeout-minutes: 40
     outputs:
-      index: ${{ steps.digest.outputs.index }}
-      wasm: ${{ steps.digest.outputs.wasm }}
+      files: ${{ steps.digest.outputs.files }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -37,6 +36,8 @@ jobs:
         run: |
           tools/test_queue_check.sh
           tools/queue_check.sh
+      - name: The check of the published files finds a stale file (tools/published_check.sh)
+        run: tools/test_published_check.sh
       - name: Format and lints
         run: |
           cargo fmt --check
@@ -45,11 +46,10 @@ jobs:
         run: cargo test --locked
       - name: Site build (wasm, wasm-bindgen, wasm-opt, size cap)
         run: tools/build_site.sh
-      - name: Digest of the files the live job compares with the published ones
+      - name: Digest of every file of the site, which the live job compares with the published ones
         id: digest
         run: |
-          echo "index=$(sha256sum site/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          echo "wasm=$(sha256sum site/pkg/mzdraw_wasm_bg.wasm | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          { echo "files<<MANIFEST_END"; tools/published_check.sh manifest site; echo "MANIFEST_END"; } >> "$GITHUB_OUTPUT"
       - name: Golden parity wasm == native
         run: |
           cargo build --locked -p mzdraw --example replay && cargo build --locked -p mzdraw-wasm --example replay_glue
@@ -98,8 +98,7 @@ jobs:
     timeout-minutes: 25
     env:
       URL: ${{ needs.deploy.outputs.url }}
-      INDEX_SHA: ${{ needs.build.outputs.index }}
-      WASM_SHA: ${{ needs.build.outputs.wasm }}
+      FILES: ${{ needs.build.outputs.files }}
     steps:
       - uses: actions/checkout@v4
       - name: Playwright (Chromium)
@@ -108,20 +107,13 @@ jobs:
           echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps --only-shell chromium
       # No retry of the test: a retry can turn a real, intermittent failure into a pass. The CDN can lag behind the deploy, so what is
-      # waited for is the published files, not a second try: the page and the wasm module served at the URL must be byte-identical
-      # to the ones the build job tested (their digests), for up to 5 minutes. If they never are, the job fails there, with that
-      # reason. Once they are, the e2e test runs once and any failure of it is a failure of the job.
+      # waited for is the published files, not a second try: every file served at the URL must be byte-identical to the one the
+      # build job tested (the digests of tools/published_check.sh; every file, because a deploy that changes only a script leaves the
+      # page and the wasm module as they were), for 30 tries 10 s apart. If they never are, the job fails there, naming the files
+      # that differ. Once they are, the e2e test runs once and any failure of it is a failure of the job.
       - name: The published files are the built ones
         run: |
-          # curl itself retries a refused or reset connection; a failed fetch gives an empty digest, never the digest of an error page
-          # (-f), and each try asks for a fresh copy (query string + no-cache) so that a stale CDN edge is not what is compared
-          fetch() { curl -fsS --retry 3 --retry-delay 2 --retry-all-errors --max-time 60 -H 'Cache-Control: no-cache' "${URL%/}/$1?t=$(date +%s)" | sha256sum | cut -d' ' -f1; }
-          for i in $(seq 1 30); do
-            idx=$(fetch index.html || true)
-            wasm=$(fetch pkg/mzdraw_wasm_bg.wasm || true)
-            [ "$idx" = "$INDEX_SHA" ] && [ "$wasm" = "$WASM_SHA" ] && exit 0
-            echo "try $i: the published files are not the built ones yet"; sleep 10
-          done
-          echo "the published files are not the built ones after 5 minutes: $URL" >&2; exit 1
+          printf '%s\n' "$FILES" > "$RUNNER_TEMP/manifest"
+          tools/published_check.sh wait "$URL" "$RUNNER_TEMP/manifest"
       - name: e2e of the published page
         run: node tests/e2e.mjs "$URL"
