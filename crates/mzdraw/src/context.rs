@@ -83,6 +83,52 @@ pub(crate) struct Context {
     ask: String,
 }
 
+/// The gap kept between the menu and the edge of the window, in pixels.
+const PLACE_EDGE: f64 = 4.0;
+/// The least height a menu is cut to (two rows a finger can press): with less room than this above and below, it is not cut.
+const PLACE_LEAST: f64 = 88.0;
+
+/// Where the menu stands in the window: `(left, top, max height)` in pixels, for a menu of `w` x `h` opened at the point
+/// (`x`, `y`) of a window `win_w` x `win_h`, `off` pixels away from the point. A max height of 0 is "not cut".
+///
+/// The menu is beside the point and never over it: the finger that opened it is still there when it shows, and the release
+/// that follows would press the item under it. Right of the point where it fits, else left of it; below the point where it fits,
+/// else above (or as high as the window allows). Where it fits on neither side (a phone held upright), it goes below or above the
+/// point, whichever holds it, and where neither holds it whole it is cut to the larger of the two rooms and scrolls inside.
+pub fn place(x: f64, y: f64, off: f64, w: f64, h: f64, win_w: f64, win_h: f64) -> (f64, f64, f64) {
+    let [x, y, off, w, h, win_w, win_h] = [x, y, off, w, h, win_w, win_h].map(finite);
+    let e = PLACE_EDGE;
+    let (below, above) = (win_h - e - (y + off), y - off - e);
+    let beside = if x + off + w <= win_w - e {
+        Some(x + off)
+    } else if x - off - w >= e {
+        Some(x - off - w)
+    } else {
+        None
+    };
+    if let Some(left) = beside {
+        let top = if h <= below {
+            y + off
+        } else {
+            (y - off - h).min(win_h - e - h).max(e)
+        };
+        return (left, top, 0.0);
+    }
+    let left = (x + off).min(win_w - e - w).max(e);
+    if h <= below {
+        (left, y + off, 0.0)
+    } else if h <= above {
+        (left, y - off - h, 0.0)
+    } else if below >= above && below >= PLACE_LEAST {
+        (left, y + off, below)
+    } else if above >= PLACE_LEAST {
+        (left, e, above)
+    } else {
+        // no room to stand clear of the point: inside the window, as low as it goes
+        (left, (y + off).min(win_h - e - h).max(e), 0.0)
+    }
+}
+
 fn finite(v: f64) -> f64 {
     if v.is_finite() {
         v

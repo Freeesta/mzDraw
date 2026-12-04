@@ -81,15 +81,15 @@ export function contextMenu(h) {
     (byKey ? reach()[0] || root : root).focus({ preventScroll: true });
   }
 
-  /** puts the menu beside the point it was opened at, inside the window: left of the point when it does not fit on the right, above it
-   * (or as high as the window allows) when it does not fit below; called again when a group opens or folds and the menu changes size */
+  /** puts the menu where the module says (`context_place`: beside the point it was opened at and never over it, inside the window, cut
+   * to the room and scrolling inside where a narrow window leaves no side free); called again when a group opens or folds and the
+   * menu changes size. The page only measures the menu (uncut) and the window */
   function place() {
-    if (!at) return;
-    const box = host.firstElementChild?.getBoundingClientRect();
-    if (!box) return;
-    let left = at.x + at.off, top = at.y + at.off;
-    if (left + box.width > innerWidth - 4) left = Math.max(4, at.x - at.off - box.width);
-    if (top + box.height > innerHeight - 4) top = Math.max(4, Math.min(at.y - at.off - box.height, innerHeight - 4 - box.height));
+    const root = /** @type {HTMLElement | null} */ (host.firstElementChild);
+    if (!at || !root) return;
+    root.style.maxHeight = "";
+    const box = root.getBoundingClientRect(), [left, top, max] = ed.context_place(at.x, at.y, at.off, box.width, box.height, innerWidth, innerHeight);
+    if (max) root.style.maxHeight = max + "px";
     Object.assign(host.style, { left: left + "px", top: top + "px" });
   }
 
