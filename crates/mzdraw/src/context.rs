@@ -597,7 +597,7 @@ impl Editor {
         let mut items = vec![
             group("atom.element", "Element", elements),
             item("atom.chg.plus", "Charge +", "+", chg < CHARGE_MAX),
-            item("atom.chg.minus", "Charge -", "-", chg > -CHARGE_MAX),
+            item("atom.chg.minus", "Charge −", "-", chg > -CHARGE_MAX),
             item("atom.label", "Label or abbreviation...", "L", true),
             item("atom.data", "Data...", "", true),
             item("atom.ann", "Annotation...", "", true),
@@ -705,7 +705,7 @@ impl Editor {
         let adduct = opts.adduct.unwrap_or_default();
         let modes = crate::doc::LABEL_MODES.iter().map(|m| {
             checked(
-                item(&format!("labelmode.{m}"), m, "", true),
+                item(&format!("labelmode.{m}"), mode_word(m), "", true),
                 mode.name() == *m,
             )
         });
@@ -754,13 +754,19 @@ impl Editor {
             .map_or_else(Default::default, |x| (x.pos(), x.kind()));
         let side = ["auto", "c", "l", "r"].map(|k| {
             let now = if pos.is_empty() { "auto" } else { &pos };
-            checked(item(&format!("bond.pos.{k}"), k, "", true), now == k)
+            checked(
+                item(&format!("bond.pos.{k}"), pos_word(k), "", true),
+                now == k,
+            )
         });
         // a dative or hydrogen bond is a single bond without a mark
         let kinds = ["solid", "dash", "bdash", "hash", "bold", "dative", "hbond"].map(|k| {
             let now = if kind.is_empty() { "solid" } else { &kind };
             let fits = s == 0 && (o == 1 || !crate::bonddisp::single_only(k));
-            checked(item(&format!("bond.k.{k}"), k, "", fits), now == k)
+            checked(
+                item(&format!("bond.k.{k}"), kind_word(k), "", fits),
+                now == k,
+            )
         });
         let mut items = vec![
             checked(item("bond.o.1", "Single", "1", true), (o, s) == (1, 0)),
@@ -907,5 +913,37 @@ impl Editor {
         }
         items.push(item("canvas.clear", "Clear all", "", any));
         items
+    }
+}
+
+/// The words of the choices whose ids are names of the document (the page words the same items from its catalog,
+/// `draw2.ctx.<id>`; the test of the catalog checks that the two say the same).
+fn pos_word(k: &str) -> &'static str {
+    match k {
+        "c" => "Centred",
+        "l" => "Left",
+        "r" => "Right",
+        _ => "Automatic",
+    }
+}
+
+fn kind_word(k: &str) -> &'static str {
+    match k {
+        "dash" => "Dashed",
+        "bdash" => "Bold dashed",
+        "hash" => "Hashed",
+        "bold" => "Bold",
+        "dative" => "Dative (arrow)",
+        "hbond" => "Hydrogen bond (dotted)",
+        _ => "Solid",
+    }
+}
+
+fn mode_word(m: &str) -> &'static str {
+    match m {
+        "mass" => "Mass shift (+15.9949)",
+        "delta+mass" => "Formula change and mass shift",
+        "name+delta" => "Step name and formula change",
+        _ => "Formula change (+O)",
     }
 }

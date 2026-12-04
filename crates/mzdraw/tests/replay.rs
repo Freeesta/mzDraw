@@ -127,6 +127,11 @@ fn every_case_replays_to_the_recorded_bytes() {
                 case["out"] = json!(got);
             }
             assert_eq!(case["out"], json!(got), "{}", case["name"]);
+            // a tooltip is a text, not a JSON document
+            if case["request"]["out"] == "tooltip" {
+                assert!(!got.is_empty(), "{}", case["name"]);
+                continue;
+            }
             let v: Value = serde_json::from_str(&got).unwrap();
             if case["request"]["out"]
                 .as_str()

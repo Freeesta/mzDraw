@@ -34,6 +34,7 @@ Routes: **field** (a request field, a `commands` item, an `out`), **ops** (the p
 | `version`, `name`, `about` | page-only | the About box; `brand.toml` and the package say the same |
 | `feedback` | field | `feedback` |
 | `propose`, `proposal` | field | `propose`, `accept` |
+| `tooltip` | field | `out: tooltip` with `args` `{"text"}` (the tooltip of a button with the keys the settings moved) |
 | `context_menu` | field | `out: context:<x>,<y>` |
 | `context_run`, `context_valid`, `context_anchor`, `context_close`, `context_ask` | page-only | the menu is a page of shortcuts; each item is one operation or editor command, which has its own route (the table above), and the anchor and the validity depend on the pixel layout (`out: context-state:<w>,<h>` reports them) |
 | `select_check` | page-only | selects what a finding is about; the findings and their ids are `out: std` |

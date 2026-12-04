@@ -43,6 +43,7 @@ for (const c of fx.contexts) {
   const request = JSON.stringify(c.request), a = site(request), b = native(request);
   check(a.status === 0 && b.status === 0, `${c.name}: runs on both sides (${a.stderr} ${b.stderr})`);
   check(a.stdout === b.stdout, `${c.name}: wasm == native`);
+  if (c.request.out === "tooltip") { check(a.stdout === c.out && c.out.length > 0, `${c.name}: the recorded tooltip`); continue; }   // a text, not a JSON document
   const v = JSON.parse(c.out);
   check(a.stdout === c.out && (v.items ? v.items.length > 0 : v.flags.length > 0 && v.valid.length === 2), `${c.name}: the recorded menu or state`);
 }

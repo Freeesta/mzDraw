@@ -21,5 +21,5 @@
 **Tests.** `crates/mzdraw/tests/shortcuts.rs`, one more: the menu of an atom without a map; a map that touches no key of the menu leaves it byte for byte; a key moved, a key taken away, a second chord given; what is no key of the map unchanged, and nothing but the keys changed; the rows of the help with their chords, the other fields equal to the table's. Golden: the two menus, wasm == native in `tests/parity.mjs`. e2e: three steps (the help table: a key moved by keyboard, a second chord by mouse, a key taken away after a finger's tap, the rows the map does not touch unchanged, the defaults back; the menu of an atom with the mouse and with the Menu key: the moved key shown, a command without a key showing none, the shown chord being the one that works, the defaults back; tablet: the menu of a pen's barrel button and of a held finger). Screenshots at deviceScaleFactor 2: `docs/shots/shortcuts-shown-menu.png`, `shortcuts-shown-menu-touch.png`, `shortcuts-shown-help.png` (written by the e2e steps).
 
 **Not built.**
-- The tooltips of the buttons that name a key (the title texts of the page) are fixed texts and name the default key.
+- (The tooltips of the buttons name the moved keys too: `menu-catalog.md`.)
 - A command with several chords shows one of them in a menu, not all.

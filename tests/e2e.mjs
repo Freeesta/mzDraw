@@ -4470,6 +4470,31 @@ try {
     assert(!(await pg.evaluate("window.MZDRAW.save('settings')")).includes("shortcuts"), "the default keys write no section");
     await closePrefs();
   });
+  await step("moved keys in the tooltips: the title and the name of a button that names a key say the key as the settings leave it, written again when the settings change, by keyboard, by mouse and by a finger; a button with no key left names none; the defaults come back", async () => {
+    const T = tip => pg.evaluate(t => { const b = document.querySelector(`[data-tip="${t}"]`); return [b.title, b.getAttribute("aria-label")]; }, tip);
+    const openPrefs = async () => { await pg.focus('[data-testid="d2-prefs"]'); await pg.keyboard.press("Enter"); await until(pg, `!document.getElementById("d2-fly-prefs").hidden`); await pg.evaluate("document.getElementById('d2-keys-list').open = true"); };
+    const closePrefs = async () => { await pg.keyboard.press("Escape"); await until(pg, `document.getElementById("d2-fly-prefs").hidden`); };
+    await pg.evaluate("window.MZDRAW.set_style('mzlab')");
+    const S = "draw2.tool.select.title", B = "draw2.tool.bond.1.title", A = "draw2.tool.arrow.title";
+    const [s0, b0, a0] = [await T(S), await T(B), await T(A)];
+    eq([s0[0], b0[0]], ["Select and move (V)", "Single bond (1)"]);
+    eq(s0[0], s0[1]);
+    // keyboard: the key of the select tool typed in its field
+    await openPrefs();
+    const fS = '[id="d2-key-tool.select"]', fB = '[id="d2-key-tool.bond.1"]', fA = '[id="d2-key-tool.arrow"]';
+    await pg.focus(fS); await pg.keyboard.press("Control+a"); await pg.keyboard.type("ctrl+alt+v"); await pg.keyboard.press("Tab"); await frames(pg);
+    eq(await T(S), ["Select and move (Ctrl+Alt+V)", "Select and move (Ctrl+Alt+V)"]);
+    // mouse: a second chord for the single bond
+    await pg.click(fB); await pg.fill(fB, "1 Ctrl+Alt+B"); await pg.press(fB, "Tab"); await frames(pg);
+    eq((await T(B))[0], "Single bond (1, Ctrl+Alt+B)");
+    // a finger: a tap on the field of the arrow, emptied: the parentheses go
+    await pg.locator(fA).scrollIntoViewIfNeeded(); await pg.touchscreen.tap(...await center(pg, fA)); await pg.fill(fA, ""); await pg.press(fA, "Tab"); await frames(pg);
+    eq((await T(A))[0], a0[0].replace(/ \(.*\)$/, ""));
+    // back to the defaults: the tooltips are what they were
+    for (const [f, v] of [[fS, "V"], [fB, "1"], [fA, "Shift+A"]]) { await pg.fill(f, v); await pg.press(f, "Tab"); await frames(pg); }
+    eq([await T(S), await T(B), await T(A)], [s0, b0, a0]);
+    await closePrefs();
+  });
   await step("preferences by keyboard: the gear in the File palette opens the panel without blocking the canvas, atom colours toggle to the golden pictures, Escape closes and gives the focus back; the panel is built from the schema", async () => {
     await pfOpenDoc();
     await pfSame(pfGold[0].out.svg, "the default colours");

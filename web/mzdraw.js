@@ -1,7 +1,7 @@
 // The page: forwards pointer, wheel and key events to the editor in the mzdraw .wasm and paints the display list it returns.
 // No chemistry and no decision here: what a click does is decided in Rust (crates/mzdraw).
 
-import { build, layout, show, open, PALETTES } from "./palettes.js";
+import { build, layout, show, open, retitle, PALETTES } from "./palettes.js";
 import { NAMES } from "./names.js";
 import { contextMenu } from "./context.js";
 import { feedbackBoxes } from "./feedback.js";
@@ -674,6 +674,7 @@ function hotkeyHelp() {
     tr.dataset.testid = `d2-hot-${h.target}-${h.alt ? "alt-" : ""}${h.shift ? "shift-" : ""}${h.key}`;
     return tr;
   }));
+  retitle();   // the tooltips of the buttons name the keys as the settings leave them
 }
 
 /** the key as the layout names it, except a digit pressed with Shift or Alt and a letter pressed with Alt: the physical key (Shift+6 types ^ on one layout, Alt+6 or Alt+M a symbol on another) */
