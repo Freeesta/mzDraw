@@ -285,7 +285,7 @@ I18N.add("en", {
   "draw2.tool.rotate.title": "Turn the selection, or everything, by this angle in degrees (counter-clockwise; negative is clockwise), then press Enter",
   "draw2.tool.rotate.hint": "45",
   "draw2.tool.scale": "Scale by",
-  "draw2.tool.scale.title": "Scale the selected atoms, or every structure, by this factor about their centre (2 doubles, 0.5 halves), then press Enter",
+  "draw2.tool.scale.title": "Scale the selected atoms, or every structure, by this factor about their centre (2 doubles, 0.5 halves; x:2 or y:2 scales along one axis only), then press Enter",
   "draw2.tool.scale.hint": "1.5",
   "draw2.tool.scheme-orient": "Orient scheme",
   "draw2.tool.scheme-orient.title": "Turn each structure after an arrow onto the structure before it, by the core they share",
