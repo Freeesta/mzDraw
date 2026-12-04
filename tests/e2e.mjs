@@ -830,6 +830,64 @@ try {
     } finally { await c.ctx.close(); }
   });
 
+  await step("input rules from the module: the typed entries take as many characters as the module says; an element typed with blanks around it picks its tool, blanks alone ask nothing, a refused entry is marked; a line of text is taken as typed; the rows of data are made ready by the module (names trimmed, a row with no name dropped); the colour list starts with Automatic; the key that hides the palettes works from a button; by a finger and a pen too", async () => {
+    const c = await context(browser, { viewport: { width: 1280, height: 800 }, hasTouch: true });
+    try {
+      const p = c.pg, state = async () => JSON.parse(await p.evaluate("window.MZDRAW.state()"));
+      const page = JSON.parse(await p.evaluate("window.MZDRAW.page()"));
+      eq(JSON.stringify(page.limits), JSON.stringify({ "ann.identifier": 200, atom: 3, "data.name": 80, label: 200, rotate: 200, scale: 200, text: 200 }));
+      for (const [id, k] of [["d2-element", "atom"], ["d2-label", "label"], ["d2-text-tool", "text"], ["d2-rotate", "rotate"], ["d2-scale", "scale"]]) eq(await p.evaluate(i => document.getElementById(i).maxLength, id), page.limits[k], id);
+      // the keyboard: an element with blanks around it; blanks alone; an entry that is no element
+      await reveal(p, "#d2-element"); await p.fill("#d2-element", " Cl"); await p.press("#d2-element", "Enter"); await want(p, { tool: "atom:Cl" });
+      eq(await p.innerText("#d2-live"), await p.evaluate("I18N.t('draw2.say.atomTool', { what: 'Cl' })"));
+      await reveal(p, "#d2-element"); await p.fill("#d2-element", "  "); await p.press("#d2-element", "Enter");
+      eq(await p.getAttribute("#d2-element", "aria-invalid"), null); eq((await state()).tool, "atom:Cl");
+      await p.fill("#d2-element", "Xx"); await p.press("#d2-element", "Enter");
+      eq(await p.getAttribute("#d2-element", "aria-invalid"), "true"); eq((await state()).tool, "atom:Cl");
+      eq(await p.innerText("#d2-live"), await p.evaluate("I18N.t('error.draw2.atom')"));
+      // a line of text keeps its blanks: it is the text to place
+      await reveal(p, "#d2-text-tool"); await p.fill("#d2-text-tool", " two words"); await p.press("#d2-text-tool", "Enter"); await want(p, { tool: "text: two words" });
+      // the rows of data, by the mouse: a name with blanks, a value that ends in empty lines, a row with no name
+      await p.fill("#d2-text", "CCO"); await p.click("#d2-add"); await want(p, { atoms: 3 });
+      await setOpen(p, "#d2-data-more", true);
+      const first = "#d2-data fieldset:nth-of-type(1)";
+      await p.click(`${first} button:nth-of-type(1)`); await p.click(`${first} button:nth-of-type(1)`);
+      eq(await p.evaluate(f => document.querySelector(`${f} .d2-datum input`).maxLength, first), page.limits["data.name"]);
+      await p.fill(`${first} .d2-datum:nth-of-type(1) input`, "  id "); await p.fill(`${first} .d2-datum:nth-of-type(1) textarea`, "7\n\n");
+      await p.fill(`${first} .d2-datum:nth-of-type(2) textarea`, "a value with no name");
+      await p.click(`${first} button:nth-of-type(2)`);
+      await until(p, "document.querySelector('#d2-data-note').textContent === I18N.t('draw2.data.done', { n: 1 })");
+      eq(JSON.stringify((await state()).outline[0].data), JSON.stringify([["id", "7"]]));
+      // the colour list is the module's: Automatic first, then its palette
+      const choices = JSON.parse(await p.evaluate("window.MZDRAW.colour_palette()"));
+      eq(choices[0].key, "auto"); eq(choices[0].hex, "");
+      eq(await p.evaluate(() => [...document.querySelectorAll("#d2-colour-list button")].map(b => b.dataset.testid).join()), choices.map(x => "d2-colour-" + x.key).join());
+      // a finger picks a tool from a typed entry by its change (it leaves the field), a pen applies the rows again
+      await reveal(p, "#d2-element"); await p.fill("#d2-element", "Br ");
+      const mid = async sel => { await reveal(p, sel); const b = await p.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+      const cb = await p.locator("#d2-canvas").boundingBox();
+      await p.evaluate(() => document.getElementById("d2-element").dispatchEvent(new Event("change", { bubbles: true })));
+      await want(p, { tool: "atom:Br" });
+      await p.touchscreen.tap(cb.x + cb.width / 2 + 120, cb.y + cb.height / 2 + 120); await want(p, { atoms: 4 });
+      const [x, y] = await mid(`${first} button:nth-of-type(2)`), cdp = await c.ctx.newCDPSession(p);
+      await p.evaluate("document.querySelector('#d2-data-note').textContent = ''");
+      const pen = (type, buttons) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+      await pen("mouseMoved", 0); await pen("mousePressed", 1); await pen("mouseReleased", 0);
+      await until(p, "document.querySelector('#d2-data-note').textContent.length > 0");
+      eq(JSON.stringify((await state()).outline[0].data), JSON.stringify([["id", "7"]]));
+      // the key that hides every palette, from a button of a palette (not the canvas): the module's list of such keys
+      eq(JSON.stringify(page.global_keys), JSON.stringify(["\\"]));
+      const hidden = () => p.evaluate(() => JSON.parse(window.MZDRAW.palettes(innerWidth, innerHeight, "")).all_hidden);
+      eq(await hidden(), false);
+      // in a text entry the key is a character, and nothing is hidden
+      await reveal(p, "#d2-text"); await p.fill("#d2-text", "C"); await p.focus("#d2-text"); await p.keyboard.press("End"); await p.keyboard.press("\\");
+      eq(await p.inputValue("#d2-text"), "C\\"); eq(await hidden(), false);
+      // from a button of a palette the module takes it: every palette is hidden
+      const UNDO = '[data-testid="d2-undo"]';
+      await reveal(p, UNDO); await p.focus(UNDO); await p.keyboard.press("\\"); await until(p, "JSON.parse(window.MZDRAW.palettes(innerWidth, innerHeight, '')).all_hidden === true");
+    } finally { await c.ctx.close(); }
+  });
+
   await step("save routes from the module: every export button saves the file the module names (text, PDF bytes, a PNG drawn by the page); one click on Save follows export.default (SVG, then PDF, PNG and the document) by the keyboard; a finger and a pen save too; a format the drawing cannot be saved in says why and writes nothing", async () => {
     const c = await context(browser, { viewport: { width: 1280, height: 800 }, hasTouch: true });
     try {
