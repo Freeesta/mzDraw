@@ -2540,6 +2540,32 @@ try {
       for (const [a, b] of [[8, 6], [3, 2], [0, 0]]) { await pg.keyboard.press("Control+z"); await want(pg, { atoms: a, bonds: b }); }
     } finally { await t.ctx.close(); }
   });
+  await step("tablet with touch: two fingers, one lifts, the other moves on alone and a second finger lands again: the view does not jump, a tap still lands on the atom", async () => {
+    // (a page of its own, the tap first, as above)
+    const t = await context(browser, { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const { pg, cx, cy } = t;
+    try {
+      const cdp = await t.ctx.newCDPSession(pg);
+      const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
+      await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 2, bonds: 1 });          // a bond from (cx, cy)
+      const doc = await pg.evaluate("window.MZDRAW.save('mzdraw')");
+      // two fingers below the drawing; the second lifts (touchEnd names the finger that ends), the first wanders 300 px away
+      await touch("touchStart", [[1, cx - 200, cy + 200]]);
+      await touch("touchStart", [[1, cx - 200, cy + 200], [2, cx - 100, cy + 200]]);
+      await touch("touchEnd", [[2, cx - 100, cy + 200]]);
+      await touch("touchMove", [[1, cx + 100, cy + 300]]);
+      // a second finger lands again beside it and both move 2 px down: the view goes 2 px down, and no further
+      await touch("touchStart", [[1, cx + 100, cy + 300], [3, cx + 200, cy + 300]]);
+      await touch("touchMove", [[1, cx + 100, cy + 302], [3, cx + 200, cy + 302]]);
+      await touch("touchEnd", []);
+      eq(await pg.evaluate("window.MZDRAW.save('mzdraw')"), doc);                         // a view gesture never edits
+      // the atom is still under (cx, cy): a finger with the eraser takes it
+      await tool(pg, "erase"); await want(pg, { tool: "erase" });
+      await touch("touchStart", [[1, cx, cy]]); await touch("touchEnd", []);
+      await want(pg, { atoms: 1, bonds: 0 });
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 2, bonds: 1 });
+    } finally { await t.ctx.close(); }
+  });
   await step("tablet with touch and a pen: a messy scheme is selected and laid out by the button, with a finger and with a pen, and each press is undone", async () => {
     const gold = JSON.parse(readFileSync(path.join(root, "tests/data/log/scheme-row.json"), "utf8")).cases[0];
     const openMessy = async () => { await pg.evaluate(text => /** @type {any} */ (window).MZDRAW.open(text), gold.request.import); await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 8, objects: 4 }); };       // (the page repaints on the next command)
