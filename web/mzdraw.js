@@ -571,7 +571,7 @@ const autosave = (() => {
     const done = (/** @type {string} */ say) => { bar.hidden = true; paused = false; $("d2-live").textContent = t(say); size(); cv.focus({ preventScroll: true }); };
     // the saved drawing replaces what was drawn while the offer waited: the guard asks first when that holds unsaved work
     $("d2-restore-yes").addEventListener("click", () => guarded(discard => {
-      try { last = text; after(ed.open_drawing(text, discard)); after(ed.fit(cv.clientWidth, cv.clientHeight)); done("draw2.restore.done"); }
+      try { last = text; after(ed.open_drawing(text, discard)); done("draw2.restore.done"); }
       catch (e) { $("d2-restore-text").textContent = I.err(JSON.parse(String(e))).message; }
     }));   // not once: a Cancel in the question leaves the offer as it was
     $("d2-restore-no").addEventListener("click", async () => { await drop(); done("draw2.restore.dropped"); }, { once: true });
@@ -579,17 +579,16 @@ const autosave = (() => {
   }
   return {
     offer,
-    touch() { if (!timer) timer = setTimeout(write, 1000); else { clearTimeout(timer); timer = setTimeout(write, 1000); } },
+    touch() { clearTimeout(timer); timer = setTimeout(write, JSON.parse(ed.page()).autosave_ms); },
     flush() { if (timer) { clearTimeout(timer); write(); } },
   };
 })();
 
-/** a toolbar command: view commands are handled here, the rest is the editor's @param {string} c */
+/** a toolbar command: the module says whether it is a view command and runs it (it changes the view, not the drawing); the rest
+ * is the editor's @param {string} c */
 function run(c) {
-  const w = cv.clientWidth, h = cv.clientHeight;
-  if (c === "zoom-in") after(ed.zoom(w / 2, h / 2, 1.25));
-  else if (c === "zoom-out") after(ed.zoom(w / 2, h / 2, 0.8));
-  else if (c === "fit") after(ed.fit(w, h));
+  const view = ed.view_command(c);
+  if (view >= 0) after(view);
   else if (c === "clear") newDrawing();
   else if (c === "pathway-label") after(ed.command("pathway-label:" + t("draw2.label.isomer")) | CHANGED);
   else if (c === "tp-table") after(ed.command("tp-table:" + JSON.stringify(Object.fromEntries(TABLE_COLUMNS.map(k => [k, t("draw2.table.col." + k)])))) | CHANGED);   // the headers in the words of the page; the columns are Rust's
@@ -705,7 +704,7 @@ function events() {
   cv.addEventListener("pointerleave", e => { if (send(4, e) & REPAINT) paint(); });
   // no menu of the browser on the canvas or on our menu: the event is cancelled and nothing else is decided here
   cv.addEventListener("contextmenu", e => e.preventDefault());
-  cv.addEventListener("wheel", e => { e.preventDefault(); const [x, y] = at(e); after(ed.zoom(x, y, e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
+  cv.addEventListener("wheel", e => { e.preventDefault(); const [x, y] = at(e); after(ed.wheel(x, y, e.deltaY)); }, { passive: false });
   // the text being edited has its own focus (a field that takes no look, for input methods and the keyboards of phones): its keys go to the module like the canvas's
   const key = (/** @type {KeyboardEvent} */ e) => {
     const f = ed.key(e.currentTarget === cv ? keyName(e) : e.key, mods(e), e.timeStamp);   // the field that takes the typed text keeps the character typed
@@ -740,7 +739,7 @@ function add(text) {
     ed.set_status_words(t("draw2.status.tentative"), t("draw2.status.notDetected"));   // the words of the page's language for a pathway model
     const info = JSON.parse(typeof text === "string" ? ed.add(text) : ed.add_bytes(text));
     note.textContent = info.notes.map((/** @type {[string, number]} */ [key, n]) => t(key, { n })).join(" ");
-    after(ed.fit(cv.clientWidth, cv.clientHeight) | CHANGED);
+    after(info.flags);
   } catch (e) { note.textContent = I.err(JSON.parse(String(e))).message; }
 }
 
@@ -830,7 +829,7 @@ async function copyPng() {
  * document. The settings file the module writes for the style is kept in the browser (OPFS) and given back to the module on the
  * next visit; it can be saved as a file and a settings file can be opened. The module judges every value and every file. */
 /** keeps the settings file the module writes (the style, the layout of the palettes, the export defaults) in the browser (OPFS),
- * half a second after the last change; without storage they last for this visit */
+ * a moment after the last change (the module says how long); without storage they last for this visit */
 let keeping = 0;
 function keep() {
   clearTimeout(keeping);
@@ -840,7 +839,7 @@ function keep() {
       await w.write(ed.style()); await w.close();
       document.documentElement.dataset.d2Style = String(Number(document.documentElement.dataset.d2Style || 0) + 1);
     } catch { /* no storage: the settings last for this visit */ }
-  }, 500);
+  }, JSON.parse(ed.page()).settings_ms);
 }
 
 /** shows the adducts the module holds in the checkboxes of the style panel (set by `styles`) @type {() => void} */

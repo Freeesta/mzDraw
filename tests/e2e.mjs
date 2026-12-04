@@ -788,6 +788,48 @@ try {
     } finally { await c.ctx.close(); }
   });
 
+  await step("view from the module: an import is fitted by the module; the buttons Zoom in and Fit, the wheel, a finger and a pen change the view by the module's factors about its centre (a click lands where the module puts the atom); the page holds no factor and no delay of its own", async () => {
+    const c = await context(browser, { viewport: { width: 1280, height: 800 }, hasTouch: true });
+    try {
+      const p = c.pg;
+      const page = JSON.parse(await p.evaluate("window.MZDRAW.page()"));
+      eq(page.format, "page/1"); eq(JSON.stringify(page.zoom), JSON.stringify({ in: 1.25, out: 0.8, wheel: 1.1 })); eq(page.autosave_ms, 1000); eq(page.settings_ms, 500);
+      await p.fill("#d2-text", "CC"); await p.click("#d2-add"); await want(p, { atoms: 2 });
+      const box = await p.locator("#d2-canvas").boundingBox(), [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+      // the eraser tells where an atom is: a click that hits one leaves one atom, and the undo brings it back
+      const hits = async (x, y) => { await tool(p, "erase"); await p.mouse.click(x, y); const n = JSON.parse(await p.evaluate("window.MZDRAW.state()")).atoms; if (n === 1) { await p.keyboard.press("Control+z"); await want(p, { atoms: 2 }); } return n === 1; };
+      // fitted by the module after the import: 40 pixels per bond about the centre, so an atom is 20 pixels from it and nothing is at 61
+      assert(await hits(cx + 20, cy), "the import is fitted"); assert(!await hits(cx + 61, cy), "nothing at 61 pixels yet");
+      // the mouse: Zoom in five times about the centre (1.25^5 = 3.05): the atom is 61 pixels from it
+      for (let i = 0; i < 5; i++) await tool(p, "zoom-in");
+      assert(await hits(cx + 20 * page.zoom.in ** 5, cy), "zoomed in by the mouse"); assert(!await hits(cx + 20, cy), "and no longer at 20 (the bond is not an atom)");
+      // the keyboard: Fit by Enter on its button brings the first view back
+      const FIT = '[data-testid="d2-fit"]';
+      await reveal(p, FIT); await p.focus(FIT); await p.keyboard.press("Enter");
+      assert(await hits(cx + 20, cy), "fitted by the keyboard"); assert(!await hits(cx + 61, cy));
+      // the wheel: seven notches towards the drawing over the right atom keep it still and send the left one to 20 - 40 * 1.1^7
+      await p.mouse.move(cx + 20, cy);
+      for (let i = 0; i < 7; i++) await p.mouse.wheel(0, -100);
+      await p.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+      assert(await hits(cx + 20 - 40 * page.zoom.wheel ** 7, cy), "zoomed by the wheel about the pointer");
+      // seven notches back: the first view again
+      await p.mouse.move(cx + 20, cy);
+      for (let i = 0; i < 7; i++) await p.mouse.wheel(0, 100);
+      await p.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+      assert(await hits(cx - 20, cy), "the wheel back");
+      // a finger on Zoom in, five times; a pen on Fit
+      const mid = async sel => { await reveal(p, sel); const b = await p.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+      for (let i = 0; i < 5; i++) { const [x, y] = await mid('[data-testid="d2-zoom-in"]'); await p.touchscreen.tap(x, y); }
+      assert(await hits(cx + 20 * page.zoom.in ** 5, cy), "zoomed in by a finger");
+      const [x, y] = await mid(FIT), cdp = await c.ctx.newCDPSession(p);
+      const pen = (type, buttons) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+      await pen("mouseMoved", 0); await pen("mousePressed", 1); await pen("mouseReleased", 0);
+      assert(await hits(cx + 20, cy), "fitted by a pen"); assert(!await hits(cx + 61, cy));
+      // nothing of this changed the drawing
+      eq(JSON.parse(await p.evaluate("window.MZDRAW.state()")).atoms, 2);
+    } finally { await c.ctx.close(); }
+  });
+
   await step("save routes from the module: every export button saves the file the module names (text, PDF bytes, a PNG drawn by the page); one click on Save follows export.default (SVG, then PDF, PNG and the document) by the keyboard; a finger and a pen save too; a format the drawing cannot be saved in says why and writes nothing", async () => {
     const c = await context(browser, { viewport: { width: 1280, height: 800 }, hasTouch: true });
     try {
