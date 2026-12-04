@@ -1,0 +1,12 @@
+{
+  "results": [
+    {
+      "name": "the numbers of the page that are choices: zoom factors, view commands, delays",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"{\\\"autosave_ms\\\":1000,\\\"format\\\":\\\"page/1\\\",\\\"settings_ms\\\":500,\\\"view_commands\\\":[\\\"zoom-in\\\",\\\"zoom-out\\\",\\\"fit\\\"],\\\"zoom\\\":{\\\"in\\\":1.25,\\\"out\\\":0.8,\\\"wheel\\\":1.1}}\",\"created\":{},\"removed\":{},\"dirty\":false}",
+      "request": {
+        "out": "page",
+        "report": true
+      }
+    }
+  ]
+}
