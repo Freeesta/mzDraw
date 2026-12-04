@@ -314,7 +314,7 @@ fn the_import_of_a_request_is_named_and_leaves_the_names_of_the_log_alone() {
     let imported = pair("draw2.say.imported", "3");
     assert_eq!(
         history(r#"{"import":"CCO","out":"history"}"#),
-        [imported.clone()]
+        std::slice::from_ref(&imported)
     );
     // the first operation after the start is named after itself, as the later ones are
     assert_eq!(
