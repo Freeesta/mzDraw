@@ -4,12 +4,16 @@
 //! them (rule 2).
 
 use crate::editor::Editor;
+use crate::m;
 
 /// The factor of the button Zoom in, and of Zoom out.
 pub const ZOOM_IN: f64 = 1.25;
 pub const ZOOM_OUT: f64 = 0.8;
 /// The factor of one notch of the wheel towards the drawing; away from it is its inverse.
 pub const WHEEL: f64 = 1.1;
+/// One notch of a mouse wheel in the unit of each `WheelEvent.deltaMode` (0 pixels, 1 lines, 2 pages). An event of less than a notch
+/// (a trackpad, a wheel of high resolution, the momentum after a swipe) zooms by that part of `WHEEL`; one of more counts as one.
+pub const WHEEL_NOTCH: [f64; 3] = [100.0, 3.0, 1.0];
 /// Milliseconds after the last change before the page keeps the drawing (the autosave), and the settings.
 pub const AUTOSAVE_MS: u32 = 1000;
 pub const SETTINGS_MS: u32 = 500;
@@ -83,9 +87,26 @@ impl Editor {
         })
     }
 
-    /// One notch of the wheel at a point of the canvas: `delta` below 0 (the wheel pushed away) zooms in, anything else zooms out.
+    /// A wheel event at a point of the canvas, its `delta` in pixels: below 0 (the wheel pushed away) zooms in, above 0 zooms out,
+    /// by `WHEEL` for a whole notch and by the same part of it for a part of a notch (`wheel_event`).
     pub fn wheel(&mut self, px: f64, py: f64, delta: f64) -> u32 {
-        self.zoom(px, py, if delta < 0.0 { WHEEL } else { 1.0 / WHEEL })
+        self.wheel_event(px, py, delta, 0)
+    }
+
+    /// A wheel event as the page has it: `delta` is `WheelEvent.deltaY` and `mode` its `deltaMode`. The zoom follows how far the
+    /// wheel went, up to one notch per event: a trackpad sends many small events for one swipe (and goes on sending them while the
+    /// swipe coasts), which together zoom as the notches of a wheel over the same distance do. No vertical movement (a sideways
+    /// swipe, a delta that is no number) changes nothing.
+    pub fn wheel_event(&mut self, px: f64, py: f64, delta: f64, mode: u32) -> u32 {
+        let notch = WHEEL_NOTCH
+            .get(mode as usize)
+            .copied()
+            .unwrap_or(WHEEL_NOTCH[0]);
+        let part = (delta / notch).clamp(-1.0, 1.0);
+        if !part.is_finite() || part == 0.0 {
+            return 0;
+        }
+        self.zoom(px, py, m::pow(WHEEL, -part))
     }
 
     /// Centres the drawing in the canvas as it is known: what follows an import and the restore of a kept drawing.
@@ -96,11 +117,12 @@ impl Editor {
 }
 
 impl Editor {
-    /// The chords that reach a global command now, as texts (`Backslash`, `Ctrl+Alt+H`): a view of `Shortcuts::chords`.
+    /// The chords that reach a global command now, as texts (`Backslash`, `Ctrl+Alt+H`): a view of `Shortcuts::live`, the
+    /// chords `global_key` answers for (a chord of one key is none of them while the shortcuts of one key are off).
     pub fn global_chords(&self) -> Vec<String> {
         (GLOBAL_COMMANDS.iter())
             .filter_map(|id| crate::shortcuts::command(id))
-            .flat_map(|c| self.shortcuts.chords(c))
+            .flat_map(|c| self.shortcuts.live(c))
             .collect()
     }
 
@@ -124,6 +146,15 @@ impl Editor {
                 let sign = !dk.chars().all(|c| c.is_ascii_alphanumeric());
                 dk.eq_ignore_ascii_case(&k) && dm == if sign { m & !SHIFT } else { m }
             })
+    }
+
+    /// `global_key` for a press as the page has it: what the layout typed (`key`) and the physical key (`code`), read through
+    /// the one layout rule of the canvas keys (`Editor::layout_key`) first. A chord the key map gives a global command is then
+    /// forwarded from a palette button on the same presses that reach it on the canvas: Alt and a letter where Alt changes the
+    /// character typed, a digit on a layout whose digit row types symbols.
+    pub fn global_key_typed(&mut self, key: &str, code: &str, mods: u32) -> bool {
+        let (name, mods) = self.layout_key(key, code, mods);
+        self.global_key(&name, mods)
     }
 
     /// `page/1`: `{"format","zoom":{"in","out","wheel"},"view_commands":[name],"autosave_ms","settings_ms","limits":{entry:characters},

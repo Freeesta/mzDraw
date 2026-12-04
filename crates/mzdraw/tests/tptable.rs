@@ -417,6 +417,77 @@ fn a_table_is_read_back_as_a_list_and_the_derived_columns_are_not_read() {
     assert_eq!(a, b);
 }
 
+/// The table as JSON (`tptable/1`, the first entry of the Save list) is read back like the CSV: the same list, the same rows, the
+/// same bytes of both forms. It used to be refused as "not a readable drawing document".
+#[test]
+fn a_table_as_json_is_read_back_like_the_csv() {
+    let e = editor(TP12);
+    let (js, csv) = (e.save("tptable").unwrap(), e.save("tptable-csv").unwrap());
+    assert!(tptable::looks_like_json(&js));
+    assert!(
+        !tptable::looks_like_json(&csv) && !tptable::looks_like_json("{\"format\":\"mzdraw/1\"}")
+    );
+    // the JSON as the CSV of the same table: the bytes the CSV writer gives
+    assert_eq!(tptable::json_as_csv(&js).unwrap(), csv);
+    for bytes in [false, true] {
+        let mut again = Editor::default();
+        let info = match bytes {
+            true => again.import_bytes(js.as_bytes()).unwrap(),
+            false => again.import(&js).unwrap(),
+        };
+        assert_eq!(info.format, "tp-list");
+        assert_eq!(info.table_ignored, 7);
+        assert_eq!(info.records, table(&e)["rows"].as_array().unwrap().len());
+        again.measurer = Some(engine);
+        assert_eq!(again.save("tptable").unwrap(), js);
+        assert_eq!(again.save("tptable-csv").unwrap(), csv);
+        // one undo step, as for the CSV
+        again.undo();
+        assert!(again.doc().atoms.is_empty());
+    }
+    // a cell that starts like a formula is not guarded in the JSON and comes back as it is; so does one that starts with a quote
+    for id in ["=x", "'=x", "'a", "a, \"b\""] {
+        let e = with_fields(id, "100", "1", "");
+        let js = e.save("tptable").unwrap();
+        let mut again = Editor::default();
+        again.import(&js).unwrap();
+        again.measurer = Some(engine);
+        assert_eq!(cell(&table(&again)["rows"][0], "tp_id"), id);
+        assert_eq!(again.save("tptable").unwrap(), js, "{id}");
+    }
+    // a file written before the last column existed (15 columns) and a row without a key: read, the cell is empty
+    let old = r#"{"format":"tptable/1","columns":["tp_id","parent_id","smiles"],"engine":false,"rows":[{"tp_id":"A","parent_id":"","smiles":"CCO"},{"tp_id":"B","parent_id":"A","smiles":"CC=O"},{"tp_id":"C","smiles":"CC"}],"notes":[]}"#;
+    let mut e = Editor::default();
+    e.import(old).unwrap();
+    let t = table(&e);
+    let ids: Vec<&str> = (t["rows"].as_array().unwrap().iter())
+        .map(|r| cell(r, "tp_id"))
+        .collect();
+    assert_eq!(ids, ["A", "B", "C"]);
+    assert_eq!(cell(&t["rows"][1], "parent_id"), "A");
+    // refused whole, with the key of the header, and nothing is added: no columns, a column that is none of the table, rows that are
+    // no objects, a cell that is no string
+    for bad in [
+        r#"{"format":"tptable/1","rows":[]}"#,
+        r#"{"format":"tptable/1","columns":["tp_id","smiles","colour"],"rows":[]}"#,
+        r#"{"format":"tptable/1","columns":["tp_id","smiles"],"rows":["CCO"]}"#,
+        r#"{"format":"tptable/1","columns":["tp_id","smiles"],"rows":[{"tp_id":1,"smiles":"CCO"}]}"#,
+        r#"{"format":"tptable/1","columns":["tp_id"],"rows":[{"tp_id":"A"}]}"#,
+    ] {
+        let mut e = Editor::default();
+        assert_eq!(e.import(bad).unwrap_err(), "error.draw2.tpHeader", "{bad}");
+        assert!(e.doc().atoms.is_empty());
+    }
+    // the rows that fail are named by their line, as for the CSV (the header is line 1)
+    let dup = r#"{"format":"tptable/1","columns":["tp_id","parent_id","smiles"],"rows":[{"tp_id":"A","parent_id":"","smiles":"CCO"},{"tp_id":"B","parent_id":"A","smiles":"CCCO"},{"tp_id":"B","parent_id":"A","smiles":"CCCCO"}]}"#;
+    let mut e = Editor::default();
+    assert_eq!(e.import(dup).unwrap_err(), "error.draw2.tpRows");
+    assert_eq!(
+        e.failed_rows(),
+        vec![(4, "error.draw2.tpRowDup".to_string())]
+    );
+}
+
 #[test]
 fn a_table_with_two_rows_for_one_product_with_different_structures_is_refused() {
     let csv = "tp_id,parent_id,smiles\nA,,CCO\nB,A,CCCO\nB,A,CCCCO\n";

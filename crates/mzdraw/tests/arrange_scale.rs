@@ -309,3 +309,95 @@ fn the_request_route_gives_the_bytes_of_the_editor_and_a_dry_run_writes_nothing(
         (json!(true), Value::Null)
     );
 }
+
+#[test]
+fn a_scale_along_one_axis_leaves_the_other_axis_and_undoes_exactly() {
+    for (cmd, along_x) in [("scale:x:2", true), ("scale:y:0.5", false)] {
+        let mut e = drawn("c1ccccc1CC(=O)O");
+        let (before, was, steps) = (e.doc().to_json(), places(&e), e.session.steps());
+        e.run_command(cmd, &json!({})).unwrap();
+        let now = places(&e);
+        let c = centre(&was);
+        let f = if along_x { 2.0 } else { 0.5 };
+        for (p, q) in was.iter().zip(&now) {
+            // the factor on its axis about the centre of the box, the other coordinate untouched
+            let want = if along_x {
+                (c.0 + (p.0 - c.0) * f, p.1)
+            } else {
+                (p.0, c.1 + (p.1 - c.1) * f)
+            };
+            assert!((q.0 - want.0).abs() < 1e-3 && (q.1 - want.1).abs() < 1e-3);
+        }
+        assert_eq!(e.said.0, "draw2.say.scaled");
+        assert_eq!(e.said.1, cmd.split_once(':').unwrap().1);
+        // one `atoms.xy`, one undo step, exact; the log replays to the same bytes
+        let log: Value = serde_json::from_str(&e.session.log_json()).unwrap();
+        assert_eq!(log.as_array().unwrap().last().unwrap()["op"], "atoms.xy");
+        assert_eq!(e.session.steps(), steps + 1);
+        let scaled = e.doc().to_json();
+        e.undo();
+        assert_eq!(e.doc().to_json(), before);
+        e.redo();
+        assert_eq!(e.doc().to_json(), scaled);
+        let mut again = mzdraw::Session::default();
+        again.replay(&e.session.log_json()).unwrap();
+        assert_eq!(again.doc.to_json(), scaled);
+    }
+    // a factor of 1 on an axis changes nothing and adds no step; a flat structure (one row of atoms) does not move across its flat axis
+    let mut e = drawn("CCO");
+    let (before, steps) = (e.doc().to_json(), e.session.steps());
+    e.run_command("scale:x:1", &json!({})).unwrap();
+    assert_eq!(e.said.0, "draw2.say.arrangedSame");
+    assert_eq!((e.doc().to_json(), e.session.steps()), (before, steps));
+    // the same factor on both axes is the uniform scale, byte for byte
+    let (mut one, mut two) = (drawn("c1ccccc1CC"), drawn("c1ccccc1CC"));
+    one.run_command("scale:1.5", &json!({})).unwrap();
+    two.run_command("scale:x:1.5", &json!({})).unwrap();
+    two.run_command("scale:y:1.5", &json!({})).unwrap();
+    for (p, q) in places(&one).iter().zip(places(&two)) {
+        assert!((p.0 - q.0).abs() < 1e-3 && (p.1 - q.1).abs() < 1e-3);
+    }
+    // an axis that is not x or y, a missing or bad factor: refused, nothing changes
+    let was = one.doc().to_json();
+    for bad in [
+        "scale:z:2",
+        "scale:x:",
+        "scale:x:0",
+        "scale:y:-1",
+        "scale:x:1000",
+        "scale:x:y:2",
+        "scale:X:2",
+    ] {
+        let err = one.run_command(bad, &json!({})).unwrap_err();
+        assert_eq!(err.key, "error.draw2.arrangeScale", "{bad}");
+    }
+    assert_eq!(one.doc().to_json(), was);
+}
+
+#[test]
+fn a_scale_along_one_axis_takes_the_free_objects_of_a_scheme_along() {
+    let mut e = scheme();
+    let (before, was) = (e.doc().to_json(), places(&e));
+    let c = centre(&was);
+    // the free objects only: an arrow anchored to a structure is routed again between the new boxes
+    let obj = |e: &Editor| {
+        e.doc()
+            .objects
+            .iter()
+            .filter(|o| o.from == 0 && o.to == 0)
+            .map(|o| (o.x, o.y, o.x2, o.y2))
+            .collect::<Vec<_>>()
+    };
+    let objs = obj(&e);
+    e.run_command("scale:x:2", &json!({})).unwrap();
+    // every free point moves along x only, about the same centre as the atoms
+    for (o, n) in objs.iter().zip(obj(&e)) {
+        assert!(
+            (n.0 - (c.0 + (o.0 - c.0) * 2.0)).abs() < 1e-3,
+            "{o:?} {n:?}"
+        );
+        assert!((n.1 - o.1).abs() < 1e-3, "{o:?} {n:?}");
+    }
+    e.undo();
+    assert_eq!(e.doc().to_json(), before);
+}

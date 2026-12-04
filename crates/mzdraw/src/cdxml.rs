@@ -42,6 +42,8 @@ struct Read {
     /// Abbreviations of the table found as labels: atom index and label.
     groups: Vec<(usize, String)>,
     far: (f64, usize, bool),
+    /// The count of hydrogens a node of an element states (`NumHydrogens`): atom index and count.
+    hydrogens: Vec<(usize, u8)>,
     other: usize,
     /// The font table (id, family name) of the file.
     fonts: std::collections::HashMap<String, String>,
@@ -264,6 +266,9 @@ impl Read {
                         props += &format!(" {name}={v}");
                     }
                 }
+                if let Some(h) = int("NumHydrogens").and_then(|h| u8::try_from(h).ok()) {
+                    self.hydrogens.push((index, h));
+                }
                 // no element: carbon
                 let z = int("Element").unwrap_or(6);
                 (SYMBOLS
@@ -368,12 +373,18 @@ pub(crate) fn from_tree(
     r.walk(root, 0);
     crate::m::sort(&mut r.ids);
     let mut bonds = Vec::new();
+    // the two atoms of each bond line of the file (numbers from 1 in file order, the smaller first): what pairs a bond of the
+    // drawing with its line, since the reader of the record sorts the bonds by their atoms
+    let mut ends = Vec::new();
+    let mut begins = Vec::new();
     for (from, to, order, cfg) in &r.bonds {
         let at = |id: &String| {
             let k = r.ids.binary_search_by(|x| x.0.cmp(id)).ok()?;
             Some(r.ids[k].1 + 1)
         };
         let (i, j) = (at(from).ok_or(key)?, at(to).ok_or(key)?);
+        ends.push((i.min(j), i.max(j)));
+        begins.push(i);
         let cfg = if *cfg == 0 {
             String::new()
         } else {
@@ -383,23 +394,51 @@ pub(crate) fn from_tree(
     }
     info.other += r.other;
     info.runs_adjusted += r.runs_cut;
-    let mut d = crate::formats::assemble(&r.atoms, &bonds, r.objects, r.far, info, key)?;
+    // the bond length of the file in points, the scale of a drawing that has no bond; a file that states none is read at the one
+    // this program writes
+    let unit = (root
+        .attr("BondLength")
+        .and_then(|v| v.trim().parse::<f64>().ok()))
+    .filter(|v| v.is_finite() && *v > 1e-6)
+    .unwrap_or(BOND);
+    let mut d =
+        crate::formats::assemble_unit(&r.atoms, &bonds, r.objects, (r.far, unit), info, key)?;
     for (i, lab) in r.groups {
         if let Some(a) = d.atoms.get_mut(i) {
             a.lab = lab;
         }
     }
+    crate::formats::settle_hydrogens(&mut d, &r.hydrogens);
     // the colours: the atoms are in file order; the bonds only when the reader kept every one of them (it may refuse some)
     let table = std::mem::take(&mut r.table);
     let hex = |c: &Option<usize>| c.and_then(|i| table.get(i)).cloned().unwrap_or_default();
     for (a, c) in d.atoms.iter_mut().zip(&r.atom_col) {
         crate::ink::put(&mut a.more, &hex(c));
     }
-    if d.bonds.len() == r.bond_col.len() {
-        for (b, c) in d.bonds.iter_mut().zip(&r.bond_col) {
-            crate::ink::put(&mut b.more, &hex(c));
-        }
-        for (b, (side, kind)) in d.bonds.iter_mut().zip(&r.bond_disp) {
+    // the line of each bond of the drawing: the one between the same two atoms (the atoms of the drawing are in file order). Every
+    // bond has its own line only when the reader kept every bond and no two lines join the same atoms
+    let place: std::collections::HashMap<u32, usize> =
+        (d.atoms.iter().enumerate().map(|(i, a)| (a.id, i + 1))).collect();
+    let line: std::collections::HashMap<(usize, usize), usize> =
+        (ends.iter().enumerate().map(|(k, e)| (*e, k))).collect();
+    let lines: Vec<usize> = (d.bonds.iter())
+        .filter_map(|b| {
+            let (i, j) = (*place.get(&b.a)?, *place.get(&b.b)?);
+            line.get(&(i.min(j), i.max(j))).copied()
+        })
+        .collect();
+    let paired = line.len() == ends.len() && lines.len() == d.bonds.len();
+    if d.bonds.len() == r.bond_col.len() && paired {
+        for (b, k) in d.bonds.iter_mut().zip(&lines) {
+            crate::ink::put(&mut b.more, &hex(&r.bond_col[*k]));
+            let (side, kind) = &r.bond_disp[*k];
+            // the side is said as the begin atom of the line sees it: the reader may have turned the bond
+            let turned = place.get(&b.a) != Some(&begins[*k]);
+            let side = match (*side, turned) {
+                ("l", true) => "r",
+                ("r", true) => "l",
+                (s, _) => s,
+            };
             crate::bonddisp::pos_put(&mut b.more, side);
             // (a dative or hydrogen bond read by the door of the reader has its kind already, and keeps it: a line that is also
             // `Display="Bold"` stays what the order says)
@@ -597,6 +636,9 @@ impl Document {
             let z = mzlab_mol::atomic_number(&a.el).unwrap_or(6);
             if z != 6 {
                 out += &format!(" Element=\"{z}\" NumHydrogens=\"{}\"", a.h);
+            } else if self.atoms.get(i).is_some_and(|d| d.h.is_some()) {
+                // a carbon whose count was set by hand says it; the others leave it to the valence rules, as before
+                out += &format!(" NumHydrogens=\"{}\"", a.h);
             }
             // the molfile codes of a radical are the ones of CDXML: 2 one unpaired electron, 3 two
             for (name, v) in [

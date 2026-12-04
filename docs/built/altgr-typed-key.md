@@ -9,6 +9,7 @@ Found by the Firefox check of the page. On a layout that types characters with A
 - **The page forwards one more modifier bit** (`mods` bit 64, `editor::ALTGR`): `getModifierState("AltGraph")` of a key event. It decides nothing.
 - **The rule, in Rust** (`shortcuts::key_name`): with AltGr and a typed character that is no ASCII letter or digit, the key is that character, with AltGr, Ctrl and Alt removed (Shift kept), whatever the physical key. So every browser gives the same key: `[` typed with AltGr is the plain `[` (the hunk keys of a proposal, the sites of the step field, text), never a digit key. AltGr with an ASCII letter or digit, or with a named key, is read as if AltGr were not held (unchanged for every browser).
 - `shortcuts::digit_row_symbols` learns nothing from a press with AltGr.
+- It agrees with the rule for a browser that says only Ctrl and Alt (a sign of the key table typed on a key that is not its own is the plain sign): the AltGr bit is read first and gives the same plain character, for every character and not only the signs.
 - **CLI route**: no new operation. The `mods` of a `keys` entry of a replay request takes the bit 64, and the same `key_name` runs.
 
 ## Tests

@@ -705,7 +705,7 @@ function events() {
   cv.addEventListener("pointerleave", e => { if (send(4, e) & REPAINT) paint(); });
   // no menu of the browser on the canvas or on our menu: the event is cancelled and nothing else is decided here
   cv.addEventListener("contextmenu", e => e.preventDefault());
-  cv.addEventListener("wheel", e => { e.preventDefault(); const [x, y] = at(e); after(ed.wheel(x, y, e.deltaY)); }, { passive: false });
+  cv.addEventListener("wheel", e => { e.preventDefault(); const [x, y] = at(e); after(ed.wheel(x, y, e.deltaY, e.deltaMode)); }, { passive: false });
   // the text being edited has its own focus (a field that takes no look, for input methods and the keyboards of phones): its keys go to the module like the canvas's
   const key = (/** @type {KeyboardEvent} */ e) => {
     const f = ed.key(e.key, e.currentTarget === cv ? e.code : "", mods(e), e.timeStamp);   // the module reads the typed key and the physical key; the field that takes the typed text keeps the character typed
@@ -723,8 +723,8 @@ function events() {
     const n = e.target;
     if (e.defaultPrevented || n === cv) return;
     if (n instanceof HTMLElement && (n.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(n.tagName))) return;
-    if (!ed.global_key(e.key, mods(e))) return;
-    if (after(ed.key(e.key, "", mods(e), e.timeStamp)) & HANDLED) e.preventDefault();
+    if (!ed.global_key(e.key, e.code, mods(e))) return;       // the typed key and the physical key, as the canvas sends them
+    if (after(ed.key(e.key, e.code, mods(e), e.timeStamp)) & HANDLED) e.preventDefault();
   });
   addEventListener("resize", () => { menu.close(); layout(); });
   // the theme changes softly (fade.js): the old canvas fades out over the new one while the colours of the page cross-fade in CSS
@@ -966,7 +966,7 @@ try {
   /** @type {any} */ (window)[NAMES.global] = ed;
   build({ ed, t, run, field, focusCanvas: () => cv.focus({ preventScroll: true }), saveDefault, keep, area: place, say: (/** @type {string} */ s) => { $("d2-live").textContent = s; } });
   mapField(); colourField(); propsField(); $("d2-props").addEventListener("toggle", () => propsState(JSON.parse(ed.state()))); proposalEvents(); stepEvents(); historyEvents(); feedbackBoxes({ ed, t, focusCanvas: () => cv.focus({ preventScroll: true }), menu: (show) => open("prefs", show) });
-  menu = contextMenu({ ed, t, cv, after, saveDefault, copyPng, say: (/** @type {string} */ s) => { $("d2-live").textContent = s; },
+  menu = contextMenu({ ed, t, has: I.has, cv, after, saveDefault, copyPng, say: (/** @type {string} */ s) => { $("d2-live").textContent = s; },
     pick: (/** @type {string} */ palette, /** @type {string} */ id) => { open(palette, true); const l = /** @type {HTMLInputElement} */ ($(id)); l.focus(); l.select(); } });
   events(); clipboardEvents(); panels(); await styles(); preferences(); layout(); refresh();
   document.addEventListener("visibilitychange", () => { if (document.hidden) autosave.flush(); });

@@ -15,6 +15,7 @@ cargo test --locked
 tools/build_site.sh        # builds site/ (open it with any static server)
 cargo build --locked -p mzdraw --example replay && node tests/parity.mjs
 node tests/e2e.mjs         # needs Playwright with Chromium
+node tests/browsers.mjs    # the page in Chromium, Firefox and WebKit (needs the three engines of Playwright); `node tests/browsers.mjs chromium` runs one
 ```
 
 ## Licence

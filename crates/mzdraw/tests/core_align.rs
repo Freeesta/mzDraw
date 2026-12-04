@@ -472,3 +472,177 @@ fn a_request_never_uses_the_selection_and_a_template_with_a_drawn_hydrogen_is_no
         .unwrap_err();
     assert_eq!(err.key, "error.draw2.coreTemplate");
 }
+
+/// Two copies of one structure, the second drawn as the mirror image of the first (flipped left to right about its centre)
+/// and turned by 40 degrees.
+fn mirrored_pair(smiles: &str) -> Editor {
+    let mut e = drawn(&format!("{smiles}.{smiles}"));
+    let second = piece(&e, 1);
+    e.run_command("flip", &json!({"atoms": second, "axis": "h"}))
+        .unwrap();
+    e.run_command("rotate:40", &json!({"atoms": second}))
+        .unwrap();
+    e
+}
+
+/// The largest distance between an atom of the second structure and the atom of the first it stands for, after the second is
+/// shifted so that the centres of the two agree (0 when the second is drawn exactly as the first).
+fn misfit(e: &Editor) -> f64 {
+    let (a, b) = (piece(e, 0), piece(e, 1));
+    let at = |ids: &[u32]| -> Vec<(f64, f64)> {
+        ids.iter()
+            .map(|&i| e.doc().atom(i).map(|a| (a.x, a.y)).unwrap())
+            .collect()
+    };
+    let (p, q) = (at(&a), at(&b));
+    let n = p.len() as f64;
+    let mid = |v: &[(f64, f64)]| {
+        v.iter()
+            .fold((0.0, 0.0), |s, t| (s.0 + t.0 / n, s.1 + t.1 / n))
+    };
+    let (cp, cq) = (mid(&p), mid(&q));
+    p.iter()
+        .zip(&q)
+        .map(|(s, t)| ((s.0 - cp.0) - (t.0 - cq.0)).hypot((s.1 - cp.1) - (t.1 - cq.1)))
+        .fold(0.0, f64::max)
+}
+
+#[test]
+fn a_mirror_image_is_flipped_to_the_core_only_when_asked() {
+    // no centre with wedges: 2-chloropropan-1-ol twice, the second as the mirror image
+    let start = mirrored_pair("CC(Cl)CO");
+    let core = piece(&start, 0);
+    // without `mirror` (and with `mirror` false) the second is only turned: it cannot be laid on the first
+    let mut turned = mirrored_pair("CC(Cl)CO");
+    turned
+        .run_command("core:align", &json!({"atoms": core}))
+        .unwrap();
+    assert!(misfit(&turned) > 0.1, "{}", misfit(&turned));
+    let mut off = mirrored_pair("CC(Cl)CO");
+    off.run_command("core:align", &json!({"atoms": core, "mirror": false}))
+        .unwrap();
+    assert_eq!(off.doc().to_json(), turned.doc().to_json());
+    // with `mirror` it is flipped and turned: drawn exactly as the first, where it stood, every bond as long as before
+    let mut e = mirrored_pair("CC(Cl)CO");
+    let (before, steps, was) = (e.doc().to_json(), e.session.steps(), lengths(&e));
+    e.run_command("core:align", &json!({"atoms": core, "mirror": true}))
+        .unwrap();
+    assert!(misfit(&e) < 1e-3, "{}", misfit(&e));
+    assert_eq!(
+        e.said,
+        ("draw2.say.coreAlignedMirrored", "1, 1".to_string())
+    );
+    for (l, w) in lengths(&e).iter().zip(&was) {
+        assert!((l - w).abs() < 1e-3);
+    }
+    // the reference did not move; one undo step with one `atoms.xy`, undone and redone exactly, the log replaying
+    for &id in &core {
+        let (a, b) = (e.doc().atom(id).unwrap(), start.doc().atom(id).unwrap());
+        assert_eq!((a.x, a.y), (b.x, b.y));
+    }
+    assert_eq!(e.session.steps(), steps + 1);
+    let log: Value = serde_json::from_str(&e.session.log_json()).unwrap();
+    assert_eq!(log.as_array().unwrap().last().unwrap()["op"], "atoms.xy");
+    let done = e.doc().to_json();
+    e.undo();
+    assert_eq!(e.doc().to_json(), before);
+    e.redo();
+    assert_eq!(e.doc().to_json(), done);
+    let mut again = mzdraw::Session::default();
+    again.replay(&e.session.log_json()).unwrap();
+    assert_eq!(again.doc.to_json(), done);
+    // a second run finds it lying that way: no step
+    e.run_command("core:align", &json!({"atoms": core, "mirror": true}))
+        .unwrap();
+    assert_eq!(e.said.0, "draw2.say.arrangedSame");
+    assert_eq!(e.session.steps(), steps + 1);
+}
+
+#[test]
+fn a_flip_turns_the_wedges_over_and_keeps_every_configuration() {
+    // alanine twice; the flip by hand of the second makes it the other enantiomer, drawn as the mirror image
+    let mut e = mirrored_pair("C[C@H](N)C(=O)O");
+    let (before, steps, smiles) = (
+        e.doc().to_json(),
+        e.session.steps(),
+        e.save("smiles").unwrap(),
+    );
+    let second = piece(&e, 1);
+    let wedges = |e: &Editor| -> Vec<u8> {
+        (e.doc().bonds.iter())
+            .filter(|b| second.contains(&b.a))
+            .map(|b| b.s)
+            .collect()
+    };
+    let was = wedges(&e);
+    assert!(was.iter().any(|&s| s == 1 || s == 2), "a wedge is drawn");
+    // the skeleton without its hydrogen and wedges is the core: the second is flipped onto the first
+    let core = piece(&e, 0);
+    e.run_command("core:align", &json!({"atoms": core, "mirror": true}))
+        .unwrap();
+    assert!(misfit(&e) < 1e-3, "{}", misfit(&e));
+    // each wedge of the flipped structure is turned over, so both structures are the compounds they were
+    let now = wedges(&e);
+    for (w, n) in was.iter().zip(&now) {
+        assert_eq!(*n, if matches!(w, 1 | 2) { 3 - w } else { *w });
+    }
+    assert_eq!(e.save("smiles").unwrap(), smiles);
+    // one undo step (the places and the wedges together), exact; the log replays
+    assert_eq!(e.session.steps(), steps + 1);
+    let done = e.doc().to_json();
+    let mut again = mzdraw::Session::default();
+    again.replay(&e.session.log_json()).unwrap();
+    assert_eq!(again.doc.to_json(), done);
+    e.undo();
+    assert_eq!(e.doc().to_json(), before);
+}
+
+#[test]
+fn a_core_that_is_its_own_mirror_image_never_flips_and_a_bad_mirror_is_refused() {
+    // the carboxyl group fits as well flipped as not: `mirror` changes nothing of the turn of the three acids
+    let core = piece(&series(), 0)[1..].to_vec();
+    let (mut plain, mut asked) = (series(), series());
+    plain
+        .run_command("core:align", &json!({"atoms": core}))
+        .unwrap();
+    asked
+        .run_command("core:align", &json!({"atoms": core, "mirror": true}))
+        .unwrap();
+    assert_eq!(asked.doc().to_json(), plain.doc().to_json());
+    assert_eq!(asked.said, plain.said);
+    // a template takes `mirror` too; the request route gives the editor's bytes
+    let e = mirrored_pair("CC(Cl)CO");
+    let start = e.doc().to_json();
+    let command = json!({"command": "core:align", "args": {"atoms": piece(&e, 0), "mirror": true}});
+    let req = json!({"import": start, "commands": [command], "out": "mzdraw"});
+    let mut by_hand = mirrored_pair("CC(Cl)CO");
+    by_hand
+        .run_command(
+            "core:align",
+            &json!({"atoms": piece(&e, 0), "mirror": true}),
+        )
+        .unwrap();
+    assert_eq!(
+        mzdraw::replay::replay(&req.to_string()).unwrap(),
+        by_hand.save("mzdraw").unwrap()
+    );
+    let mut t = mirrored_pair("CC(Cl)CO");
+    t.run_command(
+        "core:align",
+        &json!({"template": "CC(Cl)CO", "mirror": true}),
+    )
+    .unwrap();
+    assert!(misfit(&t) < 1e-3, "{}", misfit(&t));
+    // `mirror` that is no boolean is no request, with atoms or with a template; nothing changes
+    let mut bad = mirrored_pair("CC(Cl)CO");
+    let was = bad.doc().to_json();
+    for args in [
+        json!({"atoms": piece(&e, 0), "mirror": "yes"}),
+        json!({"atoms": piece(&e, 0), "mirror": 1}),
+        json!({"template": "CC(Cl)CO", "mirror": null}),
+    ] {
+        let err = bad.run_command("core:align", &args).unwrap_err();
+        assert_eq!(err.key, "error.draw2.request", "{args}");
+    }
+    assert_eq!(bad.doc().to_json(), was);
+}

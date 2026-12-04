@@ -599,6 +599,836 @@
           }
         ]
       }
+    },
+    {
+      "name": "view: two fingers, one lifts, the other wanders alone and a second finger lands again: the view has not moved, the tap at 240,200 erases the second atom",
+      "out": {
+        "cdxml": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE CDXML SYSTEM \"http://www.camsoft.com/xml/cdxml.dtd\">\n<CDXML CreationProgram=\"mzDraw\" BondLength=\"30\">\n<fonttable><font id=\"3\" charset=\"iso-8859-1\" name=\"Arial\"/></fonttable>\n<page>\n<fragment id=\"1\">\n<n id=\"2\" p=\"30.00 30.00\"/>\n</fragment>\n</page>\n</CDXML>\n",
+        "cml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<cml xmlns=\"http://www.xml-cml.org/schema\" xmlns:convention=\"http://www.xml-cml.org/convention/\" xmlns:mzdraw=\"https://freeesta.github.io/mzDraw/\" convention=\"convention:molecular\">\n<molecule id=\"m1\">\n<atomArray>\n<atom id=\"a1\" elementType=\"C\" x2=\"0.0000\" y2=\"0.0000\"/>\n</atomArray>\n</molecule>\n</cml>\n",
+        "ket": "{\"root\":{\"nodes\":[{\"$ref\":\"mol0\"}]},\"mol0\":{\"type\":\"molecule\",\"atoms\":[{\"label\":\"C\",\"location\":[0.0,0.0,0]}],\"bonds\":[]}}",
+        "log": "[{\"op\":\"atom.add\",\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0},{\"op\":\"atom.add\",\"id\":2,\"el\":\"C\",\"x\":1.0,\"y\":0.0},{\"op\":\"bond.add\",\"id\":3,\"a\":1,\"b\":2,\"o\":1},{\"op\":\"remove\",\"atoms\":[2]}]",
+        "molfile": "mzDraw\n  mzLab             2D\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\nM  END\n",
+        "molfile-v3000": "mzDraw\n  mzLab             2D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 1 0 0 0 0\nM  V30 BEGIN ATOM\nM  V30 1 C 0.000000 0.000000 0.000000 0\nM  V30 END ATOM\nM  V30 END CTAB\nM  END\n",
+        "mzdraw": "{\"format\":\"mzdraw/1\",\"next\":4,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0}],\"bonds\":[]}",
+        "sdf": "mzDraw\n  mzLab             2D\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\nM  END\n$$$$\n",
+        "smiles": "C",
+        "std": "{\"format\":\"std/1\",\"checks\":[]}",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"68.4pt\" height=\"68.4pt\" viewBox=\"0 0 68.4 68.4\" font-family=\"Arial, Helvetica, sans-serif\" stroke-linecap=\"round\" role=\"img\" aria-labelledby=\"t-cb98da93 d-cb98da93\" xml:lang=\"en\">\n<metadata id=\"mzdraw\">{\"format\":\"mzdraw/1\",\"next\":4,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0}],\"bonds\":[]}</metadata>\n<title id=\"t-cb98da93\">CH4</title>\n<desc id=\"d-cb98da93\">CH4.</desc>\n<text x=\"34.2\" y=\"34.2\" font-size=\"12\" fill=\"#000000\" text-anchor=\"middle\" dominant-baseline=\"central\">C</text>\n<text x=\"38.4\" y=\"34.2\" font-size=\"12\" fill=\"#000000\" text-anchor=\"start\" dominant-baseline=\"central\">H</text>\n<text x=\"46.8\" y=\"37.8\" font-size=\"8.4\" fill=\"#000000\" text-anchor=\"start\" dominant-baseline=\"central\">4</text>\n</svg>\n"
+      },
+      "request": {
+        "events": [
+          [
+            "key",
+            "e",
+            0,
+            0
+          ],
+          [
+            "pointer",
+            0,
+            1,
+            100,
+            300,
+            2,
+            0,
+            1000
+          ],
+          [
+            "pointer",
+            0,
+            2,
+            200,
+            300,
+            2,
+            0,
+            1010
+          ],
+          [
+            "pointer",
+            2,
+            2,
+            200,
+            300,
+            2,
+            0,
+            1020
+          ],
+          [
+            "pointer",
+            1,
+            1,
+            300,
+            300,
+            2,
+            0,
+            1030
+          ],
+          [
+            "pointer",
+            0,
+            3,
+            400,
+            300,
+            2,
+            0,
+            1040
+          ],
+          [
+            "pointer",
+            1,
+            1,
+            300,
+            300,
+            2,
+            0,
+            1050
+          ],
+          [
+            "pointer",
+            2,
+            3,
+            400,
+            300,
+            2,
+            0,
+            1060
+          ],
+          [
+            "pointer",
+            2,
+            1,
+            300,
+            300,
+            2,
+            0,
+            1070
+          ],
+          [
+            "pointer",
+            0,
+            4,
+            240,
+            200,
+            2,
+            0,
+            3000
+          ],
+          [
+            "pointer",
+            2,
+            4,
+            240,
+            200,
+            2,
+            0,
+            3050
+          ]
+        ],
+        "import": "CC",
+        "view": []
+      }
+    },
+    {
+      "name": "view: a canvas of 713 x 298 turned to 412 x 609: the drawing that was wholly in view at 600..640 is brought back to 352..392, the click at 392,200 erases the second atom",
+      "out": {
+        "cdxml": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE CDXML SYSTEM \"http://www.camsoft.com/xml/cdxml.dtd\">\n<CDXML CreationProgram=\"mzDraw\" BondLength=\"30\">\n<fonttable><font id=\"3\" charset=\"iso-8859-1\" name=\"Arial\"/></fonttable>\n<page>\n<fragment id=\"1\">\n<n id=\"2\" p=\"30.00 30.00\"/>\n</fragment>\n</page>\n</CDXML>\n",
+        "cml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<cml xmlns=\"http://www.xml-cml.org/schema\" xmlns:convention=\"http://www.xml-cml.org/convention/\" xmlns:mzdraw=\"https://freeesta.github.io/mzDraw/\" convention=\"convention:molecular\">\n<molecule id=\"m1\">\n<atomArray>\n<atom id=\"a1\" elementType=\"C\" x2=\"0.0000\" y2=\"0.0000\"/>\n</atomArray>\n</molecule>\n</cml>\n",
+        "ket": "{\"root\":{\"nodes\":[{\"$ref\":\"mol0\"}]},\"mol0\":{\"type\":\"molecule\",\"atoms\":[{\"label\":\"C\",\"location\":[0.0,0.0,0]}],\"bonds\":[]}}",
+        "log": "[{\"op\":\"atom.add\",\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0},{\"op\":\"atom.add\",\"id\":2,\"el\":\"C\",\"x\":1.0,\"y\":0.0},{\"op\":\"bond.add\",\"id\":3,\"a\":1,\"b\":2,\"o\":1},{\"op\":\"remove\",\"atoms\":[2]}]",
+        "molfile": "mzDraw\n  mzLab             2D\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\nM  END\n",
+        "molfile-v3000": "mzDraw\n  mzLab             2D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 1 0 0 0 0\nM  V30 BEGIN ATOM\nM  V30 1 C 0.000000 0.000000 0.000000 0\nM  V30 END ATOM\nM  V30 END CTAB\nM  END\n",
+        "mzdraw": "{\"format\":\"mzdraw/1\",\"next\":4,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0}],\"bonds\":[]}",
+        "sdf": "mzDraw\n  mzLab             2D\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\nM  END\n$$$$\n",
+        "smiles": "C",
+        "std": "{\"format\":\"std/1\",\"checks\":[]}",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"68.4pt\" height=\"68.4pt\" viewBox=\"0 0 68.4 68.4\" font-family=\"Arial, Helvetica, sans-serif\" stroke-linecap=\"round\" role=\"img\" aria-labelledby=\"t-cb98da93 d-cb98da93\" xml:lang=\"en\">\n<metadata id=\"mzdraw\">{\"format\":\"mzdraw/1\",\"next\":4,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0}],\"bonds\":[]}</metadata>\n<title id=\"t-cb98da93\">CH4</title>\n<desc id=\"d-cb98da93\">CH4.</desc>\n<text x=\"34.2\" y=\"34.2\" font-size=\"12\" fill=\"#000000\" text-anchor=\"middle\" dominant-baseline=\"central\">C</text>\n<text x=\"38.4\" y=\"34.2\" font-size=\"12\" fill=\"#000000\" text-anchor=\"start\" dominant-baseline=\"central\">H</text>\n<text x=\"46.8\" y=\"37.8\" font-size=\"8.4\" fill=\"#000000\" text-anchor=\"start\" dominant-baseline=\"central\">4</text>\n</svg>\n"
+      },
+      "request": {
+        "canvas": [
+          713,
+          298
+        ],
+        "events": [
+          [
+            "key",
+            "e",
+            0,
+            0
+          ],
+          [
+            "pointer",
+            0,
+            1,
+            392,
+            200,
+            0,
+            0,
+            5
+          ],
+          [
+            "pointer",
+            2,
+            1,
+            392,
+            200,
+            0,
+            0,
+            15
+          ]
+        ],
+        "import": "CC",
+        "view": [
+          {
+            "pan": [
+              400,
+              0
+            ]
+          },
+          {
+            "canvas": [
+              412,
+              609
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "view: a trackpad swipe towards the drawing over the second atom, seventy wheel events of 10 pixels, is seven notches: the first atom is at 162,200 and the click erases it",
+      "out": {
+        "cdxml": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE CDXML SYSTEM \"http://www.camsoft.com/xml/cdxml.dtd\">\n<CDXML CreationProgram=\"mzDraw\" BondLength=\"30\">\n<fonttable><font id=\"3\" charset=\"iso-8859-1\" name=\"Arial\"/></fonttable>\n<page>\n<fragment id=\"1\">\n<n id=\"2\" p=\"30.00 30.00\"/>\n</fragment>\n</page>\n</CDXML>\n",
+        "cml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<cml xmlns=\"http://www.xml-cml.org/schema\" xmlns:convention=\"http://www.xml-cml.org/convention/\" xmlns:mzdraw=\"https://freeesta.github.io/mzDraw/\" convention=\"convention:molecular\">\n<molecule id=\"m1\">\n<atomArray>\n<atom id=\"a1\" elementType=\"C\" x2=\"1.0000\" y2=\"0.0000\"/>\n</atomArray>\n</molecule>\n</cml>\n",
+        "ket": "{\"root\":{\"nodes\":[{\"$ref\":\"mol0\"}]},\"mol0\":{\"type\":\"molecule\",\"atoms\":[{\"label\":\"C\",\"location\":[1.0,0.0,0]}],\"bonds\":[]}}",
+        "log": "[{\"op\":\"atom.add\",\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0},{\"op\":\"atom.add\",\"id\":2,\"el\":\"C\",\"x\":1.0,\"y\":0.0},{\"op\":\"bond.add\",\"id\":3,\"a\":1,\"b\":2,\"o\":1},{\"op\":\"remove\",\"atoms\":[1]}]",
+        "molfile": "mzDraw\n  mzLab             2D\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n    1.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\nM  END\n",
+        "molfile-v3000": "mzDraw\n  mzLab             2D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 1 0 0 0 0\nM  V30 BEGIN ATOM\nM  V30 1 C 1.000000 0.000000 0.000000 0\nM  V30 END ATOM\nM  V30 END CTAB\nM  END\n",
+        "mzdraw": "{\"format\":\"mzdraw/1\",\"next\":4,\"atoms\":[{\"id\":2,\"el\":\"C\",\"x\":1.0,\"y\":0.0}],\"bonds\":[]}",
+        "sdf": "mzDraw\n  mzLab             2D\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n    1.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\nM  END\n$$$$\n",
+        "smiles": "C",
+        "std": "{\"format\":\"std/1\",\"checks\":[]}",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"68.4pt\" height=\"68.4pt\" viewBox=\"0 0 68.4 68.4\" font-family=\"Arial, Helvetica, sans-serif\" stroke-linecap=\"round\" role=\"img\" aria-labelledby=\"t-18b4fcc3 d-18b4fcc3\" xml:lang=\"en\">\n<metadata id=\"mzdraw\">{\"format\":\"mzdraw/1\",\"next\":4,\"atoms\":[{\"id\":2,\"el\":\"C\",\"x\":1.0,\"y\":0.0}],\"bonds\":[]}</metadata>\n<title id=\"t-18b4fcc3\">CH4</title>\n<desc id=\"d-18b4fcc3\">CH4.</desc>\n<text x=\"34.2\" y=\"34.2\" font-size=\"12\" fill=\"#000000\" text-anchor=\"middle\" dominant-baseline=\"central\">C</text>\n<text x=\"38.4\" y=\"34.2\" font-size=\"12\" fill=\"#000000\" text-anchor=\"start\" dominant-baseline=\"central\">H</text>\n<text x=\"46.8\" y=\"37.8\" font-size=\"8.4\" fill=\"#000000\" text-anchor=\"start\" dominant-baseline=\"central\">4</text>\n</svg>\n"
+      },
+      "request": {
+        "events": [
+          [
+            "key",
+            "e",
+            0,
+            0
+          ],
+          [
+            "pointer",
+            0,
+            1,
+            162,
+            200,
+            0,
+            0,
+            5
+          ],
+          [
+            "pointer",
+            2,
+            1,
+            162,
+            200,
+            0,
+            0,
+            15
+          ]
+        ],
+        "import": "CC",
+        "view": [
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              -10
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "view: wheel events with no vertical movement (a sideways swipe) leave the view as it was: the first atom is still at 200,200 and the click erases it",
+      "out": {
+        "cdxml": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE CDXML SYSTEM \"http://www.camsoft.com/xml/cdxml.dtd\">\n<CDXML CreationProgram=\"mzDraw\" BondLength=\"30\">\n<fonttable><font id=\"3\" charset=\"iso-8859-1\" name=\"Arial\"/></fonttable>\n<page>\n<fragment id=\"1\">\n<n id=\"2\" p=\"30.00 30.00\"/>\n</fragment>\n</page>\n</CDXML>\n",
+        "cml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<cml xmlns=\"http://www.xml-cml.org/schema\" xmlns:convention=\"http://www.xml-cml.org/convention/\" xmlns:mzdraw=\"https://freeesta.github.io/mzDraw/\" convention=\"convention:molecular\">\n<molecule id=\"m1\">\n<atomArray>\n<atom id=\"a1\" elementType=\"C\" x2=\"1.0000\" y2=\"0.0000\"/>\n</atomArray>\n</molecule>\n</cml>\n",
+        "ket": "{\"root\":{\"nodes\":[{\"$ref\":\"mol0\"}]},\"mol0\":{\"type\":\"molecule\",\"atoms\":[{\"label\":\"C\",\"location\":[1.0,0.0,0]}],\"bonds\":[]}}",
+        "log": "[{\"op\":\"atom.add\",\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0},{\"op\":\"atom.add\",\"id\":2,\"el\":\"C\",\"x\":1.0,\"y\":0.0},{\"op\":\"bond.add\",\"id\":3,\"a\":1,\"b\":2,\"o\":1},{\"op\":\"remove\",\"atoms\":[1]}]",
+        "molfile": "mzDraw\n  mzLab             2D\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n    1.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\nM  END\n",
+        "molfile-v3000": "mzDraw\n  mzLab             2D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 1 0 0 0 0\nM  V30 BEGIN ATOM\nM  V30 1 C 1.000000 0.000000 0.000000 0\nM  V30 END ATOM\nM  V30 END CTAB\nM  END\n",
+        "mzdraw": "{\"format\":\"mzdraw/1\",\"next\":4,\"atoms\":[{\"id\":2,\"el\":\"C\",\"x\":1.0,\"y\":0.0}],\"bonds\":[]}",
+        "sdf": "mzDraw\n  mzLab             2D\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n    1.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\nM  END\n$$$$\n",
+        "smiles": "C",
+        "std": "{\"format\":\"std/1\",\"checks\":[]}",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"68.4pt\" height=\"68.4pt\" viewBox=\"0 0 68.4 68.4\" font-family=\"Arial, Helvetica, sans-serif\" stroke-linecap=\"round\" role=\"img\" aria-labelledby=\"t-18b4fcc3 d-18b4fcc3\" xml:lang=\"en\">\n<metadata id=\"mzdraw\">{\"format\":\"mzdraw/1\",\"next\":4,\"atoms\":[{\"id\":2,\"el\":\"C\",\"x\":1.0,\"y\":0.0}],\"bonds\":[]}</metadata>\n<title id=\"t-18b4fcc3\">CH4</title>\n<desc id=\"d-18b4fcc3\">CH4.</desc>\n<text x=\"34.2\" y=\"34.2\" font-size=\"12\" fill=\"#000000\" text-anchor=\"middle\" dominant-baseline=\"central\">C</text>\n<text x=\"38.4\" y=\"34.2\" font-size=\"12\" fill=\"#000000\" text-anchor=\"start\" dominant-baseline=\"central\">H</text>\n<text x=\"46.8\" y=\"37.8\" font-size=\"8.4\" fill=\"#000000\" text-anchor=\"start\" dominant-baseline=\"central\">4</text>\n</svg>\n"
+      },
+      "request": {
+        "events": [
+          [
+            "key",
+            "e",
+            0,
+            0
+          ],
+          [
+            "pointer",
+            0,
+            1,
+            200,
+            200,
+            0,
+            0,
+            5
+          ],
+          [
+            "pointer",
+            2,
+            1,
+            200,
+            200,
+            0,
+            0,
+            15
+          ]
+        ],
+        "import": "CC",
+        "view": [
+          {
+            "wheel": [
+              240,
+              200,
+              0
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              0
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              0
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              0
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              0
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              0
+            ]
+          },
+          {
+            "wheel": [
+              240,
+              200,
+              0
+            ]
+          }
+        ]
+      }
     }
   ],
   "refused": [

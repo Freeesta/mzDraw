@@ -174,7 +174,8 @@ const SIGNS: [(&str, &str); 6] = [
 /// - AltGr (`ALTGR`) with a typed character that is no ASCII letter or digit: the typed character, without AltGr, Ctrl and Alt
 ///   (`[` is AltGr+8 on a German layout and is the bracket, not the digit key; one browser adds Ctrl and Alt to it, another
 ///   nothing). AltGr with anything else: as if AltGr were not held.
-/// - Ctrl or Command: the typed key.
+/// - Ctrl or Command: the typed key. With Alt too, a sign of `SIGNS` typed on a key that is not the sign's own key (`own_key`)
+///   was typed with AltGr, which some systems report as Ctrl with Alt: it is the plain sign, and the two modifiers are dropped.
 /// - A digit key (`Digit0`-`Digit9`) with Alt: the physical digit (Alt types a symbol on some layouts).
 /// - A digit key with Shift: the typed key when it is a digit on a layout whose digit row types symbols (`symbols`, AZERTY: it is
 ///   the digit, and the Shift is dropped; a layout is taken to be one only after a digit key alone typed a symbol) or a sign of `SIGNS` (`=` with Shift+0 on Italian and German layouts); otherwise the physical digit (`Shift+6`
@@ -196,7 +197,14 @@ pub fn key_name(key: &str, code: &str, mods: u32, symbols: bool) -> (String, u32
         };
     }
     if mods & CTRL != 0 {
-        return (key.to_string(), mods);
+        // AltGr reaches a page as Ctrl with Alt on some systems: a sign typed with it on a key that is not the sign's own is
+        // the plain sign (the backslash of German, French and Spanish keyboards), not a chord with Ctrl and Alt
+        let altgr = mods & ALT != 0
+            && !code.is_empty()
+            && SIGNS.iter().any(|s| s.0 == key)
+            && !own_key(key, code);
+        let held = if altgr { CTRL | ALT } else { 0 };
+        return (key.to_string(), mods & !held);
     }
     if let Some(d) = code
         .strip_prefix("Digit")
@@ -215,12 +223,43 @@ pub fn key_name(key: &str, code: &str, mods: u32, symbols: bool) -> (String, u32
         }
         return (d.to_string(), mods);
     }
+    // the two bracket keys with Alt (the turn keys): Option on a Mac types a curly quote there, so the physical key says which
+    // bracket it is, as it does for the letters; a bracket or a brace the layout did type is kept as typed
+    if mods & ALT != 0 && !matches!(key, "[" | "]" | "{" | "}") {
+        match code {
+            "BracketLeft" => return ("[".to_string(), mods),
+            "BracketRight" => return ("]".to_string(), mods),
+            _ => {}
+        }
+    }
     match code.strip_prefix("Key") {
         Some(l) if mods & ALT != 0 && l.len() == 1 && l.as_bytes()[0].is_ascii_uppercase() => {
             (l.to_ascii_lowercase(), mods)
         }
         _ => (key.to_string(), mods),
     }
+}
+
+/// Whether the physical key `code` is the key that types the sign `key` without AltGr on a US layout: there a press with Ctrl
+/// and Alt is a chord of those modifiers, not a sign typed with AltGr.
+fn own_key(key: &str, code: &str) -> bool {
+    matches!(
+        (key, code),
+        ("\\", "Backslash")
+            | ("+" | "=", "Equal")
+            | ("+", "NumpadAdd")
+            | ("-", "Minus" | "NumpadSubtract")
+            | (",", "Comma" | "NumpadComma")
+            | (".", "Period" | "NumpadDecimal")
+    )
+}
+
+/// Whether a key pressed on the drawing is one a browser takes for itself when the page lets it through: `'` and `/` open the
+/// quick find of Firefox, which then has the keyboard, and the keys typed next go to its field and not to the drawing. The drawing
+/// has no use of its own for the two keys; the page keeps them from the browser (`key` of the bridge says so with `HANDLED`).
+/// Not with Ctrl or Alt (those chords are the browser's or the key map's), and not in a field, where the two characters are text.
+pub fn browser_find_key(key: &str, mods: u32) -> bool {
+    mods & (CTRL | ALT) == 0 && matches!(key, "'" | "/")
 }
 
 /// What a press shows of the layout: `Some(true)` when a digit key pressed alone typed a symbol or a letter (a digit row of
@@ -413,6 +452,22 @@ impl Shortcuts {
         out
     }
 
+    /// The chords that reach a command now AND act: `chords`, less the shortcuts of one key (no Ctrl, no Alt) while they are
+    /// off. What a menu, the help and a tooltip show as the key of a command; the fields of the Keys part and `json` keep
+    /// `chords`, the chords as they are set.
+    pub fn live(&self, cmd: &Command) -> Vec<String> {
+        let mut out = self.chords(cmd);
+        if !self.single_keys {
+            out.retain(|t| parse_chord(t).is_some_and(|(_, m)| m & (CTRL | ALT) != 0));
+        }
+        out
+    }
+
+    /// Whether the settings leave every key as the table has it: no map, and the shortcuts of one key on.
+    fn untouched(&self) -> bool {
+        self.map.is_empty() && self.single_keys
+    }
+
     /// One setting, as `--set shortcuts.<key>=<value>` gives it: `single_keys` takes `true` or `false` (`on`, `off`);
     /// `map.<chord>` takes a command id, the empty text (the chord does nothing) or `default` (the chord goes back to what it
     /// does without a map). The same refusals as `read`; a refusal changes nothing.
@@ -538,30 +593,43 @@ impl Shortcuts {
     }
 
     /// The chords that reach, now, the command whose default chord is the text `key` (`Shift+W`, `1`, `+`, `Alt+O`: as the menus
-    /// and the help write a key). `None` when `key` is the default chord of no command (`Del`, `Ctrl+C`: not a key of the map),
-    /// and when the map says nothing about that command: the text then stands as it is written.
+    /// and the help write a key), as `live` gives them: a shortcut of one key is none of them while those are off. `None` when
+    /// `key` is the default chord of no command (`Del`, `Ctrl+C`: not a key of the map), and when the settings say nothing
+    /// about that command: the text then stands as it is written.
     pub fn moved(&self, key: &str) -> Option<Vec<String>> {
-        if self.map.is_empty() {
+        self.moved_typed(key, false)
+    }
+
+    /// `moved` for the menu of the atom that has the keyboard focus (`typed`): the letter of an element is the text typed into
+    /// that atom and stays on while the shortcuts of one key are off (`resolve`), so it is still shown there.
+    fn moved_typed(&self, key: &str, typed: bool) -> Option<Vec<String>> {
+        if self.untouched() {
             return None;
         }
         let (k, m) = parse_chord(key)?;
         let cmd = default_of(&k, m)?;
-        let now = self.chords(cmd);
+        let now = if typed && cmd.id.starts_with("element.") {
+            self.chords(cmd)
+        } else {
+            self.live(cmd)
+        };
         let defaults = Shortcuts::default().chords(cmd);
         (now != defaults).then_some(now)
     }
 
-    /// Rewrites the `key` of every item of a menu (and of its `children`) that the map moved: the first chord that reaches the
-    /// command now, or no `key` at all when the command has none. Items whose key the map does not touch stay byte for byte.
-    pub fn relabel(&self, items: &mut [Value]) {
-        if self.map.is_empty() {
+    /// Rewrites the `key` of every item of a menu (and of its `children`) that the settings changed: the first chord that
+    /// reaches the command now, or no `key` at all when the command has none (a key the map took away, a shortcut of one key
+    /// while those are off). Items whose key the settings do not touch stay byte for byte. `typed`: the menu is of the atom
+    /// that has the keyboard focus, where the letter of an element stays on.
+    pub fn relabel(&self, items: &mut [Value], typed: bool) {
+        if self.untouched() {
             return;
         }
         for item in items {
             let moved = item
                 .get("key")
                 .and_then(Value::as_str)
-                .and_then(|k| self.moved(k));
+                .and_then(|k| self.moved_typed(k, typed));
             if let (Some(now), Some(o)) = (moved, item.as_object_mut()) {
                 match now.first() {
                     Some(chord) => o.insert("key".into(), Value::from(chord.as_str())),
@@ -569,17 +637,17 @@ impl Shortcuts {
                 };
             }
             if let Some(kids) = item.get_mut("children").and_then(Value::as_array_mut) {
-                self.relabel(kids);
+                self.relabel(kids, typed);
             }
         }
     }
 
-    /// A tooltip (the title of a button) with the keys the map moved: each part in parentheses that is the default chord of a
-    /// command the map changed (`Select and move (V)`) says the chords that reach the command now, with a comma between them, or
-    /// is left out (with the space before it) when the command has no key. Anything else, and every text when the map is empty,
-    /// stays as written.
+    /// A tooltip (the title of a button) with the keys the settings changed: each part in parentheses that is the default chord
+    /// of a command whose keys changed (`Select and move (V)`) says the chords that reach the command now, with a comma between
+    /// them, or is left out (with the space before it) when the command has no key (a shortcut of one key while those are off
+    /// is no key). Anything else, and every text when the settings leave the keys alone, stays as written.
     pub fn retitle(&self, text: &str) -> String {
-        if self.map.is_empty() {
+        if self.untouched() {
             return text.to_string();
         }
         let mut out = String::with_capacity(text.len());
@@ -680,6 +748,43 @@ mod key_name_tests {
     }
 
     #[test]
+    fn the_bracket_keys_with_alt_are_the_physical_keys() {
+        // a Mac: Option+[ types a left curly quote, Option+] a right one, with Shift the closing ones
+        for (typed, code, name) in [
+            ("\u{201c}", "BracketLeft", "["),
+            ("\u{2018}", "BracketRight", "]"),
+        ] {
+            assert_eq!(key_name(typed, code, ALT, false), (name.to_string(), ALT));
+        }
+        assert_eq!(
+            key_name("\u{201d}", "BracketLeft", ALT | SHIFT, false),
+            ("[".to_string(), ALT | SHIFT)
+        );
+        // a bracket or a brace the layout typed is kept (an Italian Mac types `[` with Option on that key; a layout may type `]` there)
+        assert_eq!(
+            key_name("[", "BracketLeft", ALT, false),
+            ("[".to_string(), ALT)
+        );
+        assert_eq!(
+            key_name("]", "BracketLeft", ALT, false),
+            ("]".to_string(), ALT)
+        );
+        assert_eq!(
+            key_name("{", "BracketLeft", ALT | SHIFT, false),
+            ("{".to_string(), ALT | SHIFT)
+        );
+        // without Alt the key is what it types (the step field and the proposal read `[` and `]`), and Ctrl keeps the typed key
+        assert_eq!(
+            key_name("\u{e8}", "BracketLeft", 0, false),
+            ("\u{e8}".to_string(), 0)
+        );
+        assert_eq!(
+            key_name("\u{201c}", "BracketLeft", ALT | CTRL, false),
+            ("\u{201c}".to_string(), ALT | CTRL)
+        );
+    }
+
+    #[test]
     fn the_equal_sign_typed_with_shift_on_a_digit_key_is_kept() {
         // Italian and German layouts: Shift+0
         assert_eq!(
@@ -722,6 +827,21 @@ mod key_name_tests {
     }
 
     #[test]
+    fn the_quick_find_keys_of_a_browser_are_kept_from_it_on_the_drawing() {
+        assert!(browser_find_key("'", 0));
+        assert!(browser_find_key("/", 0));
+        assert!(
+            browser_find_key("/", SHIFT),
+            "a layout that types / with Shift"
+        );
+        assert!(!browser_find_key("/", CTRL));
+        assert!(!browser_find_key("'", ALT));
+        for other in ["a", "1", "?", "Enter", " ", "F3", ""] {
+            assert!(!browser_find_key(other, 0), "{other}");
+        }
+    }
+
+    #[test]
     fn ctrl_and_the_fields_keep_the_typed_key() {
         assert_eq!(key_name("z", "KeyZ", CTRL, true), ("z".to_string(), CTRL));
         assert_eq!(key_name("&", "Digit1", CTRL, true), ("&".to_string(), CTRL));
@@ -743,6 +863,49 @@ mod key_name_tests {
             ("a".to_string(), 0),
             "a code that names no digit key"
         );
+    }
+
+    #[test]
+    fn a_sign_typed_with_altgr_is_the_plain_sign() {
+        let ca = CTRL | ALT;
+        // the backslash of a German keyboard (AltGr and the key right of 0), of AZERTY (AltGr+8), of a Spanish one (AltGr and
+        // the key left of 1): Windows reports AltGr as Ctrl with Alt
+        for code in ["Minus", "Digit8", "Backquote", "IntlBackslash"] {
+            for symbols in [false, true] {
+                assert_eq!(
+                    key_name("\\", code, ca, symbols),
+                    ("\\".to_string(), 0),
+                    "{code}"
+                );
+            }
+        }
+        assert_eq!(key_name("=", "Digit0", ca, false), ("=".to_string(), 0));
+        assert_eq!(
+            key_name("+", "Digit1", ca | SHIFT, false),
+            ("+".to_string(), SHIFT),
+            "Shift stays: the sign says it"
+        );
+        // on the sign's own key Ctrl with Alt is a chord of the key map, as it was
+        for (key, code) in [
+            ("\\", "Backslash"),
+            ("=", "Equal"),
+            ("+", "Equal"),
+            ("+", "NumpadAdd"),
+            ("-", "Minus"),
+            (",", "Comma"),
+            (".", "Period"),
+        ] {
+            assert_eq!(key_name(key, code, ca, false), (key.to_string(), ca));
+        }
+        // what is no sign of the table, a press without a physical key (a text field) and Ctrl alone are as they were
+        assert_eq!(key_name("@", "KeyQ", ca, false), ("@".to_string(), ca));
+        assert_eq!(key_name("[", "Digit8", ca, false), ("[".to_string(), ca));
+        assert_eq!(key_name("\\", "", ca, false), ("\\".to_string(), ca));
+        assert_eq!(
+            key_name("\\", "Minus", CTRL, false),
+            ("\\".to_string(), CTRL)
+        );
+        assert_eq!(key_name("h", "KeyH", ca, false), ("h".to_string(), ca));
     }
 
     #[test]
