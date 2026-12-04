@@ -168,6 +168,60 @@ const SIGNS: [(&str, &str); 6] = [
     ("\\", "Backslash"),
 ];
 
+/// The key and the modifiers a press stands for, from what the layout typed (`key`) and the physical key (`code`, the name the browser gives:
+/// `Digit1`, `KeyM`; empty for a field that keeps the typed character). The typed key is kept, except where a layout types
+/// something else than the table's key on the key the table means:
+/// - Ctrl or Command: the typed key.
+/// - A digit key (`Digit0`-`Digit9`) with Alt: the physical digit (Alt types a symbol on some layouts).
+/// - A digit key with Shift: the typed key when it is a digit on a layout whose digit row types symbols (`symbols`, AZERTY: it is
+///   the digit, and the Shift is dropped; a layout is taken to be one only after a digit key alone typed a symbol) or a sign of `SIGNS` (`=` with Shift+0 on Italian and German layouts); otherwise the physical digit (`Shift+6`
+///   types `^` on a US layout and is the sixth ring key).
+/// - A digit key alone: the typed key when it is a digit or a sign of `SIGNS`; otherwise the physical digit (a layout whose digit
+///   row types symbols or accented letters unshifted, such as AZERTY: `&` is the key of `1`).
+/// - A letter key (`KeyA`-`KeyZ`) with Alt: the physical letter in lower case.
+/// - Anything else: the typed key.
+pub fn key_name(key: &str, code: &str, mods: u32, symbols: bool) -> (String, u32) {
+    if mods & CTRL != 0 {
+        return (key.to_string(), mods);
+    }
+    if let Some(d) = code
+        .strip_prefix("Digit")
+        .filter(|d| d.len() == 1 && d.as_bytes()[0].is_ascii_digit())
+    {
+        let typed_ok = key.len() == 1
+            && (key.as_bytes()[0].is_ascii_digit() || SIGNS.iter().any(|s| s.0 == key));
+        if mods & ALT == 0 && typed_ok {
+            // a digit typed with Shift is the digit, with no Shift (AZERTY); a sign keeps the modifiers it came with
+            let shift = if symbols && key.as_bytes()[0].is_ascii_digit() {
+                SHIFT
+            } else {
+                0
+            };
+            return (key.to_string(), mods & !shift);
+        }
+        return (d.to_string(), mods);
+    }
+    match code.strip_prefix("Key") {
+        Some(l) if mods & ALT != 0 && l.len() == 1 && l.as_bytes()[0].is_ascii_uppercase() => {
+            (l.to_ascii_lowercase(), mods)
+        }
+        _ => (key.to_string(), mods),
+    }
+}
+
+/// What a press shows of the layout: `Some(true)` when a digit key pressed alone typed a symbol or a letter (a digit row of
+/// symbols, AZERTY), `Some(false)` when it typed its digit, `None` when the press shows nothing (a modifier is held, no digit key,
+/// a named key, a sign).
+pub fn digit_row_symbols(key: &str, code: &str, mods: u32) -> Option<bool> {
+    let is_digit_key = code
+        .strip_prefix("Digit")
+        .is_some_and(|d| d.len() == 1 && d.as_bytes()[0].is_ascii_digit());
+    if !is_digit_key || mods & (CTRL | ALT | SHIFT) != 0 || key.chars().count() != 1 {
+        return None;
+    }
+    (!SIGNS.iter().any(|s| s.0 == key)).then(|| !key.as_bytes()[0].is_ascii_digit())
+}
+
 /// A key press as a chord: the key in lower case (a sign as it is typed) and the bits of Ctrl, Alt and Shift; `None` for a key
 /// that is no part of a chord (a named key such as Enter, a character that is no ASCII letter, digit or sign of `SIGNS`). Shift is
 /// dropped with a sign: the sign says it.
@@ -533,5 +587,111 @@ impl Shortcuts {
             list(RESERVED.iter().map(|r| r.to_string()).collect()),
             rows.join(",")
         )
+    }
+}
+
+#[cfg(test)]
+mod key_name_tests {
+    use super::*;
+
+    #[test]
+    fn a_digit_row_that_types_symbols_still_gives_the_digit_keys() {
+        // AZERTY: `&` `é` `"` unshifted, the digits with Shift
+        for (typed, code, digit) in [
+            ("&", "Digit1", "1"),
+            ("é", "Digit2", "2"),
+            ("\"", "Digit3", "3"),
+        ] {
+            assert_eq!(key_name(typed, code, 0, true), (digit.to_string(), 0));
+            assert_eq!(
+                key_name(digit, code, SHIFT, true),
+                (digit.to_string(), 0),
+                "the digit typed with Shift is the plain digit"
+            );
+        }
+    }
+
+    #[test]
+    fn the_us_layout_is_what_it_was() {
+        assert_eq!(key_name("1", "Digit1", 0, true), ("1".to_string(), 0));
+        assert_eq!(
+            key_name("^", "Digit6", SHIFT, true),
+            ("6".to_string(), SHIFT),
+            "Shift+6 types ^ and is the sixth ring key"
+        );
+        assert_eq!(
+            key_name("#", "Digit3", SHIFT, true),
+            ("3".to_string(), SHIFT)
+        );
+        assert_eq!(
+            key_name("¢", "Digit4", ALT, true),
+            ("4".to_string(), ALT),
+            "Alt+4 types a symbol on a Mac"
+        );
+        assert_eq!(key_name("µ", "KeyM", ALT, true), ("m".to_string(), ALT));
+        assert_eq!(key_name("m", "KeyM", 0, true), ("m".to_string(), 0));
+        assert_eq!(key_name("M", "KeyM", SHIFT, true), ("M".to_string(), SHIFT));
+    }
+
+    #[test]
+    fn the_equal_sign_typed_with_shift_on_a_digit_key_is_kept() {
+        // Italian and German layouts: Shift+0
+        assert_eq!(
+            key_name("=", "Digit0", SHIFT, true),
+            ("=".to_string(), SHIFT)
+        );
+        assert_eq!(key_name("=", "Equal", 0, true), ("=".to_string(), 0));
+        // a sign on a digit key of AZERTY keeps its meaning (`-` is the minus key, not the digit 6)
+        assert_eq!(key_name("-", "Digit6", 0, true), ("-".to_string(), 0));
+    }
+
+    #[test]
+    fn ctrl_and_the_fields_keep_the_typed_key() {
+        assert_eq!(key_name("z", "KeyZ", CTRL, true), ("z".to_string(), CTRL));
+        assert_eq!(key_name("&", "Digit1", CTRL, true), ("&".to_string(), CTRL));
+        assert_eq!(
+            key_name("&", "", 0, true),
+            ("&".to_string(), 0),
+            "a text field sends no code"
+        );
+        assert_eq!(
+            key_name("Enter", "Enter", 0, true),
+            ("Enter".to_string(), 0)
+        );
+        assert_eq!(
+            key_name("ArrowLeft", "ArrowLeft", ALT, true),
+            ("ArrowLeft".to_string(), ALT)
+        );
+        assert_eq!(
+            key_name("a", "Digit", 0, true),
+            ("a".to_string(), 0),
+            "a code that names no digit key"
+        );
+    }
+
+    #[test]
+    fn a_typed_digit_with_shift_is_the_plain_digit_only_after_the_layout_showed_symbols() {
+        // the events of a US keyboard driven without a typed shift character (a test driver) keep the ring key
+        assert_eq!(
+            key_name("6", "Digit6", SHIFT, false),
+            ("6".to_string(), SHIFT)
+        );
+        assert_eq!(key_name("6", "Digit6", SHIFT, true), ("6".to_string(), 0));
+    }
+
+    #[test]
+    fn a_plain_press_of_a_digit_key_shows_the_layout() {
+        assert_eq!(digit_row_symbols("&", "Digit1", 0), Some(true));
+        assert_eq!(digit_row_symbols("é", "Digit2", 0), Some(true));
+        assert_eq!(digit_row_symbols("1", "Digit1", 0), Some(false));
+        assert_eq!(digit_row_symbols("1", "Digit1", SHIFT), None);
+        assert_eq!(digit_row_symbols("&", "Digit1", ALT), None);
+        assert_eq!(
+            digit_row_symbols("-", "Digit6", 0),
+            None,
+            "a sign shows nothing"
+        );
+        assert_eq!(digit_row_symbols("a", "KeyA", 0), None);
+        assert_eq!(digit_row_symbols("Dead", "Digit1", 0), None);
     }
 }

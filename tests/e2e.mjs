@@ -6257,6 +6257,27 @@ try {
       eq(await pg.locator("#d2-hotkeys tr").count(), table.length);
       assert((await pg.locator("#d2-hotkeys tr").evaluateAll(r => r.map(x => x.textContent))).some(t => t.startsWith("Shift+W")), "Shift+W is in the help");
     });
+    await step("hover keys on other layouts: the page sends the typed key and the physical key, Rust decides; over a bond the AZERTY digit row (& é \") gives 1 2 3, the digit typed with Shift too; over an atom Shift+6 typed ^, Shift+0 typed = (Italian) and Alt+3 typed with a symbol work; the US keys keep working", async () => {
+      await draw();
+      const first = await doc();
+      // a key as a layout types it: the typed key, the physical code and the modifiers, on the canvas
+      const press = (key, code, mods = {}) => pg.evaluate(([key, code, mods]) => document.getElementById("d2-canvas").dispatchEvent(new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true, ...mods })), [key, code, mods]);
+      const bond = () => pg.evaluate("JSON.parse(window.MZDRAW.save('mzdraw')).bonds[0].o");
+      await pg.mouse.move(...await bondPx(), { steps: 3 }); await pg.focus("#d2-canvas");
+      await press("\"", "Digit3"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).bonds[0].o === 3");        // AZERTY: the key of 3 types "
+      await press("é", "Digit2"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).bonds[0].o === 2");
+      await press("1", "Digit1", { shiftKey: true }); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).bonds[0].o === 1");   // AZERTY: Shift+& types 1
+      await press("2", "Digit2"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).bonds[0].o === 2");              // US: unchanged
+      eq(await bond(), 2);
+      await press("1", "Digit1"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).bonds[0].o === 1");
+      const [x, y] = await atomPx(first.bonds[0].b); await pg.mouse.move(x, y, { steps: 3 }); await pg.focus("#d2-canvas");
+      await press("^", "Digit6", { shiftKey: true }); await want(pg, { atoms: 7, bonds: 7 });                               // US: Shift+6 types ^
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 2, bonds: 1 });
+      await press("\u00a3", "Digit3", { altKey: true }); await want(pg, { atoms: 5, bonds: 4 });                           // Mac: Alt+3 types a symbol
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 2, bonds: 1 });
+      await press("=", "Digit0", { shiftKey: true }); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms.length === 3");   // Italian: Shift+0 types =
+      eq(await pg.evaluate("JSON.parse(window.MZDRAW.save('mzdraw')).atoms.some(a => a.el === 'O')"), true);
+    });
     await step("hover keys by keyboard focus: the walked bond takes 2 and W, the focused atom takes Shift+6, Alt+M, Alt+Shift+F; a key that changes nothing or loses something says so; E still picks the erase tool", async () => {
       await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "select");
       await pg.mouse.move(5, 5); await pg.focus("#d2-canvas");

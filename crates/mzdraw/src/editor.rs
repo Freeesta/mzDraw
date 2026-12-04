@@ -241,6 +241,9 @@ pub struct Editor {
     pub textp: crate::prefs::TextPrefs,
     /// The keyboard shortcuts (`shortcuts.single_keys`, `shortcuts.map.<chord>`).
     pub shortcuts: crate::shortcuts::Shortcuts,
+    /// Whether the keyboard layout types a symbol on the digit keys alone (AZERTY), learned from the last plain press of a digit key
+    /// (`Editor::layout_key`); false until one shows it.
+    pub(crate) digit_row_symbols: bool,
     /// The chord (or the text) the last refusal `error.draw2.shortcut` was about: the refusal is a key, this says which chord.
     pub shortcut_refused: String,
     /// The editor's own clipboard: an `mzdraw/1` document of what was copied, and how many times it was pasted since.
@@ -465,6 +468,7 @@ impl Default for Editor {
             ui: Default::default(),
             textp: Default::default(),
             shortcuts: Default::default(),
+            digit_row_symbols: false,
             shortcut_refused: String::new(),
             measurer: None,
             labeller: None,
