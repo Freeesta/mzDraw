@@ -22,6 +22,7 @@ Routes: **field** (a request field, a `commands` item, an `out`), **ops** (the p
 | `zoom`, `pan`, `fit` | field | `view` (this slice) |
 | `wheel`, `view_command`, `page` | field | the steps `{"wheel":[x,y,delta]}` and `{"command":[NAME]}` of `view` (slice js-5c: the module chooses the factors and the centre); `out` `page` answers `page/1` |
 | `typed` | page-only | the reading of a typed entry (blanks around it, blanks alone) before the tool or the command it asks for: a request has no typing; the rule is `page::typed_value`, tested natively (`crates/mzdraw/tests/page.rs`); what the entry then does is the tool (a key of `events`, or the operations it draws) or the commands `rotate` and `scale` |
+| `global_key` | field | the chords it answers for are `global_keys` of `out` `page` (a view of the shortcut table, command `palettes.hide`); the key itself goes through `events` or `keys` like any key |
 | `save`, `save_pdf` | field | `out`, `out: pdf` |
 | `save_notes`, `cip_notes`, `maps_lost`, `colours_lost`, `captions_lost` | field | the `lost` list of `draw-result/1`, `out: loss:FORMAT` |
 | `png_plan`, `png_finish`, `context_png_plan`, `context_png_finish` | page-only | a PNG is rasterised by the browser; PNG from the CLI is gated and not built here |
