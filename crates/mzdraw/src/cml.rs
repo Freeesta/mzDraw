@@ -38,6 +38,10 @@ struct Read {
     far: (f64, usize, bool),
     other: usize,
     sgroups: usize,
+    /// The hydrogens a file states for an atom (`hydrogenCount`: every hydrogen on it, those drawn as atoms too), by atom index.
+    stated: Vec<(usize, u8)>,
+    /// For every atom, whether it is a hydrogen (to take the drawn ones out of a stated count).
+    hydrogen: Vec<bool>,
 }
 
 /// One atom as its attributes say, whatever the form they came in.
@@ -51,6 +55,7 @@ struct AtomIn<'a> {
     spin: &'a str,
     radical: &'a str,
     rgroup: &'a str,
+    hydrogens: &'a str,
 }
 
 impl Read {
@@ -125,6 +130,10 @@ impl Read {
 
     fn atom(&mut self, a: &AtomIn) {
         let index = self.atoms.len();
+        self.hydrogen.push(a.element == "H");
+        if let Ok(h) = a.hydrogens.trim().parse::<u8>() {
+            self.stated.push((index, h));
+        }
         for (c, is_y) in [(a.x, false), (a.y, true)] {
             if c.abs() > self.far.0.abs() {
                 self.far = (c, index, is_y);
@@ -191,6 +200,7 @@ impl Read {
                 "isotope",
                 "radical",
                 "rgroupRef",
+                "hydrogenCount",
             ]
             .map(col);
             for (i, id) in list.split_whitespace().enumerate() {
@@ -204,6 +214,7 @@ impl Read {
                     isotope: at(4),
                     radical: at(5),
                     rgroup: at(6),
+                    hydrogens: at(7),
                     ..AtomIn::default()
                 });
             }
@@ -226,6 +237,7 @@ impl Read {
                 rgroup: a
                     .attr("rgroupRef")
                     .unwrap_or(lab.strip_prefix('R').unwrap_or("")),
+                hydrogens: get("hydrogenCount"),
             });
         }
         if self.atoms.len() == base {
@@ -272,6 +284,15 @@ impl Read {
                 _ => "",
             };
             self.bonds.push(format!("{order} {i} {j}{cfg}"));
+            // `hydrogenCount` counts the hydrogens drawn as atoms too: each is taken out of the count of its neighbour, and what
+            // is left is the count of the hydrogens that are not drawn
+            for (heavy, h) in [(i - 1, j - 1), (j - 1, i - 1)] {
+                if self.hydrogen[h]
+                    && let Some(s) = self.stated.iter_mut().find(|s| s.0 == heavy)
+                {
+                    s.1 = s.1.saturating_sub(1);
+                }
+            }
         }
         Ok(())
     }
@@ -292,7 +313,9 @@ pub(crate) fn from_cml(text: &str, info: &mut Imported) -> Result<Document, &'st
     r.walk(&holder, 0)?;
     info.other += r.other;
     info.sgroups += r.sgroups;
-    crate::formats::assemble(&r.atoms, &r.bonds, r.objects, r.far, info, KEY)
+    let mut d = crate::formats::assemble(&r.atoms, &r.bonds, r.objects, r.far, info, KEY)?;
+    crate::formats::settle_hydrogens(&mut d, &r.stated);
+    Ok(d)
 }
 
 impl Document {
@@ -337,8 +360,15 @@ impl Document {
                     out += &format!(" {name}=\"{v}\"");
                 }
             }
+            // a count set by hand: `hydrogenCount` is every hydrogen on the atom, those drawn as atoms too
             if let Some(h) = drawn.filter(|d| d.lab.is_empty()).and_then(|d| d.h) {
-                out += &format!(" hydrogenCount=\"{h}\"");
+                let is_h = |k: u32| m.atoms.get(k as usize).is_some_and(|x| x.el == "H");
+                let drawn_h = (m.bonds.iter())
+                    .filter(|b| {
+                        (b.a as usize == i && is_h(b.b)) || (b.b as usize == i && is_h(b.a))
+                    })
+                    .count();
+                out += &format!(" hydrogenCount=\"{}\"", usize::from(h) + drawn_h);
             }
             out += "/>\n";
         }
