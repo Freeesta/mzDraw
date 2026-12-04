@@ -470,3 +470,37 @@ fn a_moved_global_key_is_forwarded_as_the_layout_types_it() {
         assert!(page.contains(asked), "web/mzdraw.js does not ask {asked}");
     }
 }
+
+#[test]
+fn the_backslash_typed_with_altgr_hides_the_palettes_on_the_canvas_and_from_a_button() {
+    use mzdraw::editor::{ALT, CTRL};
+    // German, French and Spanish keyboards type the backslash with AltGr, which Windows reports as Ctrl with Alt: the press is
+    // the plain backslash, the default key of the command, in both places a key is read
+    let mut e = Editor::default();
+    for code in ["Minus", "Digit8", "Backquote"] {
+        assert!(e.global_key_typed("\\", code, CTRL | ALT), "{code}");
+        let (k, m) = e.layout_key("\\", code, CTRL | ALT);
+        let was = e.layout.all_hidden;
+        e.key(&k, m);
+        assert_eq!(e.layout.all_hidden, !was, "{code}");
+    }
+    // on the key of the backslash itself Ctrl with Alt is a chord, and no key of the command
+    assert!(!e.global_key_typed("\\", "Backslash", CTRL | ALT));
+    let (k, m) = e.layout_key("\\", "Backslash", CTRL | ALT);
+    let was = e.layout.all_hidden;
+    e.key(&k, m);
+    assert_eq!(e.layout.all_hidden, was);
+    // that chord can still be given to a command by the key map
+    e.set("shortcuts.map.Ctrl+Alt+Backslash=tool.erase")
+        .unwrap();
+    let (k, m) = e.layout_key("\\", "Backslash", CTRL | ALT);
+    e.key(&k, m);
+    assert_eq!(e.tool.name(), "erase");
+    // the settings are followed: the backslash taken away from the command, and the shortcuts of one key off
+    e.set("shortcuts.map.Backslash=").unwrap();
+    assert!(!e.global_key_typed("\\", "Minus", CTRL | ALT));
+    e.set("shortcuts.map.Backslash=default").unwrap();
+    assert!(e.global_key_typed("\\", "Minus", CTRL | ALT));
+    e.set("shortcuts.single_keys=false").unwrap();
+    assert!(!e.global_key_typed("\\", "Minus", CTRL | ALT));
+}

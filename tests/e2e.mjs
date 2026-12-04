@@ -955,6 +955,12 @@ try {
       await typed("9", "Digit9", { shiftKey: true }); await allHidden(false);        // AZERTY: the digit is typed with Shift
       await typed("\u00e7", "KeyC"); eq(await hidden(), false);                      // the same letter from a letter key is no chord
       await p.evaluate(() => { for (const c of ["Alt+H", "9", "Backslash"]) window.MZDRAW.set(`shortcuts.map.${c}=default`); });
+      // the backslash typed with AltGr (German, French and Spanish keyboards; Windows reports AltGr as Ctrl with Alt) is the plain
+      // backslash, from the button and on the canvas; Ctrl with Alt on the key of the backslash itself is a chord and hides nothing
+      const altgr = { ctrlKey: true, altKey: true };
+      await typed("\\", "Minus", altgr); await allHidden(true);
+      await p.evaluate(mods => document.getElementById("d2-canvas").dispatchEvent(new KeyboardEvent("keydown", { key: "\\", code: "Digit8", bubbles: true, cancelable: true, ...mods })), altgr); await allHidden(false);
+      await typed("\\", "Backslash", altgr); eq(await hidden(), false);
       eq(JSON.stringify(JSON.parse(await p.evaluate("window.MZDRAW.page()")).global_keys), JSON.stringify(["Backslash"]));
       // from a button of a palette the module takes it: every palette is hidden
       await reveal(p, UNDO); await p.focus(UNDO); await p.keyboard.press("\\"); await until(p, "JSON.parse(window.MZDRAW.palettes(innerWidth, innerHeight, '')).all_hidden === true");
