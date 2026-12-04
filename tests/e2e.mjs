@@ -5287,6 +5287,51 @@ try {
     }
   });
   // short pages (a phone in landscape): the general tools palette takes fewer places along its column and more columns, so it stays under the top bar
+  await step("a phone turned from its side upright and back (863x360, 360x863): a ring drawn by a finger at the right of the page is still wholly in view after the turn, at the same zoom, and nothing is edited", async () => {
+    const t = await context(browser, { viewport: { width: 863, height: 360 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const { pg, cy } = t;
+    try {
+      // the lines of the drawing in pixels of the canvas (the display list): their box, the size of the canvas and the length of the first line
+      const seen = () => pg.evaluate(() => {
+        const d = Array.from(/** @type {any} */ (window).MZDRAW.scene()), cv = /** @type {HTMLElement} */ (document.querySelector("#d2-canvas")), xs = [], ys = [];
+        let len = 0;
+        for (let i = 0; i < d.length;) {
+          const op = d[i];
+          if (op === 1) { xs.push(d[i + 1], d[i + 3]); ys.push(d[i + 2], d[i + 4]); len ||= Math.hypot(d[i + 3] - d[i + 1], d[i + 4] - d[i + 2]); i += 7; }
+          else i += op === 2 ? 7 : op === 3 ? 6 : op === 6 ? 8 : 5;
+        }
+        return { box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], w: cv.clientWidth, h: cv.clientHeight, len: Math.round(len * 100) / 100 };
+      });
+      const inView = v => v.box[0] >= 0 && v.box[1] >= 0 && v.box[2] <= v.w && v.box[3] <= v.h;
+      const b = await pg.locator("#d2-canvas").boundingBox();
+      await tool(pg, "ring:6"); await want(pg, { tool: "ring:6" });
+      await pg.touchscreen.tap(b.x + b.width - 70, cy); await want(pg, { atoms: 6, bonds: 6 });
+      const doc = await pg.evaluate("window.MZDRAW.save('mzdraw')"), side = await seen();
+      assert(inView(side) && side.box[0] > 400, "the ring is wholly in view at the right of the page: " + JSON.stringify(side));
+      // upright: the page is 360 px wide, the ring was beyond that
+      await pg.setViewportSize({ width: 360, height: 863 });
+      await until(pg, "document.querySelector('#d2-canvas').clientWidth <= 360");
+      await frames(pg);
+      const up = await seen();
+      assert(inView(up), "the ring is wholly in view after the turn: " + JSON.stringify(up));
+      eq(up.len, side.len);                                                               // the zoom is kept
+      eq(await pg.evaluate("window.MZDRAW.save('mzdraw')"), doc);                          // a turn never edits
+      await shot(pg, "view-follows-rotation");
+      // a finger with the eraser on the ring where it is seen takes a part of it: the page and the module agree on where the drawing is
+      await tool(pg, "erase"); await want(pg, { tool: "erase" });
+      const c = await pg.locator("#d2-canvas").boundingBox();
+      await pg.touchscreen.tap(c.x + up.box[0], c.y + (up.box[1] + up.box[3]) / 2);
+      await until(pg, `(s => s.atoms + s.bonds < 12)(${STATE})`);
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 6, bonds: 6 });
+      // and back on its side: still in view
+      await pg.setViewportSize({ width: 863, height: 360 });
+      await until(pg, "document.querySelector('#d2-canvas').clientWidth > 360");
+      await frames(pg);
+      const back = await seen();
+      assert(inView(back), "the ring is wholly in view after the turn back: " + JSON.stringify(back));
+      eq(await pg.evaluate("window.MZDRAW.save('mzdraw')"), doc);
+    } finally { await t.ctx.close(); }
+  });
   await step("panels on a short page: at 844x390, 700x320 and 568x320 (finger and mouse), in the band 900x400, 900x430, 900x440 and at 650x320 the tools palette has the rows the module answers, no two panels or palettes overlap and each stays inside the page; Tab reaches the palette and the arrows its last place; a tool is picked by a tap, a click, the keyboard and a pen, and a bond is drawn on the canvas left; 1280x800 keeps eight rows", async () => {
     // a tall page keeps the two columns of eight
     {
@@ -6458,6 +6503,23 @@ try {
       const table = JSON.parse(await pg.evaluate("window.MZDRAW.hotkeys()"));
       eq(await pg.locator("#d2-hotkeys tr").count(), table.length);
       assert((await pg.locator("#d2-hotkeys tr").evaluateAll(r => r.map(x => x.textContent))).some(t => t.startsWith("Shift+W")), "Shift+W is in the help");
+    });
+    await step("the quick find keys of Firefox (' and /) are kept from the browser on the drawing: the module says so and the page cancels them, the drawing does not change; typed in a field they are still text", async () => {
+      await draw();
+      const before = await doc();
+      await pg.evaluate(() => { const w = /** @type {any} */ (window); w.__qf = []; w.__qfOn = e => w.__qf.push([e.key, e.defaultPrevented]); document.addEventListener("keydown", w.__qfOn); });
+      await pg.focus("#d2-canvas");
+      await pg.keyboard.press("'"); await pg.keyboard.press("/"); await pg.keyboard.press("?");
+      eq(await pg.evaluate("window.__qf"), [["'", true], ["/", true], ["?", false]]);       // (? is no find key: the browser keeps it)
+      eq(await doc(), before); eq(await pg.evaluate("document.activeElement.id"), "d2-canvas");
+      // a field keeps the two characters: they are typed
+      await reveal(pg, "#d2-text-tool"); await pg.focus("#d2-text-tool"); await pg.evaluate("window.__qf.length = 0");
+      await pg.keyboard.type("a'/");
+      eq(await pg.evaluate("window.__qf"), [["a", false], ["'", false], ["/", false]]);
+      eq(await pg.inputValue("#d2-text-tool"), "a'/");
+      await pg.fill("#d2-text-tool", ""); await pg.keyboard.press("Escape");
+      await pg.evaluate(() => { const w = /** @type {any} */ (window); document.removeEventListener("keydown", w.__qfOn); delete w.__qf; delete w.__qfOn; });
+      eq(await doc(), before);
     });
     await step("hover keys on other layouts: the page sends the typed key and the physical key, Rust decides; over a bond the AZERTY digit row (& é \") gives 1 2 3, the digit typed with Shift too; over an atom Shift+6 typed ^, Shift+0 typed = (Italian) and Alt+3 typed with a symbol work; the US keys keep working", async () => {
       await draw();
