@@ -166,7 +166,8 @@ pub fn help_json() -> String {
 }
 
 /// `help_json` with the keys as the settings leave them: each row also says `"keys"`, the chords that reach its command now
-/// (`["Alt+O"]` without a map; the moved chords with one; empty when the command has no key).
+/// (`["Alt+O"]` without a map; the moved chords with one; empty when the command has no key), and, only for a row whose command the
+/// map changed, `"moved"`: the text the page draws in place of the default key.
 pub fn help_json_with(shortcuts: &crate::shortcuts::Shortcuts) -> String {
     let rows: Vec<String> = TABLE
         .iter()
@@ -189,6 +190,14 @@ pub fn help_json_with(shortcuts: &crate::shortcuts::Shortcuts) -> String {
             let mods = if h.shift { crate::editor::SHIFT } else { 0 }
                 | if h.alt { crate::editor::ALT } else { 0 };
             let written = crate::shortcuts::chord_text(h.key, mods);
+            // `moved`: the text the help draws in place of the default key, only for a row whose command the map changed
+            // (its chords with a comma between them, empty when it has none); a row the map does not touch has no such field
+            let moved = shortcuts.moved(&written).map_or(String::new(), |now| {
+                format!(
+                    ",\"moved\":{}",
+                    serde_json::Value::from(now.join(", ").as_str())
+                )
+            });
             let keys = match (crate::shortcuts::parse_chord(&written), shortcuts.moved(&written)) {
                 (_, Some(now)) => now,
                 // the sign `=` is one chord with or without Shift: its text is the chord's
@@ -199,7 +208,7 @@ pub fn help_json_with(shortcuts: &crate::shortcuts::Shortcuts) -> String {
                 .map(|k| serde_json::Value::from(k.as_str()).to_string())
                 .collect();
             format!(
-                "{{\"target\":\"{t}\",\"key\":\"{}\",\"shift\":{},\"alt\":{},\"focus\":{},\"cmd\":\"{cmd}\",{param},\"keys\":[{}]}}",
+                "{{\"target\":\"{t}\",\"key\":\"{}\",\"shift\":{},\"alt\":{},\"focus\":{},\"cmd\":\"{cmd}\",{param},\"keys\":[{}]{moved}}}",
                 h.key, h.shift, h.alt, h.focus, keys.join(",")
             )
         })

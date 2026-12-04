@@ -4439,6 +4439,37 @@ try {
     await pg.keyboard.press("Control+z"); eq(await doc(), start);
     await tool(pg, "clear");
   });
+  await step("moved keys in the help: the table Drawing with the keyboard shows a key as the settings leave it, redrawn when a field of the Keys part changes, by keyboard, by mouse and by a finger; the defaults come back as they were", async () => {
+    const K = id => pg.evaluate(t => document.querySelector(`[data-testid="${t}"] kbd`)?.textContent ?? null, id);
+    const openPrefs = async () => { await pg.focus('[data-testid="d2-prefs"]'); await pg.keyboard.press("Enter"); await until(pg, `!document.getElementById("d2-fly-prefs").hidden`); await pg.evaluate("document.getElementById('d2-keys-list').open = true"); };
+    const closePrefs = async () => { await pg.keyboard.press("Escape"); await until(pg, `document.getElementById("d2-fly-prefs").hidden`); };
+    await pg.evaluate("window.MZDRAW.set_style('mzlab')");
+    const all = () => pg.evaluate("[...document.querySelectorAll('#d2-hotkeys kbd')].map(k => k.textContent)"), start = await all();
+    eq([await K("d2-hot-atom-alt-o"), await K("d2-hot-bond-1"), await K("d2-hot-atom-shift-3")], ["Alt+O", "1", "Shift+3"]);
+    // keyboard: the key of "oxygen as a substituent" typed in its field
+    await openPrefs();
+    const O = '[id="d2-key-sprout.O"]';
+    await pg.focus(O); await pg.keyboard.press("Control+a"); await pg.keyboard.type("ctrl+alt+o"); await pg.keyboard.press("Tab"); await frames(pg);
+    eq(await K("d2-hot-atom-alt-o"), "Ctrl+Alt+O");
+    // mouse: a second chord for the single bond; a command with no key at all shows none
+    const B = '[id="d2-key-tool.bond.1"]', R = '[id="d2-key-ring.3"]';
+    await pg.click(B); await pg.fill(B, "1 Ctrl+Alt+B"); await pg.press(B, "Tab"); await frames(pg);
+    eq(await K("d2-hot-bond-1"), "1, Ctrl+Alt+B");
+    // a finger: a tap on the field of the ring of three, emptied
+    await pg.locator(R).scrollIntoViewIfNeeded(); await pg.touchscreen.tap(...await center(pg, R)); await pg.fill(R, ""); await pg.press(R, "Tab"); await frames(pg);
+    eq([await K("d2-hot-atom-shift-3"), await K("d2-hot-bond-shift-3")], ["", ""]);
+    // the rows the map does not touch are as they were
+    eq((await all()).filter((k, i) => k !== start[i]).length, 4);
+    await closePrefs();
+    await pg.evaluate("(() => { const t = document.getElementById('d2-hotkeys'); for (let n = t; n; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true; [...t.querySelectorAll('tr')].find(r => r.dataset.testid === 'd2-hot-atom-alt-o').scrollIntoView({ block: 'center' }); })()"); await frames(pg);
+    await shot(pg, "shortcuts-shown-help");
+    // back to the defaults: the table is what it was
+    await pg.evaluate("window.MZDRAW.set_style('mzlab')"); await openPrefs();
+    for (const [f, v] of [[O, "Alt+O"], [B, "1"], [R, "Shift+3"]]) { await pg.fill(f, v); await pg.press(f, "Tab"); await frames(pg); }
+    eq(await all(), start);
+    assert(!(await pg.evaluate("window.MZDRAW.save('settings')")).includes("shortcuts"), "the default keys write no section");
+    await closePrefs();
+  });
   await step("preferences by keyboard: the gear in the File palette opens the panel without blocking the canvas, atom colours toggle to the golden pictures, Escape closes and gives the focus back; the panel is built from the schema", async () => {
     await pfOpenDoc();
     await pfSame(pfGold[0].out.svg, "the default colours");

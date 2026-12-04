@@ -508,11 +508,28 @@ fn the_menus_and_the_help_show_a_moved_key_as_it_is_now() {
         row(&now, "bond", "1", false)["keys"],
         json!(["1", "Ctrl+Alt+B"])
     );
-    // apart from `keys`, the rows are the rows of the table
+    // `moved`, the text the page draws in place of the default key: only on the rows of a command the map changed
+    assert!(
+        help.iter().all(|r| r.get("moved").is_none()),
+        "no map, no such field"
+    );
+    assert_eq!(
+        row(&now, "bond", "1", false)["moved"],
+        json!("1, Ctrl+Alt+B")
+    );
+    assert_eq!(
+        row(&now, "atom", "o", true)["moved"],
+        json!(""),
+        "no key at all"
+    );
+    assert!(row(&now, "bond", "2", false).get("moved").is_none());
+    // apart from `keys` and `moved`, the rows are the rows of the table
     for (a, b) in help.iter().zip(&now) {
         let (mut a, mut b) = (a.clone(), b.clone());
-        a.as_object_mut().unwrap().remove("keys");
-        b.as_object_mut().unwrap().remove("keys");
+        for k in ["keys", "moved"] {
+            a.as_object_mut().unwrap().remove(k);
+            b.as_object_mut().unwrap().remove(k);
+        }
         assert_eq!(a, b);
     }
 }
