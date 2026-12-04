@@ -35,6 +35,8 @@ jobs:
         run: |
           tools/test_queue_check.sh
           tools/queue_check.sh
+      - name: The check of the published files finds a stale file (tools/published_check.sh)
+        run: tools/test_published_check.sh
       - name: Format and lints
         run: |
           cargo fmt --check
