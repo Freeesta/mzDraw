@@ -330,7 +330,7 @@ pub fn schema_json() -> String {
         })
         .collect();
     format!(
-        r#"{{"format":"{FORMAT}","presets":["{}"],"colours":["element","mono"],"display":{{"maps":["on","off"],"titles":["off","on"],"cip":["off","on"],"ids":["off","atoms","bonds","both"],"stereo_labels":["words","groups","off"],"values":["off","formula","mass","mz"],"adducts":[{}],"lens":["off","tint","tint+ghost"]}},"choices":[{CHOICES}],{},"fields":[{}]}}"#,
+        r#"{{"format":"{FORMAT}","presets":["{}"],"colours":["element","mono"],"display":{{"maps":["on","off"],"titles":["off","on"],"cip":["off","on"],"ids":["off","atoms","bonds","both"],"stereo_labels":["words","groups","off"],"values":["off","formula","mass","mz"],"adducts":[{}],"lens":["off","tint","tint+ghost"]}},"choices":[{CHOICES}],{},"shortcuts":{},"fields":[{}]}}"#,
         PRESETS.join("\",\""),
         crate::values::ADDUCTS
             .iter()
@@ -338,6 +338,7 @@ pub fn schema_json() -> String {
             .collect::<Vec<_>>()
             .join(","),
         crate::prefs::json(),
+        crate::shortcuts::Shortcuts::default().json(),
         fields.join(",")
     )
 }

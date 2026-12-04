@@ -728,11 +728,32 @@ pub fn ann_levels(scale: &str, file_level: &str) -> String {
 #[wasm_bindgen]
 pub fn set(setting: &str) -> Result<u32, JsValue> {
     with(|p| {
-        let flags = p.editor.set(setting).map_err(js_err)?;
+        let flags = match p.editor.set(setting) {
+            Ok(f) => f,
+            Err(key) => return Err(shortcut_err(key, &p.editor)),
+        };
         // the adducts and the mode of `display.values` change what is asked of the engine
         p.editor.refresh_values();
         Ok(flags)
     })
+}
+
+/// A refusal as `js_err` gives it; for `error.draw2.shortcut` the params say which chord: `{"key": CHORD}`.
+fn shortcut_err(key: &'static str, e: &mzdraw::Editor) -> JsValue {
+    if key != "error.draw2.shortcut" {
+        return js_err(key);
+    }
+    let chord = serde_json::Value::from(e.shortcut_refused.as_str());
+    JsValue::from_str(&format!(
+        "{{\"error_key\":\"{key}\",\"params\":{{\"key\":{chord}}}}}"
+    ))
+}
+
+/// The keyboard shortcuts as they are now: `{"single_keys", "reserved": [CHORD], "commands": [{"id", "default": [CHORD], "keys": [CHORD]}]}`
+/// (`mzdraw::shortcuts`): the list the Keys part of the settings and the help of the page are built from.
+#[wasm_bindgen]
+pub fn shortcuts() -> String {
+    with(|p| p.editor.shortcuts.json())
 }
 
 /// The schema of the settings file: presets, colours and the numeric fields with unit, bounds and default.
