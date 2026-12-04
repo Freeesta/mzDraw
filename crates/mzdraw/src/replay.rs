@@ -23,7 +23,7 @@ struct Request {
     paste: Option<String>,
     canvas: Option<(f64, f64)>,
     /// `view`: the zoom, pan and fit of the page, run after `canvas` and before `paste` and `events`: `[{"zoom": [x, y, factor]},
-    /// {"pan": [dx, dy]}, {"fit": [w, h]}, {"wheel": [x, y, delta]}, {"command": [NAME]}]` (`Editor::zoom`, `pan`, `fit`, `wheel`, `view_command`). The view decides where a pointer event lands in the drawing.
+    /// {"pan": [dx, dy]}, {"fit": [w, h]}, {"wheel": [x, y, delta]}, {"command": [NAME]}, {"canvas": [w, h]}]` (`Editor::zoom`, `pan`, `fit`, `wheel`, `view_command`, `resize_canvas`). The view decides where a pointer event lands in the drawing.
     view: Vec<ViewStep>,
     log: Vec<Op>,
     /// The `op` name of each item of `log` and of `propose`, to name the one a run refuses.
@@ -79,6 +79,8 @@ enum ViewStep {
     Wheel(f64, f64, f64),
     /// A view command of the page (`page::VIEW_COMMANDS`).
     Command(&'static str),
+    /// The canvas changes size, as when a tablet is turned (`Editor::resize_canvas`): w, h.
+    Canvas(f64, f64),
 }
 
 /// One entry of the request field `keys`: the key, its modifiers, the pointer (atom: true, else bond) and the focus (atom and origin).
@@ -523,6 +525,10 @@ fn parse_view(l: &serde_json::Value) -> Result<Vec<ViewStep>, ()> {
                     (w, h) if w > 0.0 && h > 0.0 => Ok(ViewStep::Fit(w, h)),
                     _ => Err(()),
                 },
+                ("canvas", [w, h]) => match (px(w)?, px(h)?) {
+                    (w, h) if w > 0.0 && h > 0.0 => Ok(ViewStep::Canvas(w, h)),
+                    _ => Err(()),
+                },
                 _ => Err(()),
             }
         })
@@ -737,11 +743,14 @@ pub fn replay_carrying(
     };
     // the notes of the import, as the page shows them: the start text, then the file
     let mut notes: Vec<(&'static str, usize)> = Vec::new();
+    // each start is a step named as the page names an import, so that the first operation of the log names only its own step
     if let Some(text) = &r.import {
         notes.extend(e.import(text).map_err(fail)?.notes());
+        e.name_steps();
     }
     if let Some(bytes) = &r.import_base64 {
         notes.extend(e.import_bytes(bytes).map_err(fail)?.notes());
+        e.name_steps();
     }
     let imported = crate::outcome::import_notes(notes);
     // a start text or file is an opened drawing: clean, until something is done to it
@@ -841,6 +850,7 @@ pub fn replay_carrying(
             ViewStep::Wheel(x, y, d) => e.wheel(x, y, d),
             ViewStep::Command(n) => e.view_command(n).unwrap_or(0),
             ViewStep::Fit(w, h) => e.fit(w, h),
+            ViewStep::Canvas(w, h) => e.resize_canvas(w, h),
         };
     }
     if let Some(text) = &r.paste {
@@ -1007,6 +1017,9 @@ pub fn replay_carrying(
             })
             .collect()
     });
+    // what the last `core:align` found (not after a run that stopped: the numbers would be those of an earlier command, or none)
+    let core = (failed.is_none() && r.commands.iter().any(|c| c.0 == "core:align"))
+        .then_some(e.core_found);
     let mut outcome = Outcome {
         id: r
             .id
@@ -1028,6 +1041,7 @@ pub fn replay_carrying(
             .iter()
             .any(|c| c.0 == "grid")
             .then(|| e.grid_left.clone()),
+        core,
         expect,
     };
     if outcome.ok() {
