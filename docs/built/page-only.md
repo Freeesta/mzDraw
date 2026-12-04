@@ -20,6 +20,7 @@ Routes: **field** (a request field, a `commands` item, an `out`), **ops** (the p
 | `paste`, `add`, `add_bytes`, `open`, `open_drawing`, `new_drawing`, `set_status_words` | field | `paste`, `import`, `import_base64`, commands `open` and `new`; the words of a tentative node are the `words` of `pathway:build` |
 | `canvas` | field | `canvas` |
 | `zoom`, `pan`, `fit` | field | `view` (this slice) |
+| `wheel`, `view_command`, `page` | field | the steps `{"wheel":[x,y,delta]}` and `{"command":[NAME]}` of `view` (slice js-5c: the module chooses the factors and the centre); `out` `page` answers `page/1` |
 | `save`, `save_pdf` | field | `out`, `out: pdf` |
 | `save_notes`, `cip_notes`, `maps_lost`, `colours_lost`, `captions_lost` | field | the `lost` list of `draw-result/1`, `out: loss:FORMAT` |
 | `png_plan`, `png_finish`, `context_png_plan`, `context_png_finish` | page-only | a PNG is rasterised by the browser; PNG from the CLI is gated and not built here |

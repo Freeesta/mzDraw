@@ -23,7 +23,7 @@ struct Request {
     paste: Option<String>,
     canvas: Option<(f64, f64)>,
     /// `view`: the zoom, pan and fit of the page, run after `canvas` and before `paste` and `events`: `[{"zoom": [x, y, factor]},
-    /// {"pan": [dx, dy]}, {"fit": [w, h]}]` (`Editor::zoom`, `pan`, `fit`). The view decides where a pointer event lands in the drawing.
+    /// {"pan": [dx, dy]}, {"fit": [w, h]}, {"wheel": [x, y, delta]}, {"command": [NAME]}]` (`Editor::zoom`, `pan`, `fit`, `wheel`, `view_command`). The view decides where a pointer event lands in the drawing.
     view: Vec<ViewStep>,
     log: Vec<Op>,
     /// The `op` name of each item of `log` and of `propose`, to name the one a run refuses.
@@ -74,6 +74,10 @@ enum ViewStep {
     Zoom(f64, f64, f64),
     Pan(f64, f64),
     Fit(f64, f64),
+    /// One notch of the wheel at a point: x, y, delta.
+    Wheel(f64, f64, f64),
+    /// A view command of the page (`page::VIEW_COMMANDS`).
+    Command(&'static str),
 }
 
 /// One entry of the request field `keys`: the key, its modifiers, the pointer (atom: true, else bond) and the focus (atom and origin).
@@ -496,6 +500,11 @@ fn parse_view(l: &serde_json::Value) -> Result<Vec<ViewStep>, ()> {
                     _ => Err(()),
                 },
                 ("pan", [dx, dy]) => Ok(ViewStep::Pan(px(dx)?, px(dy)?)),
+                ("wheel", [x, y, d]) => Ok(ViewStep::Wheel(px(x)?, px(y)?, px(d)?)),
+                ("command", [name]) => (crate::page::VIEW_COMMANDS.into_iter())
+                    .find(|c| name.as_str() == Some(c))
+                    .map(ViewStep::Command)
+                    .ok_or(()),
                 ("fit", [w, h]) => match (px(w)?, px(h)?) {
                     (w, h) if w > 0.0 && h > 0.0 => Ok(ViewStep::Fit(w, h)),
                     _ => Err(()),
@@ -798,6 +807,8 @@ pub fn replay_carrying(
         match *step {
             ViewStep::Zoom(x, y, f) => e.zoom(x, y, f),
             ViewStep::Pan(dx, dy) => e.pan(dx, dy),
+            ViewStep::Wheel(x, y, d) => e.wheel(x, y, d),
+            ViewStep::Command(n) => e.view_command(n).unwrap_or(0),
             ViewStep::Fit(w, h) => e.fit(w, h),
         };
     }

@@ -103,6 +103,7 @@ impl Editor {
                 "save-plans",
                 "buttons",
                 "shortcuts",
+                "page",
                 "steps",
                 "tptable",
                 "tptable-csv",

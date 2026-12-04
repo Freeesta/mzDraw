@@ -244,6 +244,24 @@ pub fn pan(dx: f64, dy: f64) -> u32 {
     act(|e| e.pan(dx, dy))
 }
 
+/// One notch of the wheel at a point of the canvas (`Editor::wheel`): the module chooses the factor.
+#[wasm_bindgen]
+pub fn wheel(x: f64, y: f64, delta: f64) -> u32 {
+    act(|e| e.wheel(x, y, delta))
+}
+
+/// A view command of the page (`zoom-in`, `zoom-out`, `fit`; `Editor::view_command`): flags, or -1 when `name` is no view command.
+#[wasm_bindgen]
+pub fn view_command(name: &str) -> i32 {
+    with(|p| p.editor.view_command(name).map_or(-1, |f| f as i32))
+}
+
+/// `page/1` (`mzdraw::page`): the delays of the page before it keeps the drawing and the settings, and the zoom factors.
+#[wasm_bindgen]
+pub fn page() -> String {
+    mzdraw::page::page_json()
+}
+
 /// Tells the editor the size of the canvas in pixels, so that a paste lands at the view centre; the view does not change.
 #[wasm_bindgen]
 pub fn canvas(w: f64, h: f64) -> u32 {
@@ -264,8 +282,9 @@ pub fn set_status_words(tentative: &str, not_detected: &str) {
     with(|p| p.editor.set_status_words(tentative, not_detected));
 }
 
-/// Adds a structure text (SMILES, molfile or SDF, `mzdraw/1`) to the drawing; returns `{"format", "placeholder", "notes"}`, the
-/// notes being what the page has to say about the import, as `[i18n key, count]` pairs.
+/// Adds a structure text (SMILES, molfile or SDF, `mzdraw/1`) to the drawing; returns `{"format", "placeholder", "notes", "flags"}`, the
+/// notes being what the page has to say about the import, as `[i18n key, count]` pairs, and `flags` what the page does next (the
+/// view is fitted to the canvas here).
 #[wasm_bindgen]
 pub fn add(text: &str) -> Result<String, JsValue> {
     add_bytes(text.as_bytes())
@@ -280,8 +299,10 @@ pub fn add_bytes(bytes: &[u8]) -> Result<String, JsValue> {
         let notes: Vec<String> = (info.notes().iter())
             .map(|(key, n)| format!("[\"{key}\",{n}]"))
             .collect();
+        // an import is seen whole: the view is fitted to the canvas here, and the page is told what to do next
+        let flags = p.editor.fit_canvas() | CHANGED;
         Ok(format!(
-            "{{\"format\":\"{}\",\"placeholder\":{},\"notes\":[{}]}}",
+            "{{\"format\":\"{}\",\"placeholder\":{},\"notes\":[{}],\"flags\":{flags}}}",
             info.format,
             info.placeholder,
             notes.join(",")
@@ -1070,13 +1091,15 @@ pub fn new_drawing(discard: bool) -> Result<u32, JsValue> {
     refused.map_or(Ok(flags), |key| Err(js_err(key)))
 }
 
-/// Opens a saved document in place of the drawing (the command `open`); unsaved work is `error.draw2.unsaved` unless `discard`.
+/// Opens a saved document in place of the drawing (the command `open`) and fits the view to the canvas; unsaved work is `error.draw2.unsaved`
+/// unless `discard`.
 #[wasm_bindgen]
 pub fn open_drawing(text: &str, discard: bool) -> Result<u32, JsValue> {
     with(|p| {
         p.editor.open_drawing(text, discard).map_err(js_err)?;
         recheck(p);
-        Ok(mzdraw::editor::REPAINT | CHANGED)
+        // a drawing that is opened is seen whole: the view is fitted to the canvas
+        Ok(p.editor.fit_canvas() | mzdraw::editor::REPAINT | CHANGED)
     })
 }
 
