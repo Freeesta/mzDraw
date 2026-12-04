@@ -271,10 +271,11 @@ pub fn page() -> String {
 }
 
 /// Whether a key pressed outside the canvas is one the page forwards to `key` (`Editor::global_key`): a chord that reaches a
-/// global command of the shortcut table now (hiding every palette), whatever the key map made of it.
+/// global command of the shortcut table now (hiding every palette), whatever the key map made of it. `key` and `code` as for
+/// `key`: the typed key and the physical key, read by the same layout rule (`Editor::global_key_typed`).
 #[wasm_bindgen]
-pub fn global_key(key: &str, mods: u32) -> bool {
-    with(|p| p.editor.global_key(key, mods))
+pub fn global_key(key: &str, code: &str, mods: u32) -> bool {
+    with(|p| p.editor.global_key_typed(key, code, mods))
 }
 
 /// Tells the editor the size of the canvas in pixels, so that a paste lands at the view centre; the view does not change.
@@ -373,6 +374,15 @@ pub fn context_anchor(w: f64, h: f64) -> Vec<f64> {
         let (x, y) = p.editor.context_anchor(w, h);
         vec![x, y]
     })
+}
+
+/// Where the context menu stands in the window (`context::place`): `[left, top, max height]` in pixels for a menu of `w` x `h`
+/// opened at (`x`, `y`) of a window `win_w` x `win_h`, `off` pixels from the point. Beside the point, never over it; a max
+/// height of 0 is "not cut".
+#[wasm_bindgen]
+pub fn context_place(x: f64, y: f64, off: f64, w: f64, h: f64, win_w: f64, win_h: f64) -> Vec<f64> {
+    let (left, top, max) = mzdraw::context::place(x, y, off, w, h, win_w, win_h);
+    vec![left, top, max]
 }
 
 /// The step field (tp-11), as JSON `{"open", "text", "pick", "rows": [{"name", "delta", "kind", "mass"}], "step", "delta", "kind",

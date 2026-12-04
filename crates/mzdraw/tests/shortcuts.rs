@@ -564,3 +564,222 @@ fn a_tooltip_names_the_key_as_the_settings_leave_it() {
         assert_eq!(e.shortcuts.retitle(t), *t);
     }
 }
+
+#[test]
+fn a_key_that_is_off_is_shown_nowhere() {
+    // the shortcuts of one key off: a menu, the help and a tooltip show no key that does nothing; the chords with Ctrl or Alt
+    // stay, and so does the letter of an element in the menu of the atom that has the keyboard focus (it is typed into it)
+    fn find<'a>(items: &'a Value, id: &str) -> Option<&'a Value> {
+        for i in items.as_array()? {
+            if i["id"] == id {
+                return Some(i);
+            }
+            if let Some(hit) = find(&i["children"], id) {
+                return Some(hit);
+            }
+        }
+        None
+    }
+    let key = |m: &Value, id: &str| find(&m["items"], id).map(|i| i["key"].clone()).unwrap();
+    // a menu opened on a thing selects it: each menu is asked with nothing selected
+    fn unselect(e: &mut Editor) {
+        e.over.sel_atoms.clear();
+        e.over.sel_bonds.clear();
+        e.over.sel_objs.clear();
+    }
+    let atom_menu = |e: &mut Editor| -> Value {
+        unselect(e);
+        let a = e.doc().atoms[0].clone();
+        let (x, y) = e.view.to_px(a.x, a.y);
+        serde_json::from_str(&e.context_menu(x, y)).unwrap()
+    };
+    let bond_menu = |e: &mut Editor| -> Value {
+        unselect(e);
+        let b = e.doc().bonds[0].clone();
+        let (p, q) = (
+            e.doc().atom(b.a).unwrap().clone(),
+            e.doc().atom(b.b).unwrap().clone(),
+        );
+        let (x, y) = e.view.to_px((p.x + q.x) / 2.0, (p.y + q.y) / 2.0);
+        serde_json::from_str(&e.context_menu(x, y)).unwrap()
+    };
+    let canvas_menu = |e: &mut Editor| -> Value {
+        unselect(e);
+        serde_json::from_str(&e.context_menu(5.0, 5.0)).unwrap()
+    };
+    let rows = |e: &Editor| -> Vec<Value> {
+        serde_json::from_str(&mzdraw::hotkeys::help_json_with(&e.shortcuts)).unwrap()
+    };
+    let row = |v: &[Value], target: &str, k: &str, shift: bool, alt: bool| {
+        (v.iter())
+            .find(|r| {
+                r["target"] == target && r["key"] == k && r["alt"] == alt && r["shift"] == shift
+            })
+            .cloned()
+            .unwrap()
+    };
+    let globals = |e: &Editor| -> Value {
+        serde_json::from_str::<Value>(&e.page_json()).unwrap()["global_keys"].clone()
+    };
+    let mut e = scene("none");
+    let plain = (
+        atom_menu(&mut e),
+        bond_menu(&mut e),
+        canvas_menu(&mut e),
+        rows(&e),
+    );
+    assert_eq!(key(&plain.0, "atom.el.N"), json!("N"));
+    assert_eq!(key(&plain.1, "bond.s.up"), json!("W"));
+    assert_eq!(key(&plain.2, "edit.undo"), json!("Ctrl+Z"));
+
+    e.set("shortcuts.single_keys=false").unwrap();
+    // the menu of an atom (the pointer, no focus): no key of one key, the Alt keys as written
+    let atom = atom_menu(&mut e);
+    for id in [
+        "atom.el.N",
+        "atom.el.Cl",
+        "atom.chg.plus",
+        "atom.chg.minus",
+        "atom.label",
+        "hot.six",
+        "hot.sixBenzene",
+        "hot.sprout.O2",
+        "hot.repeat",
+    ] {
+        assert_eq!(key(&atom, id), Value::Null, "{id}");
+    }
+    for id in ["hot.sprout.O", "hot.sprout.Cl", "hot.chain.3", "edit.copy"] {
+        assert_eq!(key(&atom, id), key(&plain.0, id), "{id}");
+    }
+    // the menu of a bond: the orders, the wedges and the ring keys with Shift are keys of one key
+    let bond = bond_menu(&mut e);
+    for id in ["bond.o.2", "bond.s.up", "bond.s.down", "hot.fuse.6"] {
+        assert_eq!(key(&bond, id), Value::Null, "{id}");
+    }
+    assert_eq!(key(&bond, "bond.delete"), json!("Del"));
+    // the menu of the canvas: the chords with Ctrl stay
+    let canvas = canvas_menu(&mut e);
+    for id in ["edit.undo", "edit.redo", "edit.all", "edit.paste"] {
+        assert_eq!(key(&canvas, id), key(&plain.2, id), "{id}");
+    }
+    // nothing but the keys changed
+    let no_keys = |m: &Value| {
+        fn strip(v: &mut Value) {
+            if let Some(items) = v.as_array_mut() {
+                for i in items {
+                    if let Some(o) = i.as_object_mut() {
+                        o.remove("key");
+                    }
+                    strip(&mut i["children"]);
+                }
+            }
+        }
+        let mut m = m.clone();
+        strip(&mut m["items"]);
+        m
+    };
+    assert_eq!(no_keys(&atom), no_keys(&plain.0));
+    assert_eq!(no_keys(&bond), no_keys(&plain.1));
+    assert_eq!(canvas, plain.2);
+    // what is shown is what works: the keys the menu of the bond no longer shows do nothing there, a chord it shows acts
+    e.over.hover_bond = Some(e.doc().bonds[0].id);
+    let before = e.doc().to_json();
+    for (k, m) in [("2", 0), ("w", 0), ("w", SHIFT), ("6", SHIFT)] {
+        assert_eq!(e.key(k, m), 0, "{k} {m}");
+    }
+    assert_eq!(e.doc().to_json(), before);
+    e.over.hover_bond = None;
+    // the atom that has the keyboard focus: the letter of an element is typed into it, so its menu still shows the letters,
+    // and no other key of one key
+    let mut f = scene("none");
+    f.set("shortcuts.single_keys=false").unwrap();
+    f.key("Home", 0);
+    assert_eq!(f.over.focus, Some(f.doc().atoms[0].id));
+    let focused = atom_menu(&mut f);
+    assert_eq!(key(&focused, "atom.el.N"), json!("N"));
+    assert_eq!(key(&focused, "atom.el.Cl"), json!("Shift+C"));
+    for id in ["atom.chg.plus", "atom.label", "hot.six", "hot.repeat"] {
+        assert_eq!(key(&focused, id), Value::Null, "{id}");
+    }
+    f.key("n", 0);
+    assert_eq!(f.doc().atoms[0].el, "N", "the letter shown is typed");
+    // a command with a chord of one key and a chord with Ctrl shows the one that works
+    e.set("shortcuts.keys.tool.bond.2=2 Ctrl+Alt+2").unwrap();
+    assert_eq!(key(&bond_menu(&mut e), "bond.o.2"), json!("Ctrl+Alt+2"));
+    // the tooltips: a key of one key is left out with its parentheses, a chord with Ctrl stays
+    for (text, now) in [
+        ("Select and move (V)", "Select and move"),
+        (
+            "Move here (M): a click on an empty spot brings the selection there",
+            "Move here: a click on an empty spot brings the selection there",
+        ),
+        ("Double bond (2)", "Double bond (Ctrl+Alt+2)"),
+        (
+            "Duplicate the selection (Ctrl+D)",
+            "Duplicate the selection (Ctrl+D)",
+        ),
+        ("Copy the selection (Ctrl+C)", "Copy the selection (Ctrl+C)"),
+    ] {
+        assert_eq!(e.shortcuts.retitle(text), now);
+    }
+    // the help: a row of one key has no key and draws none, a row with Alt is as it was
+    let help = rows(&e);
+    for (target, k, shift) in [
+        ("bond", "1", false),
+        ("bond", "w", true),
+        ("atom", "r", false),
+        ("atom", "6", true),
+        ("atom", "=", false),
+    ] {
+        let r = row(&help, target, k, shift, false);
+        assert_eq!(r["keys"], json!([]), "{target} {k}");
+        assert_eq!(r["moved"], json!(""), "{target} {k}");
+    }
+    assert_eq!(
+        row(&help, "bond", "2", false, false)["moved"],
+        json!("Ctrl+Alt+2")
+    );
+    assert_eq!(
+        row(&help, "atom", "o", false, true),
+        row(&plain.3, "atom", "o", false, true)
+    );
+    // the keys forwarded from anywhere on the page: the list is the keys `global_key` answers for
+    assert_eq!(globals(&e), json!([]));
+    assert!(!e.global_key("\\", 0));
+    e.set("shortcuts.map.Ctrl+Alt+H=palettes.hide").unwrap();
+    assert_eq!(globals(&e), json!(["Ctrl+Alt+H"]));
+    assert!(e.global_key("h", CTRL | ALT));
+    // the chords as they are set are still said: the fields of the Keys part and the list of the commands
+    assert_eq!(
+        e.get("shortcuts.keys.tool.bond.2").as_deref(),
+        Some("2 Ctrl+Alt+2")
+    );
+    assert_eq!(
+        e.get("shortcuts.keys.palettes.hide").as_deref(),
+        Some("Backslash Ctrl+Alt+H")
+    );
+    let list: Value = serde_json::from_str(&e.shortcuts.json()).unwrap();
+    assert_eq!(list["commands"][0]["keys"], json!(["Ctrl+Z"]));
+    let select = (list["commands"].as_array().unwrap().iter())
+        .find(|c| c["id"] == "tool.select")
+        .unwrap();
+    assert_eq!(select["keys"], json!(["V"]));
+    // on again, the map dropped: every menu, the help and the tooltips are what they were, byte for byte
+    e.set("shortcuts.single_keys=true").unwrap();
+    e.set("shortcuts.keys.tool.bond.2=2").unwrap();
+    e.set("shortcuts.map.Ctrl+Alt+H=default").unwrap();
+    assert_eq!(
+        (
+            atom_menu(&mut e),
+            bond_menu(&mut e),
+            canvas_menu(&mut e),
+            rows(&e)
+        ),
+        plain
+    );
+    assert_eq!(globals(&e), json!(["Backslash"]));
+    assert_eq!(
+        e.shortcuts.retitle("Select and move (V)"),
+        "Select and move (V)"
+    );
+}

@@ -1183,7 +1183,15 @@ impl Editor {
         dx: f64,
         dy: f64,
     ) -> Result<Placed, &'static str> {
-        let base = self.doc().next - 1;
+        // the lowest id of the new part lands on the next free id (a part whose ids start above it keeps them): were the whole
+        // id of every atom added to the last id in use, a drawing saved and added again would double its ids each time, and a
+        // long session would end at the id limit with a refusal
+        let low = (new.atoms.iter().map(|a| a.id))
+            .chain(new.bonds.iter().map(|b| b.id))
+            .chain(new.objects.iter().map(|o| o.id))
+            .min()
+            .unwrap_or(1);
+        let base = self.doc().next.saturating_sub(low);
         let ops = place_ops(base, new, dx, dy);
         self.session.run(&ops).map_err(|e| e.key)?;
         Ok(Placed {

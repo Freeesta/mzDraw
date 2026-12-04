@@ -37,6 +37,7 @@ Routes: **field** (a request field, a `commands` item, an `out`), **ops** (the p
 | `tooltip` | field | `out: tooltip` with `args` `{"text"}` (the tooltip of a button with the keys the settings moved) |
 | `context_menu` | field | `out: context:<x>,<y>` |
 | `context_run`, `context_valid`, `context_anchor`, `context_close`, `context_ask` | page-only | the menu is a page of shortcuts; each item is one operation or editor command, which has its own route (the table above), and the anchor and the validity depend on the pixel layout (`out: context-state:<w>,<h>` reports them) |
+| `context_place` | field | where the menu stands in the window, beside the point and never over it (`context::place`): `out: context-place:<x>,<y>,<off>,<w>,<h>,<win w>,<win h>` answers the same `[left, top, max height]` |
 | `select_check` | page-only | selects what a finding is about; the findings and their ids are `out: std` |
 | `step_field`, `step_text`, `step_pick`, `step_derive`, `step_close` | field | the step field lists the sites of a step and its Derive button runs `tp:derive`: `out: sites` and `out: steps` list them, the command `tp:derive` with `step` and `site` runs it (test; goldens `tests/data/log/step-field.json`). The typed filter and the row picked are page-only |
 | `text_edit`, `text_input`, `text_editing`, `text_selected`, `text_cut` | events | Ctrl+A, Enter, the characters, Escape edit a text in place (test); the clipboard half (`text_selected`, `text_cut`) is page-only |

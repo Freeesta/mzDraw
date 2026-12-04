@@ -626,6 +626,18 @@ fn produce(
         let (x, y) = xy.ok_or("error.draw2.request")?;
         return Ok(e.context_menu(x, y));
     }
+    // `context-place:<x>,<y>,<off>,<w>,<h>,<win w>,<win h>`: where a menu of that size opened at that point of a window stands
+    // (`context::place`), as `[left, top, max height]`
+    if let Some(args) = out.strip_prefix("context-place:") {
+        let v: Vec<f64> = (args.split(','))
+            .map(|a| a.trim().parse().map_err(|_| "error.draw2.request"))
+            .collect::<Result<_, _>>()?;
+        let [x, y, off, w, h, win_w, win_h] = v[..] else {
+            return Err("error.draw2.request");
+        };
+        let (left, top, max) = crate::context::place(x, y, off, w, h, win_w, win_h);
+        return Ok(serde_json::json!([left, top, max]).to_string());
+    }
     // `context-state:<w>,<h>`: what the events left, as the page asks it after them: the flags each returned, the selection, where a
     // menu opened from the keyboard goes in a canvas of that size, the target of the menu there, and whether that menu is still
     // valid right after it was built and after the view moved

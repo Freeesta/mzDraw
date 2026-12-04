@@ -1,7 +1,7 @@
 //! Arranging the selection: align on an edge, distribute with equal gaps, turn by a typed angle, nudge, scale by a factor. Each command is
 //! planned here as existing operations only (`move`, `rotate`, `atoms.xy`), so the log of a page replays natively
 //! to the same bytes and every step has the exact inverse of its operations. The commands are `align:left|centre|right|top|middle|
-//! bottom`, `distribute:h|v`, `rotate:<deg>`, `nudge:<dx>,<dy>` and `scale:<f>`; the arguments `atoms` and `objects` of a command
+//! bottom`, `distribute:h|v`, `rotate:<deg>`, `nudge:<dx>,<dy>` and `scale:<f>` (or `scale:x:<f>`, `scale:y:<f>` along one axis); the arguments `atoms` and `objects` of a command
 //! name what it acts on (the page leaves them out: it acts on the selection, or on everything when nothing is selected).
 //!
 //! The unit that moves is an *item*: a connected piece (an atom of the selection stands for its whole structure), or one selected object. An item's box is the box of
@@ -34,8 +34,9 @@ pub enum Cmd {
     Distribute(bool),
     Rotate(f64),
     Nudge(f64, f64),
-    /// The factor the atoms are scaled by about the centre of their box.
-    Scale(f64),
+    /// The factors the atoms are scaled by about the centre of their box, along x and along y (equal for `scale:<f>`; `scale:x:<f>`
+    /// and `scale:y:<f>` scale along one axis only and leave the other factor at 1).
+    Scale(f64, f64),
 }
 
 /// The smallest and the largest factor `scale:<f>` takes.
@@ -83,10 +84,22 @@ pub fn parse(name: &str) -> Result<Cmd, Refusal> {
         },
         "rotate" => num(rest).map(Cmd::Rotate).ok_or("error.draw2.arrangeAngle"),
         // a factor: a finite number from `SCALE_MIN` to `SCALE_MAX` (zero, a negative number and a word are none)
-        "scale" => num(rest)
-            .filter(|f| (SCALE_MIN..=SCALE_MAX).contains(f))
-            .map(Cmd::Scale)
-            .ok_or("error.draw2.arrangeScale"),
+        "scale" => {
+            // `<f>`, `x:<f>` or `y:<f>`: the axis, when there is one, comes first
+            let (axis, value) = match rest.split_once(':') {
+                Some((a @ ("x" | "y"), v)) => (a, v),
+                Some(_) => return Err("error.draw2.arrangeScale"),
+                None => ("", rest),
+            };
+            let f = num(value)
+                .filter(|f| (SCALE_MIN..=SCALE_MAX).contains(f))
+                .ok_or("error.draw2.arrangeScale")?;
+            Ok(match axis {
+                "x" => Cmd::Scale(f, 1.0),
+                "y" => Cmd::Scale(1.0, f),
+                _ => Cmd::Scale(f, f),
+            })
+        }
         "nudge" => {
             let both = rest
                 .split_once(',')
@@ -244,7 +257,7 @@ pub fn plan(doc: &Document, cmd: Cmd, atoms: &[u32], objects: &[u32]) -> Result<
                 }]
             })
         }
-        Cmd::Scale(f) => {
+        Cmd::Scale(fx, fy) => {
             if atoms.is_empty() {
                 return Err("error.draw2.arrangeAtoms");
             }
@@ -254,7 +267,7 @@ pub fn plan(doc: &Document, cmd: Cmd, atoms: &[u32], objects: &[u32]) -> Result<
             let (x, y) = centre(doc, atoms)?;
             let (mut ids, mut xy) = (Vec::new(), Vec::new());
             for a in atoms.iter().filter_map(|&i| doc.atom(i)) {
-                let to = (round4(x + (a.x - x) * f), round4(y + (a.y - y) * f));
+                let to = (round4(x + (a.x - x) * fx), round4(y + (a.y - y) * fy));
                 if to != (a.x, a.y) {
                     ids.push(a.id);
                     xy.push(to);
@@ -267,7 +280,7 @@ pub fn plan(doc: &Document, cmd: Cmd, atoms: &[u32], objects: &[u32]) -> Result<
             // the objects named with them (every object, for the whole drawing) keep their place among the atoms: their free
             // points are scaled about the same centre (a text and a plus sign keep their size). An end anchored to a structure
             // is left to the routing that follows the structures (`route::follow`), an end of a curve on an atom to its atom.
-            let to = |px: f64, py: f64| (round4(x + (px - x) * f), round4(y + (py - y) * f));
+            let to = |px: f64, py: f64| (round4(x + (px - x) * fx), round4(y + (py - y) * fy));
             let set = |id, pt: [Option<f64>; 2], end: Option<(f64, f64)>| Op::ObjSet {
                 id,
                 text: None,
@@ -431,7 +444,7 @@ impl Editor {
             Cmd::Distribute(_) => "draw2.say.distributed",
             Cmd::Rotate(_) => "draw2.say.rotated",
             Cmd::Nudge(..) => "draw2.say.nudged",
-            Cmd::Scale(_) => "draw2.say.scaled",
+            Cmd::Scale(..) => "draw2.say.scaled",
         };
         let what = name.split_once(':').map_or("", |p| p.1).to_string();
         let guard = crate::stereo_guard::before(self.doc(), &ops);

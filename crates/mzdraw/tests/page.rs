@@ -349,3 +349,41 @@ fn the_global_keys_are_a_view_of_the_shortcut_table() {
     e.set("shortcuts.map.Ctrl+Alt+H=palettes.hide").unwrap();
     assert!(e.global_key("h", CTRL | ALT));
 }
+
+#[test]
+fn a_moved_global_key_is_forwarded_as_the_layout_types_it() {
+    use mzdraw::editor::{ALT, SHIFT};
+    // a key map gives the command that hides the palettes Alt+H and the digit 9: from a palette button the press is read by the
+    // layout rule of the canvas keys (the typed key and the physical key), so the same presses reach the command in both places
+    let mut e = Editor::default();
+    e.set("shortcuts.map.Alt+H=palettes.hide").unwrap();
+    e.set("shortcuts.map.9=palettes.hide").unwrap();
+    // where Alt changes the character typed (a Mac types a dot above for Option+H), the physical key says the letter
+    assert!(e.global_key_typed("\u{2d9}", "KeyH", ALT));
+    assert!(e.global_key_typed("h", "KeyH", ALT));
+    assert!(!e.global_key_typed("\u{2d9}", "KeyJ", ALT));
+    // a layout whose digit row types symbols (AZERTY): the key of 9 types a letter alone and the digit with Shift
+    assert!(e.global_key_typed("\u{e7}", "Digit9", 0));
+    assert!(e.global_key_typed("9", "Digit9", SHIFT));
+    assert!(
+        e.global_key_typed("9", "Digit9", 0),
+        "a layout that types the digit"
+    );
+    assert!(!e.global_key_typed("\u{e7}", "KeyC", 0));
+    // a press that carries no physical key is read as typed, as before; the default key is what it was
+    assert!(e.global_key_typed("9", "", 0) && e.global_key_typed("\\", "Backslash", 0));
+    assert!(!e.global_key_typed("\u{2d9}", "", ALT) && !e.global_key_typed("a", "KeyA", 0));
+    // the forwarded press does what the command does, by the same two readings as the canvas
+    let (k, m) = e.layout_key("\u{2d9}", "KeyH", ALT);
+    assert!(!e.layout.all_hidden);
+    e.key(&k, m);
+    assert!(e.layout.all_hidden);
+    // the page sends the typed key and the physical key to both calls
+    let page = std::fs::read_to_string(root().join("web/mzdraw.js")).unwrap();
+    for asked in [
+        "ed.global_key(e.key, e.code, mods(e))",
+        "ed.key(e.key, e.code, mods(e), e.timeStamp)",
+    ] {
+        assert!(page.contains(asked), "web/mzdraw.js does not ask {asked}");
+    }
+}

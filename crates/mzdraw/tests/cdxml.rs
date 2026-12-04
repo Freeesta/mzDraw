@@ -337,3 +337,47 @@ fn a_damaged_cdxml_is_refused_or_read_but_never_a_panic() {
         "{read} read, {refused} refused"
     );
 }
+
+/// A chain C-C-N-O whose bond N-O was drawn first, so the bonds of the drawing (and of the CDXML written from it) are not in the
+/// order of their atoms; the reader of the record sorts them by their atoms.
+fn chain_drawn_out_of_order(last: &str) -> Document {
+    let request = format!(
+        r#"{{"log":[{{"op":"atom.add","el":"C","x":0,"y":0}},{{"op":"atom.add","el":"C","x":1,"y":0}},{{"op":"atom.add","el":"N","x":2,"y":0}},{{"op":"atom.add","el":"O","x":3,"y":0}},{{"op":"bond.add","a":3,"b":4}},{{"op":"bond.add","a":1,"b":2}},{{"op":"bond.add","a":2,"b":3}},{last}]}}"#
+    );
+    Document::from_json(&mzdraw::replay::replay(&request).unwrap()).unwrap()
+}
+
+/// The display of the bond between the two elements, as `(kind, side, colour)`.
+fn display_between(d: &Document, x: &str, y: &str) -> (String, String, String) {
+    let el = |id: u32| d.atom(id).unwrap().el.clone();
+    let b = (d.bonds.iter())
+        .find(|b| (el(b.a) == x && el(b.b) == y) || (el(b.a) == y && el(b.b) == x))
+        .unwrap();
+    (b.kind(), b.pos(), b.col())
+}
+
+#[test]
+fn the_display_and_the_colour_of_a_bond_come_back_on_that_bond_whatever_the_order_of_the_bonds() {
+    for (last, want) in [
+        (r#"{"op":"bond.set","id":5,"k":"dash"}"#, ("dash", "", "")),
+        (r#"{"op":"bond.set","id":5,"k":"bold"}"#, ("bold", "", "")),
+        (
+            r##"{"op":"colour","bonds":[5],"col":"#ff0000"}"##,
+            ("", "", "#ff0000"),
+        ),
+        (r#"{"op":"bond.set","id":5,"o":2,"pos":"c"}"#, ("", "c", "")),
+    ] {
+        let d = chain_drawn_out_of_order(last);
+        let want = (want.0.to_string(), want.1.to_string(), want.2.to_string());
+        assert_eq!(display_between(&d, "N", "O"), want, "{last}");
+        let mut e = Editor::default();
+        let info = e
+            .import(&d.to_cdxml())
+            .unwrap_or_else(|k| panic!("{last}: {k}"));
+        assert_eq!(info.bond_display_left, 0);
+        assert_eq!(display_between(e.doc(), "N", "O"), want, "{last}");
+        let plain = (String::new(), String::new(), String::new());
+        assert_eq!(display_between(e.doc(), "C", "C"), plain, "{last}");
+        assert_eq!(display_between(e.doc(), "C", "N"), plain, "{last}");
+    }
+}
