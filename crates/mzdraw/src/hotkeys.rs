@@ -248,6 +248,25 @@ pub(crate) fn menu_cmds(target: Target) -> Vec<(String, String, Cmd)> {
     out
 }
 
+/// The group of the menu that holds the hover-key commands, and the item that does the last key command again: (id, text).
+pub const MENU_GROUP: (&str, &str) = ("hot.add", "Grow");
+pub const MENU_REPEAT: (&str, &str) = ("hot.repeat", "Repeat the last key command");
+
+/// Every item the hover-key commands add to the menus of an atom and of a bond, as (id, text): the group, the items of an atom,
+/// the items of a bond, Repeat. The page words an item from its catalog by the id (`draw2.ctx.<id>`); these are the texts the
+/// catalog must hold (a test compares them).
+pub fn menu_texts() -> Vec<(String, String)> {
+    let own = |p: (&str, &str)| (p.0.to_string(), p.1.to_string());
+    let mut out = vec![own(MENU_GROUP)];
+    out.extend(
+        (menu_cmds(Atom).into_iter())
+            .chain(menu_cmds(Bond))
+            .map(|(id, text, _)| (id, text)),
+    );
+    out.push(own(MENU_REPEAT));
+    out
+}
+
 impl Editor {
     /// The items the menu of an atom or of a bond adds for the hover-key commands: a group "Grow" (substituents, rings and
     /// chains on an atom; fused rings on a bond; no other item of these menus starts with G, so its letter reaches it), each item enabled when the key would act (`hot_check`), with its key; and
@@ -272,13 +291,8 @@ impl Editor {
             on_bonds == (target == Bond) && matches!(self.hot_check(cmd, id), Check::Go)
         });
         vec![
-            json!({"id": "hot.add", "label": "Grow", "enabled": true, "children": kids}),
-            item(
-                "hot.repeat",
-                "Repeat the last key command",
-                "G".into(),
-                again,
-            ),
+            json!({"id": MENU_GROUP.0, "label": MENU_GROUP.1, "enabled": true, "children": kids}),
+            item(MENU_REPEAT.0, MENU_REPEAT.1, "G".into(), again),
         ]
     }
 
