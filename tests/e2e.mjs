@@ -731,6 +731,32 @@ try {
     await tool(pg, "redo"); await want(pg, { atoms: 4 });
   });
 
+  await step("a saved document added again keeps its ids small: saved, cleared and added forty times with the mouse and the keyboard in turn, never refused, the ids as few as the first time", async () => {
+    await tool(pg, "clear");
+    await pg.fill("#d2-text", "CCO"); await pg.click("#d2-add"); await want(pg, { atoms: 3, bonds: 2 });
+    const spread = d => { const ids = [...d.atoms, ...d.bonds].map(x => x.id); return Math.max(...ids) - Math.min(...ids); };
+    eq(spread(JSON.parse(await pg.evaluate("window.MZDRAW.save('mzdraw')"))), 4);
+    for (let i = 0; i < 40; i++) {
+      const doc = await pg.evaluate("window.MZDRAW.save('mzdraw')");
+      await tool(pg, "clear"); await want(pg, { atoms: 0 });
+      await pg.fill("#d2-text", doc);
+      if (i % 2) { await pg.focus("#d2-add"); await pg.keyboard.press("Enter"); } else await pg.click("#d2-add");
+      await want(pg, { atoms: 3, bonds: 2 });                // never "That identifier is already in use, or too large."
+      eq(await pg.innerText("#d2-note"), "");
+    }
+    const last = JSON.parse(await pg.evaluate("window.MZDRAW.save('mzdraw')"));
+    eq(spread(last), 4);                                     // the five ids are still next to one another
+    assert(last.next < 1000, "the ids grow by a few per round, they do not double: next is " + last.next);
+    // the document added next to itself: the copy takes the next free ids
+    await pg.fill("#d2-text", JSON.stringify(last)); await pg.click("#d2-add"); await want(pg, { atoms: 6, bonds: 4 });
+    const both = JSON.parse(await pg.evaluate("window.MZDRAW.save('mzdraw')"));
+    eq(both.next, last.next + 5);
+    await tool(pg, "undo"); await want(pg, { atoms: 3 });  // still one undo step
+    // the drawing the next steps start from (the acetic acid of the step above)
+    await tool(pg, "clear"); await want(pg, { atoms: 0 });
+    await pg.fill("#d2-text", "CC(=O)O"); await pg.click("#d2-add"); await want(pg, { atoms: 4, bonds: 3 });
+  });
+
   await step("a SMILES file: lines read by the OpenSMILES file rules, the broken line named, typed into the field and added with the keyboard", async () => {
     await smilesFile(pg, async () => { await pg.focus("#d2-add"); await pg.keyboard.press("Enter"); });
   });
