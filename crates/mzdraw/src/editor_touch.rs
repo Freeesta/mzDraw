@@ -278,6 +278,9 @@ impl Editor {
                     return self.pointer_move(x, y, TOUCH);
                 }
                 if g.touches.len() < 2 {
+                    // the finger left over of a view gesture moves nothing, but where it is now is kept: a second finger that
+                    // lands again goes on from there, not from where this one was when the other lifted (the view would jump)
+                    g.touches[i] = (id, x, y);
                     return 0;
                 }
                 let before = pair(&g.touches);

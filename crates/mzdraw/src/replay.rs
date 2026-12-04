@@ -626,6 +626,18 @@ fn produce(
         let (x, y) = xy.ok_or("error.draw2.request")?;
         return Ok(e.context_menu(x, y));
     }
+    // `context-place:<x>,<y>,<off>,<w>,<h>,<win w>,<win h>`: where a menu of that size opened at that point of a window stands
+    // (`context::place`), as `[left, top, max height]`
+    if let Some(args) = out.strip_prefix("context-place:") {
+        let v: Vec<f64> = (args.split(','))
+            .map(|a| a.trim().parse().map_err(|_| "error.draw2.request"))
+            .collect::<Result<_, _>>()?;
+        let [x, y, off, w, h, win_w, win_h] = v[..] else {
+            return Err("error.draw2.request");
+        };
+        let (left, top, max) = crate::context::place(x, y, off, w, h, win_w, win_h);
+        return Ok(serde_json::json!([left, top, max]).to_string());
+    }
     // `context-state:<w>,<h>`: what the events left, as the page asks it after them: the flags each returned, the selection, where a
     // menu opened from the keyboard goes in a canvas of that size, the target of the menu there, and whether that menu is still
     // valid right after it was built and after the view moved
@@ -987,6 +999,9 @@ pub fn replay_carrying(
             })
             .collect()
     });
+    // what the last `core:align` found (not after a run that stopped: the numbers would be those of an earlier command, or none)
+    let core = (failed.is_none() && r.commands.iter().any(|c| c.0 == "core:align"))
+        .then_some(e.core_found);
     let mut outcome = Outcome {
         id: r
             .id
@@ -1008,6 +1023,7 @@ pub fn replay_carrying(
             .iter()
             .any(|c| c.0 == "grid")
             .then(|| e.grid_left.clone()),
+        core,
         expect,
     };
     if outcome.ok() {

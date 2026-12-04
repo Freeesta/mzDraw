@@ -199,6 +199,9 @@ pub struct Editor {
     pub(crate) orient_steps: Vec<crate::orient::Step>,
     /// The free objects the last `grid` left where they were (`grid::Plan::left`), for the result document.
     pub(crate) grid_left: Vec<u32>,
+    /// What the last `core:align` found, for the result document: the other structures that hold the core, how many of them it
+    /// turned, and in how many the core occurs more than once (`core_align::Aligned`).
+    pub(crate) core_found: (usize, usize, usize),
     /// The rows `tp:import` refused in its last run, `(line, key)` in line order (`failed.rows` of the result document); empty otherwise.
     pub(crate) failed_rows: Vec<(u32, String)>,
     pub view: View,
@@ -488,6 +491,7 @@ impl Default for Editor {
             move_here: false,
             orient_steps: Vec::new(),
             grid_left: Vec::new(),
+            core_found: (0, 0, 0),
             failed_rows: Vec::new(),
             ctx: Default::default(),
             proposal: None,
@@ -1183,7 +1187,15 @@ impl Editor {
         dx: f64,
         dy: f64,
     ) -> Result<Placed, &'static str> {
-        let base = self.doc().next - 1;
+        // the lowest id of the new part lands on the next free id (a part whose ids start above it keeps them): were the whole
+        // id of every atom added to the last id in use, a drawing saved and added again would double its ids each time, and a
+        // long session would end at the id limit with a refusal
+        let low = (new.atoms.iter().map(|a| a.id))
+            .chain(new.bonds.iter().map(|b| b.id))
+            .chain(new.objects.iter().map(|o| o.id))
+            .min()
+            .unwrap_or(1);
+        let base = self.doc().next.saturating_sub(low);
         let ops = place_ops(base, new, dx, dy);
         self.session.run(&ops).map_err(|e| e.key)?;
         Ok(Placed {

@@ -81,7 +81,9 @@ async function context(browser, opts, init = null, arg = undefined) {
   if (init) await ctx.addInitScript(init, arg);
   const pg = await ctx.newPage();
   pg.on("pageerror", e => errs.push(["pageerror", String(e)]));
-  pg.on("console", m => { if (m.type() === "error") errs.push(["console.error", m.text()]); });
+  // an error of the console, and the warning of the catalog for a text it does not hold (web/i18n.js): a page that asks for a
+  // missing text shows its key to the reader
+  pg.on("console", m => { if (m.type() === "error" || (m.type() === "warning" && m.text().startsWith("i18n: missing key"))) errs.push(["console." + m.type(), m.text()]); });
   pg.on("response", r => { if (r.status() >= 400) errs.push(["http " + r.status(), r.url()]); });
   pg.on("requestfailed", r => errs.push(["requestfailed", r.url()]));
   await pg.goto(base);
@@ -729,6 +731,32 @@ try {
     eq((await state(pg)).atoms, 4);                         // a refused text changes nothing
     await tool(pg, "undo"); await want(pg, { atoms: 0 });  // one import is one undo step
     await tool(pg, "redo"); await want(pg, { atoms: 4 });
+  });
+
+  await step("a saved document added again keeps its ids small: saved, cleared and added forty times with the mouse and the keyboard in turn, never refused, the ids as few as the first time", async () => {
+    await tool(pg, "clear");
+    await pg.fill("#d2-text", "CCO"); await pg.click("#d2-add"); await want(pg, { atoms: 3, bonds: 2 });
+    const spread = d => { const ids = [...d.atoms, ...d.bonds].map(x => x.id); return Math.max(...ids) - Math.min(...ids); };
+    eq(spread(JSON.parse(await pg.evaluate("window.MZDRAW.save('mzdraw')"))), 4);
+    for (let i = 0; i < 40; i++) {
+      const doc = await pg.evaluate("window.MZDRAW.save('mzdraw')");
+      await tool(pg, "clear"); await want(pg, { atoms: 0 });
+      await pg.fill("#d2-text", doc);
+      if (i % 2) { await pg.focus("#d2-add"); await pg.keyboard.press("Enter"); } else await pg.click("#d2-add");
+      await want(pg, { atoms: 3, bonds: 2 });                // never "That identifier is already in use, or too large."
+      eq(await pg.innerText("#d2-note"), "");
+    }
+    const last = JSON.parse(await pg.evaluate("window.MZDRAW.save('mzdraw')"));
+    eq(spread(last), 4);                                     // the five ids are still next to one another
+    assert(last.next < 1000, "the ids grow by a few per round, they do not double: next is " + last.next);
+    // the document added next to itself: the copy takes the next free ids
+    await pg.fill("#d2-text", JSON.stringify(last)); await pg.click("#d2-add"); await want(pg, { atoms: 6, bonds: 4 });
+    const both = JSON.parse(await pg.evaluate("window.MZDRAW.save('mzdraw')"));
+    eq(both.next, last.next + 5);
+    await tool(pg, "undo"); await want(pg, { atoms: 3 });  // still one undo step
+    // the drawing the next steps start from (the acetic acid of the step above)
+    await tool(pg, "clear"); await want(pg, { atoms: 0 });
+    await pg.fill("#d2-text", "CC(=O)O"); await pg.click("#d2-add"); await want(pg, { atoms: 4, bonds: 3 });
   });
 
   await step("a SMILES file: lines read by the OpenSMILES file rules, the broken line named, typed into the field and added with the keyboard", async () => {
@@ -1954,6 +1982,28 @@ try {
     await key("m"); eq(await pg.getAttribute(toggle, "aria-pressed"), "false");
     await pg.mouse.click(cx + 300, cy + 200); await want(pg, { selected: 0 });
   });
+  await step("the turn keys as a Mac types them: Option+[ and Option+] type curly quotes; the page sends the typed key and the physical key, and the selection turns by 15 degrees each way as with the US keys", async () => {
+    const atoms = async () => JSON.parse(await pg.evaluate("window.MZDRAW.save('mzdraw')")).atoms.flatMap(p => [p.x, p.y]);
+    const live = () => pg.innerText("#d2-live"), say = what => pg.evaluate(`I18N.t("draw2.announce.rotated", { what: ${JSON.stringify(what)} })`);
+    const near = (a, b, tol, what) => assert(a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < tol), `${what}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`);
+    // a key press as macOS reports it: the typed character, the physical code, Option held; true when the page did not cancel it
+    const press = (key, code, mods = {}) => pg.evaluate(([key, code, mods]) => document.getElementById("d2-canvas").dispatchEvent(new KeyboardEvent("keydown", { key, code, altKey: true, bubbles: true, cancelable: true, ...mods })), [key, code, mods]);
+    await tool(pg, "clear"); await tool(pg, "ring:6a"); await pg.mouse.click(cx, cy); await want(pg, { atoms: 6, bonds: 6 });
+    await tool(pg, "select"); await pg.focus("#d2-canvas"); await pg.keyboard.press("Control+a"); await want(pg, { selected: 12 });
+    const start = await atoms();
+    // the US keys, by the keyboard itself: where one turn each way ends
+    await pg.keyboard.press("Alt+["); const left = await atoms(); await pg.keyboard.press("Alt+]"); await pg.keyboard.press("Alt+]"); const right = await atoms();
+    await pg.keyboard.press("Alt+["); near(await atoms(), start, 5e-4, "back at the start");
+    // Option+[ types a left curly quote, Option+] a right one: the same turns, said the same way, and the key is taken (not left to the browser)
+    eq(await press("\u201c", "BracketLeft"), false); near(await atoms(), left, 5e-4, "Option+[ turns counter-clockwise");
+    eq(await live(), await say("15 counter-clockwise"));
+    eq(await press("\u2018", "BracketRight"), false); eq(await press("\u2018", "BracketRight"), false); near(await atoms(), right, 5e-4, "Option+] turns clockwise");
+    eq(await live(), await say("15 clockwise"));
+    eq(await press("\u201d", "BracketLeft", { shiftKey: true }), false); near(await atoms(), start, 5e-4, "with Shift (a closing quote) the key is still the turn key");
+    // the same characters without Option are not the turn keys: nothing moves
+    eq(await press("\u201c", "BracketLeft", { altKey: false }), true); near(await atoms(), start, 1e-9, "no Option, no turn");
+    await pg.keyboard.press("Escape");
+  });
   await step("display modes by touch: a finger opens the fields and chooses the words; the canvas, the SVG and the file follow", async () => {
     const pick = async (id, word) => { await pg.locator(`[id="d2-style-${id}"]`).selectOption(word); };
     pick.how = "touch";
@@ -2561,6 +2611,32 @@ try {
       for (const [type, x] of [["mouseMoved", cx - 200], ["mousePressed", cx - 200], ["mouseMoved", cx - 150], ["mouseMoved", cx - 200 + 3 * dx], ["mouseReleased", cx - 200 + 3 * dx]]) await pen(type, x, cy + 150);
       await want(pg, { atoms: 12, bonds: 9 });
       for (const [a, b] of [[8, 6], [3, 2], [0, 0]]) { await pg.keyboard.press("Control+z"); await want(pg, { atoms: a, bonds: b }); }
+    } finally { await t.ctx.close(); }
+  });
+  await step("tablet with touch: two fingers, one lifts, the other moves on alone and a second finger lands again: the view does not jump, a tap still lands on the atom", async () => {
+    // (a page of its own, the tap first, as above)
+    const t = await context(browser, { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const { pg, cx, cy } = t;
+    try {
+      const cdp = await t.ctx.newCDPSession(pg);
+      const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
+      await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 2, bonds: 1 });          // a bond from (cx, cy)
+      const doc = await pg.evaluate("window.MZDRAW.save('mzdraw')");
+      // two fingers below the drawing; the second lifts (touchEnd names the finger that ends), the first wanders 300 px away
+      await touch("touchStart", [[1, cx - 200, cy + 200]]);
+      await touch("touchStart", [[1, cx - 200, cy + 200], [2, cx - 100, cy + 200]]);
+      await touch("touchEnd", [[2, cx - 100, cy + 200]]);
+      await touch("touchMove", [[1, cx + 100, cy + 300]]);
+      // a second finger lands again beside it and both move 2 px down: the view goes 2 px down, and no further
+      await touch("touchStart", [[1, cx + 100, cy + 300], [3, cx + 200, cy + 300]]);
+      await touch("touchMove", [[1, cx + 100, cy + 302], [3, cx + 200, cy + 302]]);
+      await touch("touchEnd", []);
+      eq(await pg.evaluate("window.MZDRAW.save('mzdraw')"), doc);                         // a view gesture never edits
+      // the atom is still under (cx, cy): a finger with the eraser takes it
+      await tool(pg, "erase"); await want(pg, { tool: "erase" });
+      await touch("touchStart", [[1, cx, cy]]); await touch("touchEnd", []);
+      await want(pg, { atoms: 1, bonds: 0 });
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 2, bonds: 1 });
     } finally { await t.ctx.close(); }
   });
   await step("tablet with touch and a pen: a messy scheme is selected and laid out by the button, with a finger and with a pen, and each press is undone", async () => {
@@ -3606,6 +3682,40 @@ try {
     await worded(["hot.sprout.C", "hot.sprout.Br", "hot.sprout.O2", "hot.six", "hot.sixBenzene", "hot.chain.2", "hot.chain.4"]);
     await pg.keyboard.press("Enter"); await shown(pg, false); await want(pg, { atoms: 9, bonds: 9 });
   });
+  await step("a phone held upright (412x839 and 320x568) and on its side: the menu a finger opens stands beside the finger, never under it; the lift presses no item (nothing is deleted), the menu stays open, Grow unfolds inside the window and its item adds the oxygen", async () => {
+    for (const [w, h, name] of [[412, 839, "menu-beside-finger-phone"], [320, 568, ""], [863, 360, ""]]) {
+      // (a page of its own: the tap comes before the synthetic touch points)
+      const t = await context(browser, { viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+      const { pg, cx, cy } = t;
+      try {
+        const cdp = await t.ctx.newCDPSession(pg);
+        const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
+        // where the menu is, whether the finger's point is in it, whether it is inside the window
+        const menu = () => pg.evaluate(([x, y]) => {
+          const host = document.getElementById("d2-menu"), r = host?.firstElementChild?.getBoundingClientRect();
+          if (!host || host.hidden || !r) return null;
+          return { over: x >= r.left && x <= r.right && y >= r.top && y <= r.bottom, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight };
+        }, [cx, cy]);
+        await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 2, bonds: 1 });       // a bond from (cx, cy)
+        // a finger held on the atom: in the middle of a narrow page no side holds the menu
+        await touch("touchStart", [[1, cx, cy]]); await hold(pg, 700); await touch("touchEnd", []);
+        await until(pg, "!document.getElementById('d2-menu').hidden");
+        await frames(pg);
+        // the browser's click that follows the lift found no item under the finger: the menu is open, the atom is selected, nothing is gone
+        eq(await menu(), { over: false, inside: true });
+        await want(pg, { atoms: 2, bonds: 1, selected: 1 });
+        if (name) await shot(pg, name);
+        // the group unfolds: the menu is longer, still beside the finger and inside the window (it scrolls inside)
+        await pg.locator('[data-testid="d2-ctx-hot.add"]').scrollIntoViewIfNeeded(); await pg.tap('[data-testid="d2-ctx-hot.add"]');
+        await until(pg, "document.querySelector('[data-testid=\"d2-ctx-hot.add\"]').getAttribute('aria-expanded') === 'true'");
+        eq(await menu(), { over: false, inside: true });
+        await pg.locator('[data-testid="d2-ctx-hot.sprout.O2"]').scrollIntoViewIfNeeded(); await pg.tap('[data-testid="d2-ctx-hot.sprout.O2"]');
+        await want(pg, { atoms: 3, bonds: 2 });
+        eq(await pg.evaluate("window.MZDRAW.save('smiles')"), "C(C)=O");
+        await pg.keyboard.press("Control+z"); await want(pg, { atoms: 2, bonds: 1 });
+      } finally { await t.ctx.close(); }
+    }
+  });
   await step("stereo group menu (arch-std-12) by pen and touch: with everything selected a pen held still opens the menu of the selection and sets the group of the centre it holds; a finger held still opens it again and takes the group away", async () => {
     const cdp = await ctx.newCDPSession(pg);
     const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ id: 1, x, y })) });
@@ -4522,6 +4632,51 @@ try {
     for (const [f, v] of [[fS, "V"], [fB, "1"], [fA, "Shift+A"]]) { await pg.fill(f, v); await pg.press(f, "Tab"); await frames(pg); }
     eq([await T(S), await T(B), await T(A)], [s0, b0, a0]);
     await closePrefs();
+  });
+  await step("keys that are off are shown nowhere: with Single-key shortcuts off the menus, the help table and the tooltips show no key of one key and keep the chords with Ctrl or Alt; switched off by keyboard, seen with the mouse and the Menu key, switched on again by a finger; the keys come back as they were", async () => {
+    const T = tip => pg.evaluate(t => { const b = document.querySelector(`[data-tip="${t}"]`); return [b.title, b.getAttribute("aria-label")]; }, tip);
+    const H = id => pg.evaluate(t => document.querySelector(`[data-testid="${t}"] kbd`)?.textContent ?? null, id);
+    const K = id => pg.evaluate(sel => document.querySelector(sel)?.querySelector(".k")?.textContent ?? null, item(id));
+    const openPrefs = async () => { await pg.focus('[data-testid="d2-prefs"]'); await pg.keyboard.press("Enter"); await until(pg, `!document.getElementById("d2-fly-prefs").hidden`); };
+    const closePrefs = async () => { await pg.keyboard.press("Escape"); await until(pg, `document.getElementById("d2-fly-prefs").hidden`); };
+    await pg.evaluate("window.MZDRAW.set_style('mzlab')");
+    await ring(pg, cx, cy); await tool(pg, "select");
+    const S = "draw2.tool.select.title", D = "draw2.tool.duplicate.title", atom = await rightmost(pg);
+    const help = () => pg.evaluate("[...document.querySelectorAll('#d2-hotkeys kbd')].map(k => k.textContent)"), help0 = await help(), s0 = await T(S), d0 = await T(D);
+    eq([s0[0], d0[0], await H("d2-hot-bond-1"), await H("d2-hot-atom-alt-o")], ["Select and move (V)", "Duplicate the selection (Ctrl+D)", "1", "Alt+O"]);
+    // keyboard: the switch off by its focus and Space
+    await openPrefs(); await pg.focus("#d2-keys-single"); await pg.keyboard.press("Space"); await frames(pg);
+    eq(await pg.evaluate("window.MZDRAW.get('shortcuts.single_keys')"), "false");
+    await closePrefs();
+    // the tooltips and the names of the buttons: a key of one key is gone, a chord with Ctrl stays
+    eq(await T(S), ["Select and move", "Select and move"]); eq(await T(D), d0);
+    // the help table: a row of one key draws no key, a row with Alt is as it was
+    eq([await H("d2-hot-bond-1"), await H("d2-hot-bond-shift-w"), await H("d2-hot-atom-shift-6"), await H("d2-hot-atom-alt-o"), await H("d2-hot-atom-alt-2")], ["", "", "", "Alt+O", "Alt+2"]);
+    // mouse: the menu of an atom shows no key of one key and names none to assistive technology; the keys that are no shortcut of one key stay
+    await pg.mouse.click(...atom, { button: "right" }); await shown(pg);
+    eq([await K("atom.chg.plus"), await K("atom.chg.minus"), await K("atom.label"), await K("hot.repeat"), await K("edit.copy"), await K("edit.delete")], [null, null, null, null, "Ctrl+C", "Del"]);
+    eq(await pg.getAttribute(item("atom.label"), "aria-keyshortcuts"), null);
+    await shot(pg, "keys-off-shown-menu");
+    await pg.keyboard.press("Escape"); await shown(pg, false);
+    // what the menu no longer shows does nothing: the charge key over the atom
+    const before = await pg.evaluate("window.MZDRAW.save('mzdraw')");
+    await pg.focus("#d2-canvas"); await pg.mouse.move(...atom, { steps: 2 }); await pg.keyboard.press("+"); await frames(pg);
+    eq(await pg.evaluate("window.MZDRAW.save('mzdraw')"), before);
+    // keyboard: the Menu key on the focused atom shows the same
+    await pg.mouse.move(5, 5); await pg.focus("#d2-canvas"); await pg.keyboard.press("Home"); await until(pg, `${STATE}.focus === 1`);
+    await pg.keyboard.press("ContextMenu"); await shown(pg);
+    eq([await K("atom.chg.plus"), await K("atom.label"), await K("edit.copy")], [null, null, "Ctrl+C"]);
+    await pg.keyboard.press("Escape"); await shown(pg, false); await pg.keyboard.press("Escape");
+    // a finger: a tap on the switch turns the keys on again, and every key is shown as it was
+    await openPrefs(); await pg.locator("#d2-keys-single").scrollIntoViewIfNeeded(); await pg.touchscreen.tap(...await center(pg, "#d2-keys-single")); await frames(pg);
+    eq(await pg.evaluate("window.MZDRAW.get('shortcuts.single_keys')"), "true");
+    await closePrefs();
+    eq([await T(S), await T(D), await help()], [s0, d0, help0]);
+    await pg.mouse.click(...atom, { button: "right" }); await shown(pg);
+    eq([await K("atom.chg.plus"), await K("atom.label")], ["+", "L"]);
+    await pg.keyboard.press("Escape"); await shown(pg, false);
+    assert(!(await pg.evaluate("window.MZDRAW.save('settings')")).includes("shortcuts"), "the default keys write no section");
+    await tool(pg, "clear");
   });
   await step("preferences by keyboard: the gear in the File palette opens the panel without blocking the canvas, atom colours toggle to the golden pictures, Escape closes and gives the focus back; the panel is built from the schema", async () => {
     await pfOpenDoc();

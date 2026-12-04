@@ -8,7 +8,7 @@
 const ASK = 256;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
-/** @param {{ed: any, t: (key: string, params?: any) => string, cv: HTMLCanvasElement, after: (flags: number) => number,
+/** @param {{ed: any, t: (key: string, params?: any) => string, has: (key: string) => boolean, cv: HTMLCanvasElement, after: (flags: number) => number,
  *   say: (text: string) => void, pick: (palette: string, field: string) => void, saveDefault: () => any, copyPng: () => Promise<void>}} h */
 export function contextMenu(h) {
   const { ed, t, cv } = h, host = $("d2-menu");
@@ -16,8 +16,9 @@ export function contextMenu(h) {
   /** where the menu was opened, in the window, and how far from the point it stands @type {{x: number, y: number, off: number} | null} */
   let at = null;
 
-  /** the text of an item: the catalog by its id, else the module's own label @param {{id: string, label: string}} item */
-  const label = item => { const k = `draw2.ctx.${item.id}`, v = t(k); return v && v !== k ? v : item.label; };
+  /** the text of an item: the catalog by its id, else the module's own label (the module alone words the chemical symbols, the adducts
+   * and the numbered stereo groups: the catalog is asked whether it has the line, not for a line it does not hold) @param {{id: string, label: string}} item */
+  const label = item => { const k = `draw2.ctx.${item.id}`; return h.has(k) ? t(k) : item.label; };
 
   /** the buttons that can be reached by the keyboard: enabled, and not inside a group that is folded */
   const reach = () => /** @type {HTMLElement[]} */ ([...host.querySelectorAll("button:not([aria-disabled='true'])")]).filter(b => !b.closest("[hidden]"));
@@ -81,15 +82,15 @@ export function contextMenu(h) {
     (byKey ? reach()[0] || root : root).focus({ preventScroll: true });
   }
 
-  /** puts the menu beside the point it was opened at, inside the window: left of the point when it does not fit on the right, above it
-   * (or as high as the window allows) when it does not fit below; called again when a group opens or folds and the menu changes size */
+  /** puts the menu where the module says (`context_place`: beside the point it was opened at and never over it, inside the window, cut
+   * to the room and scrolling inside where a narrow window leaves no side free); called again when a group opens or folds and the
+   * menu changes size. The page only measures the menu (uncut) and the window */
   function place() {
-    if (!at) return;
-    const box = host.firstElementChild?.getBoundingClientRect();
-    if (!box) return;
-    let left = at.x + at.off, top = at.y + at.off;
-    if (left + box.width > innerWidth - 4) left = Math.max(4, at.x - at.off - box.width);
-    if (top + box.height > innerHeight - 4) top = Math.max(4, Math.min(at.y - at.off - box.height, innerHeight - 4 - box.height));
+    const root = /** @type {HTMLElement | null} */ (host.firstElementChild);
+    if (!at || !root) return;
+    root.style.maxHeight = "";
+    const box = root.getBoundingClientRect(), [left, top, max] = ed.context_place(at.x, at.y, at.off, box.width, box.height, innerWidth, innerHeight);
+    if (max) root.style.maxHeight = max + "px";
     Object.assign(host.style, { left: left + "px", top: top + "px" });
   }
 

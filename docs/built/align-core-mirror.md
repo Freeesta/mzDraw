@@ -1,0 +1,19 @@
+# `core:align` with `"mirror": true`: a structure drawn as the mirror image is flipped to the core, built
+
+(`crates/mzdraw/src/core_align.rs` `turn`; the argument in `commands.rs` `core_args`; the schema row. Follow-up of `docs/built/align-core.md`, which listed a mirror under "Not built".)
+
+**Command.** `core:align` takes one more argument in both of its forms: `{"atoms":[ID,...],"mirror":true}` or `{"template":TEXT,"mirror":true}`. `"mirror":false` is the same as leaving it out; anything but a boolean is `error.draw2.request`. The request route only: the button of the page runs the command without it.
+
+- With `mirror` each occurrence of the core is fitted twice in every way the core lies on itself: turned, and flipped (mirrored top to bottom about the centre of its matched atoms) then turned. The best fit is used; of fits equally good within the rounding of the places the one that is no flip, then the smallest turn. So a core that is its own mirror image (a ring, a carboxyl group) never flips a structure, and the command with `mirror` gives the bytes of the command without it wherever no flip fits better.
+- A flipped structure is flipped as a whole about the centre of its matched atoms and stays where it is. A flip alone would turn every centre drawn with wedges into the other configuration: the wedges that start at a centre whose neighbours now go round the other way are turned over (solid to hashed and back, `bond.set`), as a clean-up does, so each structure is the compound it was. Double bonds keep their side (a mirror keeps cis and trans).
+- One undo step: `atoms.xy` with the atoms that move, then one `bond.set` per wedge turned over; undone exactly. No new operation, so the property test of the operations covers the inverse. The stereo guard has nothing to say (nothing changed configuration).
+- The live line: `draw2.say.coreAlignedMirrored` with the structures that moved and, of them, the flipped ones ("2, 1"). When structures were flipped, a core that occurred more than once is not said.
+- CLI route (rule 15): the command of a replay request; its log is `atoms.xy` and `bond.set`, both read by the pinned engine of mzLab.
+
+**Tests.** `crates/mzdraw/tests/core_align.rs`, three tests added: a copy drawn as the mirror image (flipped by hand, turned by 40 degrees) is only turned without `mirror` and with `mirror` false (the same bytes), and with `mirror` lies exactly as the reference, where it stood, every bond as long, the reference in place, one step, exact undo and redo, the log replaying, a second run adding no step; alanine drawn as the mirror image: flipped, its wedge turned over, the SMILES of the drawing the same before and after, one undo step for places and wedge; the three acids with `mirror` give the bytes without it, a template takes `mirror`, the request route equals the editor, three values of `mirror` that are no boolean refused with nothing changed. Golden `tests/data/log/core-align.json`: three cases and two refusals appended (re-blessed by the command, nothing recorded before changed); the schema row of `core:align` in `tests/data/log/edit-schema.json` and `docs/mzdraw.md` says the argument. wasm == native in `tests/parity.mjs`. e2e: unchanged (no change of the page but one new text of the live line).
+
+**Not built.**
+- A button or a field on the page for `mirror` (as for the template form, it is the request route's).
+- `draw-result/1` still has no field for what a command said, so a request does not learn from the result that a structure was flipped (the log shows it: a `bond.set` after the `atoms.xy`, or places that no turn gives).
+- A structure with a centre whose wedge starts at a neighbour (the wide end at the centre) is flipped like any other; such wedges act on their narrow end only and are turned over when that end is a centre that changed.
+- Laying a structure out again on the exact coordinates of a template (still open in `align-core.md`).

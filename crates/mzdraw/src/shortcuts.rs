@@ -209,6 +209,15 @@ pub fn key_name(key: &str, code: &str, mods: u32, symbols: bool) -> (String, u32
         }
         return (d.to_string(), mods);
     }
+    // the two bracket keys with Alt (the turn keys): Option on a Mac types a curly quote there, so the physical key says which
+    // bracket it is, as it does for the letters; a bracket or a brace the layout did type is kept as typed
+    if mods & ALT != 0 && !matches!(key, "[" | "]" | "{" | "}") {
+        match code {
+            "BracketLeft" => return ("[".to_string(), mods),
+            "BracketRight" => return ("]".to_string(), mods),
+            _ => {}
+        }
+    }
     match code.strip_prefix("Key") {
         Some(l) if mods & ALT != 0 && l.len() == 1 && l.as_bytes()[0].is_ascii_uppercase() => {
             (l.to_ascii_lowercase(), mods)
@@ -421,6 +430,22 @@ impl Shortcuts {
         out
     }
 
+    /// The chords that reach a command now AND act: `chords`, less the shortcuts of one key (no Ctrl, no Alt) while they are
+    /// off. What a menu, the help and a tooltip show as the key of a command; the fields of the Keys part and `json` keep
+    /// `chords`, the chords as they are set.
+    pub fn live(&self, cmd: &Command) -> Vec<String> {
+        let mut out = self.chords(cmd);
+        if !self.single_keys {
+            out.retain(|t| parse_chord(t).is_some_and(|(_, m)| m & (CTRL | ALT) != 0));
+        }
+        out
+    }
+
+    /// Whether the settings leave every key as the table has it: no map, and the shortcuts of one key on.
+    fn untouched(&self) -> bool {
+        self.map.is_empty() && self.single_keys
+    }
+
     /// One setting, as `--set shortcuts.<key>=<value>` gives it: `single_keys` takes `true` or `false` (`on`, `off`);
     /// `map.<chord>` takes a command id, the empty text (the chord does nothing) or `default` (the chord goes back to what it
     /// does without a map). The same refusals as `read`; a refusal changes nothing.
@@ -546,30 +571,43 @@ impl Shortcuts {
     }
 
     /// The chords that reach, now, the command whose default chord is the text `key` (`Shift+W`, `1`, `+`, `Alt+O`: as the menus
-    /// and the help write a key). `None` when `key` is the default chord of no command (`Del`, `Ctrl+C`: not a key of the map),
-    /// and when the map says nothing about that command: the text then stands as it is written.
+    /// and the help write a key), as `live` gives them: a shortcut of one key is none of them while those are off. `None` when
+    /// `key` is the default chord of no command (`Del`, `Ctrl+C`: not a key of the map), and when the settings say nothing
+    /// about that command: the text then stands as it is written.
     pub fn moved(&self, key: &str) -> Option<Vec<String>> {
-        if self.map.is_empty() {
+        self.moved_typed(key, false)
+    }
+
+    /// `moved` for the menu of the atom that has the keyboard focus (`typed`): the letter of an element is the text typed into
+    /// that atom and stays on while the shortcuts of one key are off (`resolve`), so it is still shown there.
+    fn moved_typed(&self, key: &str, typed: bool) -> Option<Vec<String>> {
+        if self.untouched() {
             return None;
         }
         let (k, m) = parse_chord(key)?;
         let cmd = default_of(&k, m)?;
-        let now = self.chords(cmd);
+        let now = if typed && cmd.id.starts_with("element.") {
+            self.chords(cmd)
+        } else {
+            self.live(cmd)
+        };
         let defaults = Shortcuts::default().chords(cmd);
         (now != defaults).then_some(now)
     }
 
-    /// Rewrites the `key` of every item of a menu (and of its `children`) that the map moved: the first chord that reaches the
-    /// command now, or no `key` at all when the command has none. Items whose key the map does not touch stay byte for byte.
-    pub fn relabel(&self, items: &mut [Value]) {
-        if self.map.is_empty() {
+    /// Rewrites the `key` of every item of a menu (and of its `children`) that the settings changed: the first chord that
+    /// reaches the command now, or no `key` at all when the command has none (a key the map took away, a shortcut of one key
+    /// while those are off). Items whose key the settings do not touch stay byte for byte. `typed`: the menu is of the atom
+    /// that has the keyboard focus, where the letter of an element stays on.
+    pub fn relabel(&self, items: &mut [Value], typed: bool) {
+        if self.untouched() {
             return;
         }
         for item in items {
             let moved = item
                 .get("key")
                 .and_then(Value::as_str)
-                .and_then(|k| self.moved(k));
+                .and_then(|k| self.moved_typed(k, typed));
             if let (Some(now), Some(o)) = (moved, item.as_object_mut()) {
                 match now.first() {
                     Some(chord) => o.insert("key".into(), Value::from(chord.as_str())),
@@ -577,17 +615,17 @@ impl Shortcuts {
                 };
             }
             if let Some(kids) = item.get_mut("children").and_then(Value::as_array_mut) {
-                self.relabel(kids);
+                self.relabel(kids, typed);
             }
         }
     }
 
-    /// A tooltip (the title of a button) with the keys the map moved: each part in parentheses that is the default chord of a
-    /// command the map changed (`Select and move (V)`) says the chords that reach the command now, with a comma between them, or
-    /// is left out (with the space before it) when the command has no key. Anything else, and every text when the map is empty,
-    /// stays as written.
+    /// A tooltip (the title of a button) with the keys the settings changed: each part in parentheses that is the default chord
+    /// of a command whose keys changed (`Select and move (V)`) says the chords that reach the command now, with a comma between
+    /// them, or is left out (with the space before it) when the command has no key (a shortcut of one key while those are off
+    /// is no key). Anything else, and every text when the settings leave the keys alone, stays as written.
     pub fn retitle(&self, text: &str) -> String {
-        if self.map.is_empty() {
+        if self.untouched() {
             return text.to_string();
         }
         let mut out = String::with_capacity(text.len());
@@ -685,6 +723,43 @@ mod key_name_tests {
         assert_eq!(key_name("µ", "KeyM", ALT, true), ("m".to_string(), ALT));
         assert_eq!(key_name("m", "KeyM", 0, true), ("m".to_string(), 0));
         assert_eq!(key_name("M", "KeyM", SHIFT, true), ("M".to_string(), SHIFT));
+    }
+
+    #[test]
+    fn the_bracket_keys_with_alt_are_the_physical_keys() {
+        // a Mac: Option+[ types a left curly quote, Option+] a right one, with Shift the closing ones
+        for (typed, code, name) in [
+            ("\u{201c}", "BracketLeft", "["),
+            ("\u{2018}", "BracketRight", "]"),
+        ] {
+            assert_eq!(key_name(typed, code, ALT, false), (name.to_string(), ALT));
+        }
+        assert_eq!(
+            key_name("\u{201d}", "BracketLeft", ALT | SHIFT, false),
+            ("[".to_string(), ALT | SHIFT)
+        );
+        // a bracket or a brace the layout typed is kept (an Italian Mac types `[` with Option on that key; a layout may type `]` there)
+        assert_eq!(
+            key_name("[", "BracketLeft", ALT, false),
+            ("[".to_string(), ALT)
+        );
+        assert_eq!(
+            key_name("]", "BracketLeft", ALT, false),
+            ("]".to_string(), ALT)
+        );
+        assert_eq!(
+            key_name("{", "BracketLeft", ALT | SHIFT, false),
+            ("{".to_string(), ALT | SHIFT)
+        );
+        // without Alt the key is what it types (the step field and the proposal read `[` and `]`), and Ctrl keeps the typed key
+        assert_eq!(
+            key_name("\u{e8}", "BracketLeft", 0, false),
+            ("\u{e8}".to_string(), 0)
+        );
+        assert_eq!(
+            key_name("\u{201c}", "BracketLeft", ALT | CTRL, false),
+            ("\u{201c}".to_string(), ALT | CTRL)
+        );
     }
 
     #[test]

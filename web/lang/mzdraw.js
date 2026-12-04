@@ -624,6 +624,7 @@ I18N.add("en", {
   "draw2.say.cleanedWedges": "Cleaned up: atoms moved and wedges turned over to keep the configuration ({what}).",
   "draw2.say.cleanedCut": "Cleaned up: {what} atoms moved. The layout stopped at its work limit: some atoms may still overlap.",
   "draw2.say.coreAligned": "Structures turned to the core: {what}.",
+  "draw2.say.coreAlignedMirrored": "Structures turned to the core, and structures flipped to it (their wedges turned over to keep each configuration): {what}.",
   "draw2.say.coreAlignedSeveral": "Structures turned to the core, and structures in which the core occurs more than once (the occurrence that fits best was used): {what}.",
   "draw2.say.cleanSame": "Already clean: nothing changed.",
   "draw2.say.arrangedSame": "Already arranged that way: nothing changed.",
