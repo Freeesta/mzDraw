@@ -6285,6 +6285,23 @@ try {
       eq(await pg.locator("#d2-hotkeys tr").count(), table.length);
       assert((await pg.locator("#d2-hotkeys tr").evaluateAll(r => r.map(x => x.textContent))).some(t => t.startsWith("Shift+W")), "Shift+W is in the help");
     });
+    await step("the quick find keys of Firefox (' and /) are kept from the browser on the drawing: the module says so and the page cancels them, the drawing does not change; typed in a field they are still text", async () => {
+      await draw();
+      const before = await doc();
+      await pg.evaluate(() => { const w = /** @type {any} */ (window); w.__qf = []; w.__qfOn = e => w.__qf.push([e.key, e.defaultPrevented]); document.addEventListener("keydown", w.__qfOn); });
+      await pg.focus("#d2-canvas");
+      await pg.keyboard.press("'"); await pg.keyboard.press("/"); await pg.keyboard.press("?");
+      eq(await pg.evaluate("window.__qf"), [["'", true], ["/", true], ["?", false]]);       // (? is no find key: the browser keeps it)
+      eq(await doc(), before); eq(await pg.evaluate("document.activeElement.id"), "d2-canvas");
+      // a field keeps the two characters: they are typed
+      await reveal(pg, "#d2-text-tool"); await pg.focus("#d2-text-tool"); await pg.evaluate("window.__qf.length = 0");
+      await pg.keyboard.type("a'/");
+      eq(await pg.evaluate("window.__qf"), [["a", false], ["'", false], ["/", false]]);
+      eq(await pg.inputValue("#d2-text-tool"), "a'/");
+      await pg.fill("#d2-text-tool", ""); await pg.keyboard.press("Escape");
+      await pg.evaluate(() => { const w = /** @type {any} */ (window); document.removeEventListener("keydown", w.__qfOn); delete w.__qf; delete w.__qfOn; });
+      eq(await doc(), before);
+    });
     await step("hover keys on other layouts: the page sends the typed key and the physical key, Rust decides; over a bond the AZERTY digit row (& é \") gives 1 2 3, the digit typed with Shift too; over an atom Shift+6 typed ^, Shift+0 typed = (Italian) and Alt+3 typed with a symbol work; the US keys keep working", async () => {
       await draw();
       const first = await doc();
