@@ -5703,6 +5703,41 @@ try {
     }
     const rows = tp9Gold["tptable-csv"].trim().split("\n"); eq([rows.length, rows[0].split(",").length], [14, 16]);
   });
+  await step("TP table as JSON is read back: the file saved from the Save list by the mouse is opened again with the file button, put in the Add field by keyboard and opened by a tap; each time the table is the golden again and the page says a table was read", async () => {
+    const table = async how => {
+      await until(pg, `${STATE}.atoms > 0`);
+      eq(await pg.evaluate("window.MZDRAW.save('tptable')"), tp9Gold.tptable, how + ": the JSON of the table is the golden again");
+      eq(await pg.evaluate("window.MZDRAW.save('tptable-csv')"), tp9Gold["tptable-csv"], how + ": and so is the CSV");
+      assert((await pg.innerText("#d2-note")).includes(await pg.evaluate("I18N.t('draw2.import.tpTableIgnored', { n: 7 })")), how + ": the page says the computed columns were not read: " + await pg.innerText("#d2-note"));
+    };
+    // mouse: the JSON entry of the Save list, then the file button with that file
+    await reveal(pg, "#d2-ex-tptable");
+    const [dl] = await Promise.all([pg.waitForEvent("download"), pg.click("#d2-ex-tptable")]);
+    const file = readFileSync(await dl.path(), "utf8"); eq(file, tp9Gold.tptable);
+    await tool(pg, "clear"); await want(pg, { atoms: 0 });
+    await reveal(pg, '[data-testid="d2-open"]');
+    let [chooser] = await Promise.all([pg.waitForEvent("filechooser"), pg.click('[data-testid="d2-open"]')]);
+    await chooser.setFiles({ name: dl.suggestedFilename(), mimeType: "application/json", buffer: Buffer.from(file) });
+    await table("mouse");
+    await tool(pg, "undo"); await want(pg, { atoms: 0 });  // one undo step
+    await tool(pg, "redo"); await until(pg, `${STATE}.atoms > 0`);
+    // keyboard: the text of the file in the Add field, Enter on Add
+    await tool(pg, "clear"); await want(pg, { atoms: 0 });
+    await pg.fill("#d2-text", file); await pg.focus("#d2-add"); await pg.keyboard.press("Enter");
+    await table("keyboard");
+    // touch: the file button tapped
+    await tool(pg, "clear"); await want(pg, { atoms: 0 });
+    await reveal(pg, '[data-testid="d2-open"]');
+    const ob = await pg.locator('[data-testid="d2-open"]').boundingBox();
+    [chooser] = await Promise.all([pg.waitForEvent("filechooser"), pg.touchscreen.tap(ob.x + ob.width / 2, ob.y + ob.height / 2)]);
+    await chooser.setFiles({ name: "drawing.tptable.json", mimeType: "application/json", buffer: Buffer.from(file) });
+    await table("touch");
+    // a table that names a column it does not have is refused in words and adds nothing
+    await tool(pg, "clear"); await want(pg, { atoms: 0 });
+    await pg.fill("#d2-text", JSON.stringify({ format: "tptable/1", columns: ["tp_id", "smiles", "colour"], rows: [] })); await pg.click("#d2-add");
+    await until(pg, "document.querySelector('#d2-note').textContent.length > 0");
+    eq(await pg.innerText("#d2-note"), await pg.evaluate("I18N.t('error.draw2.tpHeader')")); eq((await state(pg)).atoms, 0);
+  });
   // tp-reaction-type: the reaction of an edge of a model stands before the label of its arrow and is the last column of the TP table; the downloads are the
   // goldens of tests/data/log/tp-reaction.json (masses of the engine of the bridge), by keyboard, by touch and by a pen
   await step("reaction type: a model whose edges name their reaction is added by keyboard, the arrows say it; the TP table (CSV by keyboard and by a tap, JSON by a pen) has it as its last column and is the golden; the check reads it", async () => {
