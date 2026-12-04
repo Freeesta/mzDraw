@@ -489,10 +489,11 @@ pub(crate) fn assemble(
 pub(crate) fn settle_hydrogens(d: &mut Document, counts: &[(usize, u8)]) {
     let shown = d.all_hydrogens();
     for (i, h) in counts {
-        if let (Some(a), Some(s)) = (d.atoms.get_mut(*i), shown.get(*i)) {
-            if a.lab.is_empty() && *s != u32::from(*h) {
-                a.h = Some(*h);
-            }
+        if let (Some(a), Some(s)) = (d.atoms.get_mut(*i), shown.get(*i))
+            && a.lab.is_empty()
+            && *s != u32::from(*h)
+        {
+            a.h = Some(*h);
         }
     }
 }
