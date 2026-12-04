@@ -961,6 +961,7 @@ mod tests {
                 "style.carbon_labels" => "terminal",
                 "style.hydrogens" => "all",
                 "style.hash_style" => "lines",
+                "shortcuts.single_keys" => "false",
                 _ => "",
             }
             .to_string()
