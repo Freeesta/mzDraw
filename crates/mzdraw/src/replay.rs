@@ -12,6 +12,10 @@ pub use crate::refusal::ReplayError;
 struct Request {
     /// `diff`: two documents; the answer is the patch from the first to the second and its hunks (`diff::json`). The request stands alone.
     diff: Option<(crate::doc::Document, crate::doc::Document)>,
+    /// `open`: a saved `mzdraw/1` document opened in place of the empty drawing, as the page opens one (`Editor::open`): the same
+    /// bytes, the ids, the counter of the ids and the fields this version does not know included, and nothing in the log. Read
+    /// before `import`, which is added to it.
+    open: Option<String>,
     /// A structure text to start from: `mzdraw/1` JSON, a molfile or a SMILES.
     import: Option<String>,
     /// The bytes of a file to start from, in base64 (RFC 4648, padding optional, blanks ignored): a binary CDX file, or a PNG or a PDF
@@ -98,11 +102,12 @@ enum Event {
 }
 
 /// The fields of a request. A field outside this list is refused (`error.draw2.requestField`); `engines` belongs to the glue door.
-pub(crate) const FIELDS: [&str; 24] = [
+pub(crate) const FIELDS: [&str; 25] = [
     "keys",
     "propose",
     "accept",
     "diff",
+    "open",
     "import",
     "import_base64",
     "style",
@@ -480,6 +485,7 @@ impl Request {
             dry_run: flag("dry_run")?,
             expect: v.get("expect").map_or(Ok(Vec::new()), read_expect)?,
             id,
+            open: text_of("open")?,
             import: text_of("import")?,
             import_base64,
             paste: text_of("paste")?,
@@ -667,7 +673,7 @@ fn produce(
     e.save(out)
 }
 
-/// Runs a request `{"import", "import_base64", "style", "set", "log", "out", "report", "dry_run", "expect", "id"}`; the error is an i18n key and the
+/// Runs a request `{"open", "import", "import_base64", "style", "set", "log", "out", "report", "dry_run", "expect", "id"}`; the error is an i18n key and the
 /// id it is about. Without `report`, `dry_run` and `expect` the answer is the bare output; with one of them it is `draw-result/1`.
 pub fn replay(request: &str) -> Result<String, OpError> {
     replay_at(request, 0).map(|r| r.text).map_err(|e| e.err)
@@ -739,6 +745,9 @@ pub fn replay_carrying(
     };
     // the notes of the import, as the page shows them: the start text, then the file
     let mut notes: Vec<(&'static str, usize)> = Vec::new();
+    if let Some(text) = &r.open {
+        e.open(text).map_err(fail)?;
+    }
     // each start is a step named as the page names an import, so that the first operation of the log names only its own step
     if let Some(text) = &r.import {
         notes.extend(e.import(text).map_err(fail)?.notes());
