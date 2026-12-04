@@ -171,7 +171,8 @@ const SIGNS: [(&str, &str); 6] = [
 /// The key and the modifiers a press stands for, from what the layout typed (`key`) and the physical key (`code`, the name the browser gives:
 /// `Digit1`, `KeyM`; empty for a field that keeps the typed character). The typed key is kept, except where a layout types
 /// something else than the table's key on the key the table means:
-/// - Ctrl or Command: the typed key.
+/// - Ctrl or Command: the typed key. With Alt too, a sign of `SIGNS` typed on a key that is not the sign's own key (`own_key`)
+///   was typed with AltGr, which some systems report as Ctrl with Alt: it is the plain sign, and the two modifiers are dropped.
 /// - A digit key (`Digit0`-`Digit9`) with Alt: the physical digit (Alt types a symbol on some layouts).
 /// - A digit key with Shift: the typed key when it is a digit on a layout whose digit row types symbols (`symbols`, AZERTY: it is
 ///   the digit, and the Shift is dropped; a layout is taken to be one only after a digit key alone typed a symbol) or a sign of `SIGNS` (`=` with Shift+0 on Italian and German layouts); otherwise the physical digit (`Shift+6`
@@ -182,7 +183,14 @@ const SIGNS: [(&str, &str); 6] = [
 /// - Anything else: the typed key.
 pub fn key_name(key: &str, code: &str, mods: u32, symbols: bool) -> (String, u32) {
     if mods & CTRL != 0 {
-        return (key.to_string(), mods);
+        // AltGr reaches a page as Ctrl with Alt on some systems: a sign typed with it on a key that is not the sign's own is
+        // the plain sign (the backslash of German, French and Spanish keyboards), not a chord with Ctrl and Alt
+        let altgr = mods & ALT != 0
+            && !code.is_empty()
+            && SIGNS.iter().any(|s| s.0 == key)
+            && !own_key(key, code);
+        let held = if altgr { CTRL | ALT } else { 0 };
+        return (key.to_string(), mods & !held);
     }
     if let Some(d) = code
         .strip_prefix("Digit")
@@ -216,6 +224,28 @@ pub fn key_name(key: &str, code: &str, mods: u32, symbols: bool) -> (String, u32
         }
         _ => (key.to_string(), mods),
     }
+}
+
+/// Whether the physical key `code` is the key that types the sign `key` without AltGr on a US layout: there a press with Ctrl
+/// and Alt is a chord of those modifiers, not a sign typed with AltGr.
+fn own_key(key: &str, code: &str) -> bool {
+    matches!(
+        (key, code),
+        ("\\", "Backslash")
+            | ("+" | "=", "Equal")
+            | ("+", "NumpadAdd")
+            | ("-", "Minus" | "NumpadSubtract")
+            | (",", "Comma" | "NumpadComma")
+            | (".", "Period" | "NumpadDecimal")
+    )
+}
+
+/// Whether a key pressed on the drawing is one a browser takes for itself when the page lets it through: `'` and `/` open the
+/// quick find of Firefox, which then has the keyboard, and the keys typed next go to its field and not to the drawing. The drawing
+/// has no use of its own for the two keys; the page keeps them from the browser (`key` of the bridge says so with `HANDLED`).
+/// Not with Ctrl or Alt (those chords are the browser's or the key map's), and not in a field, where the two characters are text.
+pub fn browser_find_key(key: &str, mods: u32) -> bool {
+    mods & (CTRL | ALT) == 0 && matches!(key, "'" | "/")
 }
 
 /// What a press shows of the layout: `Some(true)` when a digit key pressed alone typed a symbol or a letter (a digit row of
@@ -753,6 +783,21 @@ mod key_name_tests {
     }
 
     #[test]
+    fn the_quick_find_keys_of_a_browser_are_kept_from_it_on_the_drawing() {
+        assert!(browser_find_key("'", 0));
+        assert!(browser_find_key("/", 0));
+        assert!(
+            browser_find_key("/", SHIFT),
+            "a layout that types / with Shift"
+        );
+        assert!(!browser_find_key("/", CTRL));
+        assert!(!browser_find_key("'", ALT));
+        for other in ["a", "1", "?", "Enter", " ", "F3", ""] {
+            assert!(!browser_find_key(other, 0), "{other}");
+        }
+    }
+
+    #[test]
     fn ctrl_and_the_fields_keep_the_typed_key() {
         assert_eq!(key_name("z", "KeyZ", CTRL, true), ("z".to_string(), CTRL));
         assert_eq!(key_name("&", "Digit1", CTRL, true), ("&".to_string(), CTRL));
@@ -774,6 +819,49 @@ mod key_name_tests {
             ("a".to_string(), 0),
             "a code that names no digit key"
         );
+    }
+
+    #[test]
+    fn a_sign_typed_with_altgr_is_the_plain_sign() {
+        let ca = CTRL | ALT;
+        // the backslash of a German keyboard (AltGr and the key right of 0), of AZERTY (AltGr+8), of a Spanish one (AltGr and
+        // the key left of 1): Windows reports AltGr as Ctrl with Alt
+        for code in ["Minus", "Digit8", "Backquote", "IntlBackslash"] {
+            for symbols in [false, true] {
+                assert_eq!(
+                    key_name("\\", code, ca, symbols),
+                    ("\\".to_string(), 0),
+                    "{code}"
+                );
+            }
+        }
+        assert_eq!(key_name("=", "Digit0", ca, false), ("=".to_string(), 0));
+        assert_eq!(
+            key_name("+", "Digit1", ca | SHIFT, false),
+            ("+".to_string(), SHIFT),
+            "Shift stays: the sign says it"
+        );
+        // on the sign's own key Ctrl with Alt is a chord of the key map, as it was
+        for (key, code) in [
+            ("\\", "Backslash"),
+            ("=", "Equal"),
+            ("+", "Equal"),
+            ("+", "NumpadAdd"),
+            ("-", "Minus"),
+            (",", "Comma"),
+            (".", "Period"),
+        ] {
+            assert_eq!(key_name(key, code, ca, false), (key.to_string(), ca));
+        }
+        // what is no sign of the table, a press without a physical key (a text field) and Ctrl alone are as they were
+        assert_eq!(key_name("@", "KeyQ", ca, false), ("@".to_string(), ca));
+        assert_eq!(key_name("[", "Digit8", ca, false), ("[".to_string(), ca));
+        assert_eq!(key_name("\\", "", ca, false), ("\\".to_string(), ca));
+        assert_eq!(
+            key_name("\\", "Minus", CTRL, false),
+            ("\\".to_string(), CTRL)
+        );
+        assert_eq!(key_name("h", "KeyH", ca, false), ("h".to_string(), ca));
     }
 
     #[test]
