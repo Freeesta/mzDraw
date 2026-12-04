@@ -33,7 +33,7 @@ The binary CDX reader ignores colours as before. MRV is not written by this prog
 
 ## CLI route (rules 10 and 15)
 
-The operation is `draw_edit/1`: `{"op":"colour","atoms":[1,2],"bonds":[5],"col":"#d00000"}` in the `log` of a replay request (`mzlab-cli mol draw`), `{"op":"colour",...,"col":""}` for automatic; `out` `svg`, `pdf`, `cdxml`, `mzdraw` give the coloured file; `out` `loss:ket` and `report` give what a format left out. `out: "schema"` lists the row. The page's log of a colour click replayed natively gives the same bytes (`tests/data/log/colour.json`: seven cases, two results, two losses, four refusals; held wasm == native by `tests/parity.mjs`). `diff::diff` says a changed colour with the same operation, and paste, duplicate and the clipboard carry it.
+The operation is `draw_edit/1`: `{"op":"colour","atoms":[1,2],"bonds":[5],"col":"#d00000"}` in the `log` of a replay request (`examples/replay.rs`), `{"op":"colour",...,"col":""}` for automatic; `out` `svg`, `pdf`, `cdxml`, `mzdraw` give the coloured file; `out` `loss:ket` and `report` give what a format left out. `out: "schema"` lists the row. The page's log of a colour click replayed natively gives the same bytes (`tests/data/log/colour.json`: seven cases, two results, two losses, four refusals; held wasm == native by `tests/parity.mjs`). `diff::diff` says a changed colour with the same operation, and paste, duplicate and the clipboard carry it.
 
 ## Digest and loss manifest (coordinator conditions)
 

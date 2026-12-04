@@ -15,7 +15,7 @@ How it is drawn: the canvas, the SVG and every export that paints go through `sc
 - `lines`: the number of lines is the one nearest to `length / hash_spacing` whose gap is 2 to 4 line widths (GR-1.3); never fewer than three, so a bond too short for that keeps three lines with a smaller gap.
 - The drawing checks have a new key, `std.stereo.hashLines` (warn): with `hash_style=lines`, a hashed wedge whose wide end is on an atom that is not terminal (ST-0.3 allows parallel hashed lines only towards a terminal atom). `conform::report_with(doc, hash_lines)`; `conform::report(doc)` is the same with `false`.
 
-CLI route: nothing new is needed beyond the settings: `mzlab-cli mol draw` replays a request with `"set": ["style.carbon_labels=terminal", "style.hash_style=lines"]` to the same bytes as the page. No edit operation is new (a setting is not in the undo history), so the property test "apply then undo" has nothing to add.
+CLI route: nothing new is needed beyond the settings: the replay request (`examples/replay.rs`) takes `"set": ["style.carbon_labels=terminal", "style.hash_style=lines"]` to the same bytes as the page. No edit operation is new (a setting is not in the undo history), so the property test "apply then undo" has nothing to add.
 
 Tests: `crates/mzdraw/tests/label_display.rs` (words, refusals, file round trip, labels, bonds stopping short, hydrogens, equal rungs and gaps at four bond lengths, the check, the editor), the golden cases of `tests/data/log/label-display.json` (parity wasm == native), the schema row in `tests/pathway_page.rs`, and the e2e steps "display modes by keyboard / touch / pen" with screenshots.
 
