@@ -535,20 +535,69 @@ pub fn csv_counted(t: &Table) -> (String, usize) {
             .iter()
             .enumerate()
             .map(|(c, v)| {
-                let text = TEXT.contains(&c)
-                    || (TYPED_NUMBER.contains(&c) && !v.parse::<f64>().is_ok_and(f64::is_finite));
-                if text && guards(v) {
-                    guarded += 1;
-                    field_csv(&format!("'{v}"))
-                } else {
-                    field_csv(v)
-                }
+                let (cell, guard) = cell_csv(c, v);
+                guarded += usize::from(guard);
+                cell
             })
             .collect();
         out.push_str(&cells.join(","));
         out.push('\n');
     }
     (out, guarded)
+}
+
+/// One cell of the CSV, for the column `c` of `COLUMNS`: quoted by RFC 4180, with the guard `'` where the writer puts it (the
+/// second value says whether it did).
+fn cell_csv(c: usize, v: &str) -> (String, bool) {
+    let text = TEXT.contains(&c)
+        || (TYPED_NUMBER.contains(&c) && !v.parse::<f64>().is_ok_and(f64::is_finite));
+    if text && guards(v) {
+        (field_csv(&format!("'{v}")), true)
+    } else {
+        (field_csv(v), false)
+    }
+}
+
+/// Whether a text is a TP table as JSON (`tptable/1`, what `json` writes): a JSON object whose `format` says so.
+pub fn looks_like_json(text: &str) -> bool {
+    let t = text.trim_start_matches('\u{feff}').trim_start();
+    t.starts_with('{')
+        && t.contains("\"tptable/1\"")
+        && serde_json::from_str::<serde_json::Value>(t).is_ok_and(|v| v["format"] == "tptable/1")
+}
+
+/// A TP table as JSON (`tptable/1`) as the CSV of the same table, so that the one reader of a table (`tp_list`) reads both forms:
+/// the header is the `columns` of the file in their order, a row has the cell of each column (a key the row does not have is an
+/// empty cell), written as `csv` writes them (the guard too, which the reader takes off again). A file whose `columns` is not a
+/// list of names of `COLUMNS`, whose `rows` is not a list of objects or that has a cell that is not a string is
+/// `error.draw2.tpHeader`; what the columns must hold (`tp_id`, `smiles`, no name twice) is judged by the reader.
+pub fn json_as_csv(text: &str) -> Result<String, &'static str> {
+    const KEY: &str = "error.draw2.tpHeader";
+    let t = text.trim_start_matches('\u{feff}').trim_start();
+    let v: serde_json::Value = serde_json::from_str(t).map_err(|_| KEY)?;
+    let cols: Vec<(usize, &str)> = (v["columns"].as_array().ok_or(KEY)?.iter())
+        .map(|c| {
+            let name = c.as_str()?;
+            Some((COLUMNS.iter().position(|k| *k == name)?, name))
+        })
+        .collect::<Option<_>>()
+        .ok_or(KEY)?;
+    let names: Vec<&str> = cols.iter().map(|c| c.1).collect();
+    let mut out = names.join(",");
+    out.push('\n');
+    for row in v["rows"].as_array().ok_or(KEY)? {
+        let row = row.as_object().ok_or(KEY)?;
+        let cells: Vec<String> = (cols.iter())
+            .map(|&(c, name)| match row.get(name) {
+                None => Some(String::new()),
+                Some(cell) => cell.as_str().map(|s| cell_csv(c, s).0),
+            })
+            .collect::<Option<_>>()
+            .ok_or(KEY)?;
+        out.push_str(&cells.join(","));
+        out.push('\n');
+    }
+    Ok(out)
 }
 
 /// The table as CSV.

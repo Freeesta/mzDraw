@@ -41,6 +41,9 @@ pub const SECONDARY: u32 = 16;
 /// The middle button of a mouse: it pans the view, with the secondary one when it is dragged.
 pub const MIDDLE: u32 = 32;
 
+/// How far from the edge of the canvas a drawing is put back when the canvas changes size, in pixels (`Editor::resize_canvas`).
+const RESIZE_EDGE: f64 = 20.0;
+
 /// Pointer kinds: mouse, pen, finger. A finger needs a wider reach.
 pub const MOUSE: u32 = 0;
 pub const PEN: u32 = 1;
@@ -199,11 +202,16 @@ pub struct Editor {
     pub(crate) orient_steps: Vec<crate::orient::Step>,
     /// The free objects the last `grid` left where they were (`grid::Plan::left`), for the result document.
     pub(crate) grid_left: Vec<u32>,
+    /// What the last `core:align` found, for the result document: the other structures that hold the core, how many of them it
+    /// turned, and in how many the core occurs more than once (`core_align::Aligned`).
+    pub(crate) core_found: (usize, usize, usize),
     /// The rows `tp:import` refused in its last run, `(line, key)` in line order (`failed.rows` of the result document); empty otherwise.
     pub(crate) failed_rows: Vec<(u32, String)>,
     pub view: View,
     /// The size of the canvas in pixels as the page last told it (`set_canvas`, `fit`): the view centre a paste lands at.
     pub(crate) canvas: (f64, f64),
+    /// Whether the page has told a size yet: the first one is where the page starts, not a change of size (`resize_canvas`).
+    pub(crate) canvas_told: bool,
     pub tool: Tool,
     pub over: Overlay,
     pub(crate) press: Option<Press>,
@@ -448,6 +456,7 @@ impl Default for Editor {
                 oy: 200.0,
             },
             canvas: (400.0, 400.0),
+            canvas_told: false,
             tool: Tool::Bond(1, 0),
             over: Overlay::default(),
             press: None,
@@ -488,6 +497,7 @@ impl Default for Editor {
             move_here: false,
             orient_steps: Vec::new(),
             grid_left: Vec::new(),
+            core_found: (0, 0, 0),
             failed_rows: Vec::new(),
             ctx: Default::default(),
             proposal: None,
@@ -880,7 +890,48 @@ impl Editor {
     pub fn set_canvas(&mut self, w: f64, h: f64) {
         if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 {
             self.canvas = (w, h);
+            self.canvas_told = true;
         }
+    }
+
+    /// The canvas changed size (a tablet turned, a window made smaller, a palette docked beside it). A drawing that was wholly in
+    /// view stays wholly in view: the view moves by the least that brings it back inside the new canvas, `RESIZE_EDGE` pixels from
+    /// its edge where there is room, and centres it along a side it is longer than; the zoom is kept. Nothing moves when the
+    /// drawing still is inside, when it was not wholly in view before (the person was looking at a part of it), when nothing is
+    /// drawn, or at the first size the page tells.
+    pub fn resize_canvas(&mut self, w: f64, h: f64) -> u32 {
+        let (old, told) = (self.canvas, self.canvas_told);
+        self.set_canvas(w, h);
+        let new = self.canvas;
+        let Some((x0, y0, x1, y1)) = self.doc().bounds().filter(|_| told && new != old) else {
+            return 0;
+        };
+        // the box of the drawing in pixels (y grows downwards on the canvas)
+        let (left, bottom) = self.view.to_px(x0, y0);
+        let (right, top) = self.view.to_px(x1, y1);
+        let inside = |a: f64, b: f64, size: f64| a >= 0.0 && b <= size;
+        if !(inside(left, right, old.0) && inside(top, bottom, old.1)) {
+            return 0;
+        }
+        // how far one side has to move: nothing while it is inside, to the middle when it is longer than the canvas
+        let shift = |a: f64, b: f64, size: f64| {
+            if inside(a, b, size) {
+                return 0.0;
+            }
+            let edge = RESIZE_EDGE.min((size - (b - a)) / 2.0);
+            if edge < 0.0 {
+                size / 2.0 - (a + b) / 2.0
+            } else if b > size - edge {
+                size - edge - b
+            } else {
+                edge - a
+            }
+        };
+        let (dx, dy) = (shift(left, right, new.0), shift(top, bottom, new.1));
+        if dx == 0.0 && dy == 0.0 {
+            return 0;
+        }
+        self.pan(dx, dy)
     }
 
     /// Centres the drawing in a `w` x `h` canvas, at most 40 px per bond.
@@ -1020,6 +1071,9 @@ impl Editor {
         if crate::pathmodel::looks_like(text) {
             return self.import_model(text);
         }
+        if crate::tptable::looks_like_json(text) {
+            return self.import_list(&crate::tptable::json_as_csv(text)?);
+        }
         if crate::tp_list::looks_like(text) {
             return self.import_list(text);
         }
@@ -1108,6 +1162,9 @@ impl Editor {
             if crate::pathmodel::looks_like(text) {
                 return self.import_model(text);
             }
+            if crate::tptable::looks_like_json(text) {
+                return self.import_list(&crate::tptable::json_as_csv(text)?);
+            }
             if crate::tp_list::looks_like(text) {
                 return self.import_list(text);
             }
@@ -1170,7 +1227,19 @@ impl Editor {
             (Some(r), Some(l)) => r + 2.0 - l,
             _ => 0.0,
         };
+        // the start of an empty drawing brings its mass-label choice (the document field `labels`) with it, in the undo step of the
+        // placement; a drawing that holds something keeps its own
+        let (mode, adduct) = new.labels();
+        let blank = self.doc().atoms.is_empty() && self.doc().objects.is_empty();
+        let choice = blank && !mode.is_empty() && self.doc().labels().0.is_empty();
+        let steps = self.session.steps();
         let placed = self.place(&new, dx, 0.0)?;
+        if choice && self.session.steps() > steps {
+            (self
+                .session
+                .run_into_last(&[Op::DocLabels { mode, adduct }]))
+            .map_err(|e| e.key)?;
+        }
         self.said = ("draw2.say.imported", new.atoms.len().to_string());
         self.notice = ("", String::new());
         Ok((info, placed))

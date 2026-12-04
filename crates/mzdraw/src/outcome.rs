@@ -11,10 +11,13 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 
 /// The keys of the envelope, in the order they are written. A key that does not apply is left out.
-pub const KEYS: [&str; 16] = [
+pub const KEYS: [&str; 17] = [
     "format", "id", "ok", "dry_run", "patch", "out", "created", "removed", "imported", "lost",
-    "failed", "changed", "dirty", "orient", "grid", "expect",
+    "failed", "changed", "dirty", "orient", "grid", "core", "expect",
 ];
+
+/// The keys of `core`, in the order they are written.
+pub const CORE_KEYS: [&str; 3] = ["held", "turned", "several"];
 
 /// The keys of an item of `orient`, in the order they are written (`at` only for status `overlap`).
 pub const ORIENT_KEYS: [&str; 10] = [
@@ -443,6 +446,10 @@ pub struct Outcome {
     /// Only when a command was `grid`: the free objects its last run left where they were (`grid::Plan::left`), written
     /// `{"left":[ids]}`.
     pub grid: Option<Vec<u32>>,
+    /// Only when a command was `core:align`: what its last run found (`core_align::Aligned`): the other structures that hold
+    /// the core, how many of them were turned, and in how many the core occurs more than once (the occurrence that fits best
+    /// was used: what the live line of the page says in words), written `{"held":N,"turned":N,"several":N}`.
+    pub core: Option<(usize, usize, usize)>,
     /// `(request object, ok, detail)` per expectation, in request order; `None` when the request had no `expect`.
     pub expect: Option<Vec<(Value, bool, String)>>,
 }
@@ -509,6 +516,11 @@ impl Outcome {
         if let Some(left) = &self.grid {
             let ids: Vec<String> = left.iter().map(u32::to_string).collect();
             s.push_str(&format!(",\"grid\":{{\"left\":[{}]}}", ids.join(",")));
+        }
+        if let Some((held, turned, several)) = self.core {
+            s.push_str(&format!(
+                ",\"core\":{{\"held\":{held},\"turned\":{turned},\"several\":{several}}}"
+            ));
         }
         if let Some(list) = &self.expect {
             let items: Vec<String> = (list.iter())

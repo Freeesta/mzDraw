@@ -173,13 +173,24 @@ pub fn pointer(phase: u32, x: f64, y: f64, kind: u32, mods: u32, id: u32, t: f64
 /// A key press: `key` as the layout typed it and `code` the physical key (`KeyboardEvent.code`, empty for a field that keeps the typed
 /// character); Rust decides which key it stands for (`shortcuts::key_name`: on a layout whose digit row types symbols the digit keys
 /// are still `1 2 3`). `mods` bit 1 Shift, bit 2 Ctrl/Cmd, bit 8 Alt/Option; `t` the time stamp of the event in milliseconds (repeated
-/// nudges within a second are one undo step).
+/// nudges within a second are one undo step). A key of the drawing that the browser would take for itself is `HANDLED` even when it
+/// does nothing (`kept_from_the_browser`).
 #[wasm_bindgen]
 pub fn key(key: &str, code: &str, mods: u32, t: f64) -> u32 {
     act(|e| {
         let (name, mods) = e.layout_key(key, code, mods);
-        e.key_at(&name, mods, t)
+        e.key_at(&name, mods, t) | kept_from_the_browser(&name, code, mods)
     })
+}
+
+/// `HANDLED` for a key of the drawing (it has a `code`; a field sends none) that the browser would take for itself
+/// (`shortcuts::browser_find_key`: the quick find of Firefox), so that the page cancels it; 0 otherwise.
+fn kept_from_the_browser(key: &str, code: &str, mods: u32) -> u32 {
+    if !code.is_empty() && mzdraw::shortcuts::browser_find_key(key, mods) {
+        mzdraw::editor::HANDLED
+    } else {
+        0
+    }
 }
 
 /// `what`: `undo`, `redo`, `clear`, `all` (select all), `delete` (the selection), `copy`, `cut`, `paste` (the editor's own
@@ -249,11 +260,12 @@ pub fn pan(dx: f64, dy: f64) -> u32 {
     act(|e| e.pan(dx, dy))
 }
 
-/// One event of the wheel at a point of the canvas (`Editor::wheel`): `delta` up and down, `side` sideways, `unit` the unit of the
-/// event (0 pixels, 1 lines, 2 pages). The module chooses between the zoom and the move sideways, and how far.
+/// A wheel event at a point of the canvas (`Editor::wheel_scroll`): `delta` is `WheelEvent.deltaY`, `mode` its `deltaMode`
+/// (0 pixels, 1 lines, 2 pages) and `side` its `deltaX`. The module chooses: a part up and down zooms, by a whole notch or the
+/// part of one the wheel went; with none, the part sideways moves the view sideways.
 #[wasm_bindgen]
-pub fn wheel(x: f64, y: f64, delta: f64, side: f64, unit: u32) -> u32 {
-    act(|e| e.wheel(x, y, delta, side, unit))
+pub fn wheel(x: f64, y: f64, delta: f64, mode: u32, side: f64) -> u32 {
+    act(|e| e.wheel_scroll(x, y, delta, side, mode))
 }
 
 /// A view command of the page (`zoom-in`, `zoom-out`, `fit`; `Editor::view_command`): flags, or -1 when `name` is no view command.
@@ -277,13 +289,12 @@ pub fn global_key(key: &str, code: &str, mods: u32) -> bool {
     with(|p| p.editor.global_key_typed(key, code, mods))
 }
 
-/// Tells the editor the size of the canvas in pixels, so that a paste lands at the view centre; the view does not change.
+/// Tells the editor the size of the canvas in pixels, so that a paste lands at the view centre. When the size changes, a drawing
+/// that was wholly in view is kept wholly in view (`Editor::resize_canvas`: a tablet turned, a window made smaller); else the view
+/// does not change.
 #[wasm_bindgen]
 pub fn canvas(w: f64, h: f64) -> u32 {
-    act(|e| {
-        e.set_canvas(w, h);
-        0
-    })
+    act(|e| e.resize_canvas(w, h))
 }
 
 #[wasm_bindgen]
@@ -1208,6 +1219,29 @@ pub fn replay(request: &str) -> Result<String, JsValue> {
 mod tests {
     use super::*;
     use serde_json::{json, Value};
+
+    #[test]
+    fn a_quick_find_key_is_handled_on_the_drawing_and_left_alone_in_a_field() {
+        use mzdraw::editor::HANDLED;
+        assert_eq!(kept_from_the_browser("'", "Quote", 0), HANDLED);
+        assert_eq!(kept_from_the_browser("/", "Slash", 0), HANDLED);
+        assert_eq!(
+            kept_from_the_browser("/", "Digit7", 1),
+            HANDLED,
+            "Shift+7 on an Italian layout"
+        );
+        assert_eq!(
+            kept_from_the_browser("'", "", 0),
+            0,
+            "a field sends no code: the character is text"
+        );
+        assert_eq!(
+            kept_from_the_browser("/", "Slash", 2),
+            0,
+            "with Ctrl it is not ours"
+        );
+        assert_eq!(kept_from_the_browser("a", "KeyA", 0), 0);
+    }
 
     #[test]
     fn the_annotation_schema_lists_the_scales_and_their_levels() {

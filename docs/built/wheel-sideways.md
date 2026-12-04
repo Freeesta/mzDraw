@@ -1,25 +1,29 @@
 # wheel-sideways: a scroll sideways moves the view sideways
 
 A wheel event that only went sideways (two fingers across a trackpad, a tilting wheel, Shift and the wheel where the browser turns
-it sideways) zoomed out: the page forwarded `deltaY` alone, it was 0, and `Editor::wheel` zoomed out on anything that was not below
-0. The owner of the project decided what it should do: it is a move of the view sideways.
+it sideways) once zoomed out; the slice wheel-zoom-by-delta made it change nothing (`Editor::wheel_event`: no vertical movement,
+no zoom). The owner of the project decided what it should do: it is a move of the view sideways. This slice is built on
+`wheel_event` and leaves it as it is: every event with a part up and down zooms exactly as that slice says.
 
-- **`crates/mzdraw/src/page.rs`**: `Editor::wheel(px, py, delta, side, unit)`. A `delta` (up and down) that is not 0 zooms about the
-  point as before: in below 0, out above 0, and nothing slides while it zooms. With a `delta` of 0, `side` moves the view sideways
-  by that much (`Editor::pan`), what is further right coming into view when it is above 0, as any page scrolls; it never zooms.
-  `unit` is the unit the event is told in: 0 pixels, 1 lines (`WHEEL_LINE` pixels each), 2 pages (the width of the canvas each).
-  An event of nothing, or a number that is not finite, changes nothing and asks for no repaint.
-- **Bridge**: `wheel(x, y, delta, side, unit)`.
-- **The page**: forwards `deltaY`, `deltaX` and `deltaMode` of the event as they are; it decides nothing (rule 2).
-- **CLI route** (rule 15): the step `wheel` of the request field `view` takes two more numbers that may be left out,
-  `{"wheel":[x,y,delta,side,unit]}`; the three-number form means what it meant unless its `delta` is 0. A unit that is none and a
-  number too many are `error.draw2.request`. The row of `view` in the schema says it.
-- **A wanted change of an old test**: `crates/mzdraw/tests/page.rs` asserted "a delta of nothing zooms out, as the page did". That
-  was the behaviour reported as wrong, so the assertion now says the new rule (an event of nothing changes nothing) and the test
-  is renamed `the_wheel_zooms_in_when_pushed_away_and_out_when_pulled_about_the_pointer`. Nothing else is loosened: the zoom in,
-  the zoom out and the refusal of a number that is none are asserted as before.
-- **Tests**: `a_scroll_sideways_moves_the_view_sideways_and_never_zooms` (pixels, lines, pages, there and back, the drawing not
-  touched); golden `tests/data/log/view.json`: four cases added (a scroll sideways in pixels and in lines, there and back, seven
-  events of nothing; each proved by where a click lands) and two refused; e2e in Chromium: the step "view from the module" scrolls
-  sideways and back between its wheel and its finger and pen parts and proves the atoms moved and the zoom did not change.
+- **`crates/mzdraw/src/page.rs`**: `Editor::wheel_scroll(px, py, delta, side, mode)` is the wheel event with both its parts. A
+  `delta` that zooms is `wheel_event` and nothing more (the view does not slide while it zooms). With a `delta` of 0,
+  `Editor::wheel_side(side, mode)` moves the view sideways by as far as the fingers went (`Editor::pan`), what is further right
+  coming into view when `side` is above 0, as any page scrolls; it never zooms. The unit rule is that of the zoom: a notch of
+  `WHEEL_NOTCH` in the `mode` of the event (3 lines, 1 page) is the pixels of a notch in pixels. A `side` of nothing, or a number
+  that is not finite, changes nothing and asks for no repaint.
+- **Bridge**: `wheel(x, y, delta, mode, side)`.
+- **The page**: forwards `deltaX` of the event too, as it is; it decides nothing (rule 2).
+- **CLI route** (rule 15): the step `wheel` of the request field `view` takes a fourth number that may be left out,
+  `{"wheel":[x,y,delta,side]}` (pixels); the three-number form means what it meant. A number too many is `error.draw2.request`.
+  The row of `view` in the schema says it.
+- **A wanted change of an old assertion**: the e2e step "view from the module" asserted that a sideways swipe leaves the view
+  where it is. That is the behaviour this slice replaces by the owner's decision, so the step now asserts the new rule: the swipe
+  moves both atoms sideways by its distance at the same zoom, nothing is left where they were, and the swipe back brings the
+  view back. Nothing else is loosened: the unit tests and the golden case of wheel-zoom-by-delta for an event with no vertical
+  movement and no part sideways stand as they were.
+- **Tests**: `a_scroll_sideways_moves_the_view_sideways_and_never_zooms` (pixels, lines, pages, small events adding up, there and
+  back, an event that goes both ways is the zoom alone, numbers that are none, the drawing not touched); golden
+  `tests/data/log/view.json`: four cases added (one event, a swipe of twenty small events, there and back, an event that goes both
+  ways; each proved by where a click lands) and one refused; e2e in Chromium as said above, in the step that also holds the
+  keyboard, the finger and the pen.
 - No visible control changed, so there is no screenshot.

@@ -78,6 +78,9 @@
     if (m === undefined) { if (!missing.has(key)) { missing.add(key); try { console.warn("i18n: missing key " + key); } catch (_) { /* no console */ } } return key; }
     return params === undefined && m.indexOf("{") < 0 ? m : format(m, withApp(m, params));
   }
+  // whether the catalog holds a text for the key, asked without the warning of `t`: for a caller that has a text of its own to fall
+  // back on (the items of a menu the module words itself: chemical symbols, adducts, numbered stereo groups)
+  function has(key) { return cat.en[key] !== undefined; }
   function add(lg, dict) { if (lg === "en") Object.assign(cat.en, dict); }   // a catalog of another language is not loaded
   // first part of the catalog: the rest (a path under static/) is still to come; the rest calls done() at its end, then apply runs again
   // on the elements it had to leave as they were
@@ -185,7 +188,7 @@
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
   }
 
-  const I18N = { add, t, apply, num, fix, dash, sci, sciE, err, format, lang, LANGS, missing, late, awaitRest, done, get rest() { return rest; } };
+  const I18N = { add, t, has, apply, num, fix, dash, sci, sciE, err, format, lang, LANGS, missing, late, awaitRest, done, get rest() { return rest; } };
   /** @type {any} */ (root).I18N = I18N;
   if (typeof module !== "undefined" && module.exports) module.exports = I18N;
 })(typeof window !== "undefined" ? window : globalThis);
