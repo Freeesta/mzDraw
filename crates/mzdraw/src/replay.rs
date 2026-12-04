@@ -733,11 +733,14 @@ pub fn replay_carrying(
     };
     // the notes of the import, as the page shows them: the start text, then the file
     let mut notes: Vec<(&'static str, usize)> = Vec::new();
+    // each start is a step named as the page names an import, so that the first operation of the log names only its own step
     if let Some(text) = &r.import {
         notes.extend(e.import(text).map_err(fail)?.notes());
+        e.name_steps();
     }
     if let Some(bytes) = &r.import_base64 {
         notes.extend(e.import_bytes(bytes).map_err(fail)?.notes());
+        e.name_steps();
     }
     let imported = crate::outcome::import_notes(notes);
     // a start text or file is an opened drawing: clean, until something is done to it
