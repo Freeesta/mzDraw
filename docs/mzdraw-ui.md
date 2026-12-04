@@ -25,7 +25,7 @@ What none of them does well: a calm look in a dark theme, the key in every toolt
   - bond kinds and wedges; rings of 3 to 8 atoms and benzene; S P F Cl Br I H and any element;
   - charge + and −, and the abbreviation or R-group label; arrow, plus, text;
   - cut, copy, paste, duplicate, rotate, flip, select all; zoom in, zoom out, fit;
-  - the 12 save formats: the 11 that `Editor::save` writes, and PNG, which the page rasterises from the SVG.
+  - the save formats (`palettes::FORMATS`): those that `Editor::save` writes, and PNG, which the page rasterises from the SVG.
 - **TERTIARY** (the side groups, one toggle away): add a structure by text, style and the settings file, data of the structures, annotation, what is drawn and the check, keyboard help, clear all.
 
 A collapsed palette shows only its head. The head shows the kind last used from it, so using it again takes one click; a click on the head of the tool in use opens the rest.
@@ -92,7 +92,7 @@ Every group of actions is a small palette with a drag handle (44 px on touch). T
 | `atoms` | C N O shown; S P F Cl Br I H B Si and any element in the flyout | elements | left, 4, C N O + head |
 | `charges` | +, −, the label field | charge-plus | left, 5, collapsed |
 | `objects` | arrow, plus, the text field | arrow | left, 6, collapsed |
-| `file` | open, save (default format), the 12 formats, new, the Palettes menu | open | top, 1 |
+| `file` | open, save (default format), the formats of `palettes::FORMATS`, new, the Palettes menu | open | top, 1 |
 | `history` | undo, redo | undo | top, 2 |
 | `edit` | cut, copy, paste, duplicate, select all, rotate, flip | more | top, 3, collapsed |
 | `view` | zoom out, zoom in, fit | fit | top, 4 (end) |
@@ -113,7 +113,7 @@ Sizes: an item is 44 × 44 px and every palette has 4 px of padding on each side
   - Unknown ids are kept, and missing ids take the preset's place.
 - `export`: `{"default": "svg", "background": "white"}`.
   - One click on Save writes the default: an image of the canvas on a white background, with the document embedded (the format awaits the architect's confirmation).
-  - The other 11 formats stay in the flyout.
+  - The other formats stay in the flyout.
 
 The page sends the measured size of each palette and the pointer or key events on a handle. Rust answers with the rectangle, dock, orientation and order of every palette; it handles snapping, clamping, ordering, the presets and the reset. The page paints that answer and decides nothing. The CLI twin is `--set layout=<object>` or `--set layout.snap=12`, and `--set export.default=svg --set export.background=white` (the default, written out), with no `draw_edit/1` op. Property tests cover the layout: every palette stays inside the viewport, a reset restores the preset, and the layout survives a round trip through the settings text.
 

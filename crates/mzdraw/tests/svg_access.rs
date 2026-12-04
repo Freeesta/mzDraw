@@ -210,8 +210,10 @@ fn escaping_of_the_outline_text_is_deterministic() {
 
 /// The elements and attributes of SVG 1.1 that the writer may use (and `xml:lang`, `role`, `aria-labelledby`, which older readers
 /// ignore).
-const ELEMENTS: [&str; 8] = [
+const ELEMENTS: [&str; 9] = [
     "svg", "title", "desc", "metadata", "line", "text", "polygon", "circle",
+    // the text of a sloped arrow, turned along its shaft (SVG 1.1 container `g` with `transform`)
+    "g",
 ];
 const ATTRIBUTES: &[&str] = &[
     "xmlns",
@@ -246,6 +248,8 @@ const ATTRIBUTES: &[&str] = &[
     "font-style",
     "text-decoration",
     "font-family",
+    // the turn of the text of a sloped arrow (SVG 1.1 `transform="rotate(a x y)"` on a `g`)
+    "transform",
 ];
 
 #[test]
@@ -271,10 +275,43 @@ fn every_golden_svg_uses_only_svg_1_1() {
                 }
                 let name = tag.split([' ', '/']).next().unwrap();
                 assert!(ELEMENTS.contains(&name), "{} : <{name}>", case["name"]);
+                // a `g` is only the turn of the text of a sloped arrow: `transform="rotate(a x y)"`, three numbers, and what it
+                // holds is text and nothing else
+                if name == "g" {
+                    let t = tag
+                        .strip_prefix("g transform=\"rotate(")
+                        .and_then(|t| t.strip_suffix(")\""))
+                        .unwrap_or_else(|| panic!("{} : <{tag}>", case["name"]));
+                    let nums: Vec<&str> = t.split(' ').collect();
+                    assert!(
+                        nums.len() == 3
+                            && nums
+                                .iter()
+                                .all(|n| n.parse::<f64>().is_ok_and(f64::is_finite)),
+                        "{} : rotate({t})",
+                        case["name"]
+                    );
+                    let inside = &rest[..rest.find("</g>").expect("a closed g")];
+                    assert!(
+                        !inside.trim().is_empty()
+                            && inside
+                                .trim()
+                                .split('\n')
+                                .all(|l| l.starts_with("<text ") && l.ends_with("</text>")),
+                        "{} : a g holds texts only: {inside}",
+                        case["name"]
+                    );
+                }
                 let mut attrs = tag[name.len()..].trim();
                 while let Some(eq) = attrs.find("=\"") {
                     let key = attrs[..eq].trim();
                     assert!(ATTRIBUTES.contains(&key), "{} : {name} {key}", case["name"]);
+                    // the turn belongs to the `g` of the text of a sloped arrow and to nothing else
+                    assert!(
+                        key != "transform" || name == "g",
+                        "{} : transform on <{name}>",
+                        case["name"]
+                    );
                     let close = attrs[eq + 2..].find('"').unwrap() + eq + 2;
                     attrs = attrs[close + 1..].trim();
                 }

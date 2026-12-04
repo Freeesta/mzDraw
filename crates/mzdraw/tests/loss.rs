@@ -433,7 +433,10 @@ fn every_feature_the_document_can_hold_has_a_row_and_every_format_a_column() {
 #[test]
 fn an_unknown_format_and_a_refusing_writer_are_errors() {
     let d = parse(SAMPLE);
-    assert_eq!(loss(&d, "pdf").unwrap_err(), "error.draw2.request");
+    assert_eq!(loss(&d, "png").unwrap_err(), "error.draw2.request");
+    // a PDF embeds the document as an SVG does, so it answers with the column of the SVG
+    assert_eq!(loss(&d, "pdf").unwrap(), loss(&d, "svg").unwrap());
+    assert!(loss(&d, "pdf").unwrap().is_empty());
     // a reaction file needs one arrow
     let none = parse(
         r#"{"format":"mzdraw/1","next":2,"atoms":[{"id":1,"el":"C","x":0.0,"y":0.0}],"bonds":[]}"#,
@@ -463,9 +466,9 @@ fn chain(n: u32, wedges: bool) -> Document {
     d
 }
 
-/// A refusal comes before the work: it costs at most a quarter of the time of listing a drawing a quarter of the size (the work it
+/// A refusal comes before the work: it costs at most a quarter of the time of listing a smaller drawing (a quarter of the chain, a twentieth of the abbreviations) (the work it
 /// saves is far more), on the CPU time of the thread, the two taken in turns, so it holds in debug and release and on a loaded runner.
-/// A format that has no per-atom work at all (the listing of a quarter takes under 100 microseconds: it is answered at once) has
+/// A format that has no per-atom work at all (the listing of the smaller drawing takes under 100 microseconds: it is answered at once) has
 /// nothing for a refusal to come before and is not compared; the result says whether it was (the callers count how many were).
 fn refused_before_the_work<T, U>(
     format: &str,
@@ -473,13 +476,13 @@ fn refused_before_the_work<T, U>(
     work: impl Fn() -> U,
 ) -> bool {
     let (refused, listed) = timing::best_of_pair(1, 3, || drop(refuse()), || drop(work()));
-    println!("loss {format}: refusal {refused:?}, a quarter listed {listed:?}");
+    println!("loss {format}: refusal {refused:?}, smaller listed {listed:?}");
     if listed < std::time::Duration::from_micros(100) {
         return false;
     }
     assert!(
         refused.as_nanos() * 4 <= listed.as_nanos(),
-        "{format}: refusal {refused:?}, a quarter of the drawing listed {listed:?}"
+        "{format}: refusal {refused:?}, the smaller drawing listed {listed:?}"
     );
     true
 }
@@ -794,4 +797,52 @@ fn the_doc_table_is_the_table_of_the_code() {
         want,
         "docs/mzdraw-formats.md drifted from loss.rs"
     );
+}
+
+#[test]
+fn lossless_and_loss_name_pdf_as_they_name_svg() {
+    let run = |request: serde_json::Value| mzdraw::replay::replay(&request.to_string()).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&run(
+        serde_json::json!({"import": SAMPLE, "expect": [{"lossless": "pdf"}]}),
+    ))
+    .unwrap();
+    assert_eq!(v["ok"], true, "{v}");
+    let out = run(serde_json::json!({"import": SAMPLE, "out": "loss:pdf"}));
+    assert_eq!(out, r#"{"format":"loss/1","target":"pdf","items":[]}"#);
+    // a format that is none is still an invalid request
+    assert!(mzdraw::replay::replay(
+        &serde_json::json!({"import": SAMPLE, "out": "loss:png"}).to_string()
+    )
+    .is_err());
+}
+
+#[test]
+fn the_document_a_pdf_carries_is_the_one_that_was_drawn() {
+    // not the table (`loss(pdf) == loss(svg)` would be circular): a PDF is written and read back, and the documents are compared. The
+    // page of the PDF is lossier (Helvetica, WinAnsi), the document it embeds is not. The drawing holds what the page of a PDF does not
+    // show: data, an annotation, an abbreviation, a wavy bond, an arrow with a text; the test says so before it compares
+    let doc = r#"{"format":"mzdraw/1","next":9,"atoms":[
+      {"id":1,"el":"C","x":0.0,"y":0.0,"map":3,"ann":[{"evidence":[{"kind":"formula"}],"level":"2b"}],"data":[["name","v1"]]},
+      {"id":2,"el":"C","x":1.0,"y":0.0},{"id":3,"el":"O","x":1.5,"y":0.866},{"id":4,"el":"C","x":0.0,"y":1.0,"lab":"Boc"}],
+     "bonds":[{"id":5,"a":1,"b":2,"o":1},{"id":6,"a":2,"b":3,"o":1,"s":3},{"id":7,"a":1,"b":4,"o":1}],
+     "objects":[{"id":8,"t":"arrow","x":4.0,"y":0.0,"x2":6.0,"y2":0.0,"text":"+O"}]}"#;
+    let d = parse(doc);
+    let json = d.to_json();
+    for held in [
+        "\"data\"",
+        "\"ann\"",
+        "\"lab\":\"Boc\"",
+        "\"s\":3",
+        "\"text\":\"+O\"",
+        "\"map\":3",
+    ] {
+        assert!(
+            json.contains(held),
+            "the drawing of the test lost {held}: {json}"
+        );
+    }
+    let pdf = mzdraw::pdf::to_pdf(&d, &mzdraw::settings::Style::default());
+    let (back, _) =
+        mzdraw::io::import_bytes(&pdf).expect("a PDF written by the editor opens again");
+    assert_eq!(back.to_json(), json);
 }

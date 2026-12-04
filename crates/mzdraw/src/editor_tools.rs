@@ -816,7 +816,11 @@ impl Editor {
     /// Selects what the findings of one check (`key`, as the report names it) are about: their atoms, bonds and objects together,
     /// as the select tool would. The selection is the user's view and no step of the history. A key with no finding changes nothing.
     pub fn select_check(&mut self, key: &str) -> u32 {
-        let report = crate::conform::report_with(&self.session.doc, self.style.hash_lines);
+        let report = crate::conform::report_styled(
+            &self.session.doc,
+            self.style.hash_lines,
+            self.style.either_crossed,
+        );
         let found = report.checks.iter().filter(|f| f.key == key);
         let (mut atoms, mut bonds, mut objects) = (Vec::new(), Vec::new(), Vec::new());
         let mut any = false;
@@ -844,6 +848,20 @@ impl Editor {
 
     /// `key` with the time stamp `t` of the press in milliseconds, which joins repeated nudges into one undo step.
     pub fn key_at(&mut self, key: &str, mods: u32, t: f64) -> u32 {
+        // the shortcuts of the settings first (`shortcuts.rs`): a key the map moved arrives as the default key of its command, a
+        // key that is off does nothing. Not while the keys are text: a text being edited, the step field, the count of the chain tool
+        let digits =
+            self.tool == Tool::Chain && key.len() == 1 && key.as_bytes()[0].is_ascii_digit();
+        let typing = self.text_editing() || self.step_field.is_some() || digits;
+        let press = match typing {
+            true => crate::shortcuts::Press::Same,
+            false => (self.shortcuts).resolve(key, mods, self.over.focus.is_some()),
+        };
+        let (key, mods) = match press {
+            crate::shortcuts::Press::Same => (key, mods),
+            crate::shortcuts::Press::As(k, m) => (k, (mods & !(SHIFT | CTRL | ALT)) | m),
+            crate::shortcuts::Press::Off => return 0,
+        };
         let f = self.key_inner(key, mods, t);
         f | self.settle_proposal()
     }
@@ -972,12 +990,16 @@ impl Editor {
                     None => return 0,
                 }
             }
+            // the repeat key: the last hover-key command again (`Editor::repeat_key`)
+            (false, "g") => self.repeat_key(),
             (false, "m") => self.set_move_here(!self.move_here),
             (false, "e") => self.set_tool("erase"),
             (false, "l") if shift => self.cycle_lens(),
             (false, "l") => ASK_LABEL,
             (false, "t") => ASK_TEXT,
             (false, "a") if shift => self.set_tool("arrow"),
+            // the ring keys with nothing under the pointer and no focus: a ring of six is placed, benzene with Shift (`Editor::place_ring`)
+            (false, "r") => self.place_ring(shift),
             (false, "d") if shift => self.tp_derive(None),
             // every palette of the page hidden, or shown again: the whole canvas in one key
             (false, "\\") => {
@@ -1021,7 +1043,11 @@ impl Editor {
                     lab: None,
                     lp: None,
                 };
-                self.run(&[set], "draw2.say.element", el) | said
+                let f = self.run(&[set], "draw2.say.element", el);
+                if f & CHANGED != 0 {
+                    self.last_hot = Some(crate::hotkeys::Cmd::Element(el));
+                }
+                f | said
             }
             None => self.set_tool(&format!("atom:{el}")),
         };

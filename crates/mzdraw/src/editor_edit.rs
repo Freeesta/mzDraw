@@ -244,6 +244,43 @@ impl Editor {
         }
     }
 
+    /// The page's button "TP table": the command `tp:table` with its default columns, one undo step (`tpcanvas::plan`). `titles` is
+    /// the JSON object of the headers in the words of the page's language (`{"name":"Name",...}`; empty: the English defaults). The
+    /// line says that the pathway is now a table and that undo brings the scheme back; a refusal is kept in `error` and nothing changes.
+    pub fn tp_table_page(&mut self, titles: &str) -> u32 {
+        let mut args = serde_json::json!({});
+        if !titles.is_empty() {
+            match serde_json::from_str::<serde_json::Value>(titles) {
+                Ok(v) => args["titles"] = v,
+                Err(_) => {
+                    self.error = "error.draw2.request";
+                    return REPAINT;
+                }
+            }
+        }
+        let ops = crate::tpcanvas::Opts::parse(&args)
+            .and_then(|o| crate::tpcanvas::plan(self.doc(), &self.style, self.measurer, &o));
+        match ops {
+            Ok(ops) => match self.run_guarded(&ops) {
+                Ok(()) => {
+                    self.said = ("draw2.say.tpTable", String::new());
+                    self.said_params = Vec::new();
+                    self.error = "";
+                    self.prune();
+                    REPAINT | CHANGED
+                }
+                Err(e) => {
+                    self.error = e.key;
+                    REPAINT
+                }
+            },
+            Err(key) => {
+                self.error = key;
+                REPAINT
+            }
+        }
+    }
+
     /// Arranges the whole pathway of anchored arrows as a tree, one undo step: the command `pathway:tree` (`pathway::command`; what
     /// the page's button "Arrange pathway" and the item `pathway.tree` of the context menu run). The line says what it did, in
     /// numbers kept in `said_params` (structures, arrows, gaps widened); a refusal is kept in `error` and nothing changes.
@@ -375,6 +412,12 @@ impl Editor {
 
     /// The clipboard as `mzdraw` (the document) or `molfile` (for other programs); empty when nothing was copied.
     pub fn clipboard(&self, kind: &str) -> String {
+        // `text`: the format the system clipboard takes as plain text (`saveplan::CLIPBOARD_TEXT`), chosen here and not in the page
+        let kind = if kind == "text" {
+            crate::saveplan::CLIPBOARD_TEXT
+        } else {
+            kind
+        };
         match (kind, Document::from_json(&self.clip)) {
             ("molfile", Ok(d)) => d.to_molfile(),
             (k, Ok(_)) if crate::brand::is_doc_kind(k) => self.clip.clone(),

@@ -1,0 +1,67 @@
+{
+  "cases": [],
+  "results": [
+    {
+      "name": "radicals of the tail are not read: said with the atoms (cxRadicals), the SMILES written without them",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"C[CH2]\",\"created\":{},\"removed\":{},\"imported\":[{\"key\":\"draw2.import.cxRadicals\",\"n\":1}],\"dirty\":false}",
+      "request": {
+        "import": "C[CH2] |^1:1|",
+        "out": "smiles",
+        "report": true
+      }
+    },
+    {
+      "name": "coordinates and atom labels of the tail are not read: said as two fields (cxFields)",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"CCO\",\"created\":{},\"removed\":{},\"imported\":[{\"key\":\"draw2.import.cxFields\",\"n\":2}],\"dirty\":false}",
+      "request": {
+        "import": "CCO |(0,0,;1.5,0,;3,0,),$;;OH$|",
+        "out": "smiles",
+        "report": true
+      }
+    },
+    {
+      "name": "groups read, the rest said: one group kept and written back, one radical atom and one field said",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"C[C@H](O)[CH2] |&1:1|\",\"created\":{},\"removed\":{},\"imported\":[{\"key\":\"draw2.import.cxRadicals\",\"n\":1},{\"key\":\"draw2.import.cxFields\",\"n\":1}],\"dirty\":false}",
+      "request": {
+        "import": "C[C@H](O)[CH2] |&1:1,^1:3,(0,0,;1,0,;2,0,;1,1,)|",
+        "out": "smiles",
+        "report": true
+      }
+    },
+    {
+      "name": "only stereo groups in the tail: nothing to say",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"C[C@H](O)F |o1:1|\",\"created\":{},\"removed\":{},\"dirty\":false}",
+      "request": {
+        "import": "C[C@H](O)F |o1:1|",
+        "out": "smiles",
+        "report": true
+      }
+    },
+    {
+      "name": "a SMILES file: the tails of two lines counted together, the names kept",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"C[CH2].CC.CO\",\"created\":{},\"removed\":{},\"imported\":[{\"key\":\"draw2.import.records\",\"n\":3},{\"key\":\"draw2.import.cxRadicals\",\"n\":1},{\"key\":\"draw2.import.cxFields\",\"n\":1}],\"dirty\":false}",
+      "request": {
+        "import": "C[CH2] |^1:1| ethyl\nCC |(0,0,;1.5,0,)| ethane\nCO methanol",
+        "out": "smiles",
+        "report": true
+      }
+    },
+    {
+      "name": "S-groups of the tail are said as those of a molfile (sgroups) and the labels as a field",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"dry_run\":true,\"created\":{},\"removed\":{},\"imported\":[{\"key\":\"draw2.import.sgroups\",\"n\":1},{\"key\":\"draw2.import.cxFields\",\"n\":1}],\"dirty\":false}",
+      "request": {
+        "dry_run": true,
+        "import": "*CC(*)C |$star_e;;;star_e;$,Sg:n:1,2,4::ht|"
+      }
+    },
+    {
+      "name": "a tail that is never closed is the name of the record: said (cxUnterminated), no radical counted",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"CC\",\"created\":{},\"removed\":{},\"imported\":[{\"key\":\"draw2.import.cxUnterminated\",\"n\":1}],\"dirty\":false}",
+      "request": {
+        "import": "CC |^1:0",
+        "out": "smiles",
+        "report": true
+      }
+    }
+  ]
+}

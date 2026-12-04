@@ -8,23 +8,13 @@ import { NAMES } from "./names.js";
 
 export const PALETTES = 128;
 const P = NAMES.id;
-/** What each palette holds. `keep`: always in view; `items`: in view when the palette is expanded, in its flyout when it is
- * collapsed (then its head stands for them); `tool`: the head shows the kind last used; `owns`: the tools whose name starts so
- * count as the palette's (the head is pressed); `fields`: typed entries, always in the flyout; `more`: the icon of the head of an
- * expanded palette that has fields; `head`: the icon of the head of a collapsed palette that is not a tool palette. The six side
- * palettes are written in index.html. The tools palette is not here: it is one general palette whose places and groups the module
- * answers (`slots` of `palettes`, `tool_groups.rs`), see `general`. */
-const SPEC = /** @type {Record<string, any>} */ ({
-  tools: { general: true },
-  file: { items: ["open", "save", "saveas", "clear", "prefs", "palettes"], head: "open" },
-  history: { items: ["undo", "redo"], head: "undo" },
-  edit: { items: ["cut", "copy", "paste", "duplicate", "all", "rotate-l", "rotate-r", "flip-h", "flip-v", "colour", "arrange", "scheme-orient"], head: "more" },
-  view: { items: ["zoom-out", "zoom-in", "fit"], head: "fit" },
-});
-/** the buttons that open a flyout of their own, and the icon of each */
-const OPENERS = { saveas: "formats", palettes: "palettes", prefs: "gear", colour: "colour", arrange: "align:left" };
-/** what the flyout of Arrange holds: the buttons, then the typed angle */
-const ARRANGE = ["clean", "align:left", "align:centre", "align:right", "align:top", "align:middle", "align:bottom", "distribute:h", "distribute:v"];
+/** What the palettes hold, as the module says (`buttons/1`, crates/mzdraw/src/buttons.rs): `palettes` (id, `general` for the tools
+ * palette whose places and groups are `slots` of `palettes`, else `items` and the icon `head` of the collapsed head), `openers`
+ * (the buttons that open a flyout of their own, and the icon of each), `arrange` (what the flyout of Arrange holds), `menu` (the
+ * columns of the Palettes menu). Read once, when the palettes are built. @type {any} */
+let spec0 = null;
+/** the icon of a button that opens a flyout of its own, or undefined @param {string} c @returns {string | undefined} */
+const opener = c => (spec0.openers.find((/** @type {string[]} */ o) => o[0] === c) || [])[1];
 
 /** @type {any} */ let ctx = null;
 /** the palettes by id: element, its parts, and what it holds @type {Record<string, any>} */
@@ -51,14 +41,15 @@ function face(c) {
 function button(c, pal, clone = false) {
   const b = document.createElement("button"), k = keyOf(c), t = ctx.t;
   b.type = "button"; if (!clone) b.dataset.testid = P + c;
-  if (c in OPENERS) { b.dataset.opens = c; b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", P + "fly-" + c); }
+  const opens = opener(c);
+  if (opens) { b.dataset.opens = c; b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", P + "fly-" + c); }
   else b.dataset.cmd = c;
-  b.append(c in OPENERS ? icon(OPENERS[/** @type {"saveas" | "palettes" | "prefs" | "colour" | "arrange"} */ (c)]) : face(c));
+  b.append(opens ? icon(opens) : face(c));
   b.title = t(`draw2.tool.${k}.title`); b.setAttribute("aria-label", b.title);
   const s = document.createElement("span"); s.className = "txt"; s.textContent = c.startsWith("atom:") ? b.title.replace(/ \(.*$/, "") : t(`draw2.tool.${k}`); b.append(s);
   // a pointer click gives the keyboard back to the canvas (shortcuts keep working); a keyboard activation stays on the button
   b.addEventListener("click", e => {
-    if (c in OPENERS) { open(c, !!flys[c].fly.hidden, !e.detail); return; }
+    if (opens) { open(c, !!flys[c].fly.hidden, !e.detail); return; }
     if (c === "open") $(P + "file").click();
     else if (c === "save") ctx.saveDefault();
     else ctx.run(c);
@@ -168,28 +159,22 @@ function after(f, keep) {
   if (keep) ctx.keep();
 }
 
-/** a palette of tools or commands @param {string} id */
-function palette(id) {
-  if (SPEC[id].general) return general(id);
-  const spec = SPEC[id], el = document.createElement("div"), items = document.createElement("div"), head = document.createElement("button");
+/** a palette of tools or commands @param {any} spec */
+function palette(spec) {
+  const id = spec.id;
+  if (spec.general) return general(id);
+  const el = document.createElement("div"), items = document.createElement("div"), head = document.createElement("button");
   el.className = "pal"; el.id = P + "pal-" + id; el.dataset.pal = id;
   el.setAttribute("role", "toolbar"); el.setAttribute("aria-label", ctx.t(`draw2.pal.${id}`));
   items.className = "items";
   head.type = "button"; head.className = "head"; head.dataset.testid = P + "head-" + id; head.setAttribute("aria-expanded", "false"); head.setAttribute("aria-controls", P + "fly-" + id);
-  const keep = (spec.keep || []).map((/** @type {string} */ c) => button(c, id)), rest = spec.items.map((/** @type {string} */ c) => button(c, id));
-  const fields = (spec.fields || []).flatMap((/** @type {string} */ k) => ctx.field(k));
-  const p = { id, spec, el, items, head, keep, rest, fields, last: spec.tool ? (spec.keep || [])[0] || spec.items[0] : "", collapsed: /** @type {boolean | null} */ (null),
-    owns: (/** @type {string} */ c) => spec.items.includes(c) || (!!spec.owns && c.startsWith(spec.owns) && !(spec.keep || []).includes(c)) };
+  // the head of a palette of commands stands for no tool: it is never pressed
+  head.setAttribute("aria-pressed", "false");
+  const rest = spec.items.map((/** @type {string} */ c) => button(c, id));
+  const p = { id, spec, el, items, head, rest, collapsed: /** @type {boolean | null} */ (null) };
   pals[id] = p;
   const fly = flyout(id, head, id);
-  if (spec.grid) fly.classList.add("grid");
-  // a click on the head of a collapsed tool palette runs the kind last used (what the head shows); another click, or any other
-  // palette, opens the flyout. This is the page's reading of its own face, not a decision about the drawing: the tool is the module's.
-  head.addEventListener("click", e => {
-    const now = JSON.parse(ed().state()).tool;
-    if (p.collapsed && spec.tool && now !== p.last && fly.hidden) { ctx.run(p.last); if (e.detail) ctx.focusCanvas(); }
-    else open(id, fly.hidden, !e.detail);
-  });
+  head.addEventListener("click", e => open(id, fly.hidden, !e.detail));
   // one tab stop: the arrow keys move along the palette, and across it they open the flyout of a head
   items.addEventListener("keydown", e => {
     const all = /** @type {HTMLElement[]} */ ([...items.children]).filter(b => !(/** @type {HTMLButtonElement} */ (b).disabled)), i = all.indexOf(/** @type {HTMLElement} */ (e.target));
@@ -202,9 +187,9 @@ function palette(id) {
   });
   items.addEventListener("focusin", e => rove(p, /** @type {HTMLElement} */ (e.target)));
   el.append(grip(id), items); altKeys(el, id);
-  for (const [name] of Object.entries(OPENERS)) { const b = rest.find((/** @type {HTMLElement} */ x) => x.dataset.opens === name); if (b) flyout(name, b, id, $(P + "fly-" + name) || undefined); }
-  const arrange = flys.arrange?.fly;
-  if (id === "edit" && arrange) arrange.append(...ARRANGE.map(c => button(c, id)), ...ctx.field("rotate"));
+  for (const [name] of spec0.openers) { const b = rest.find((/** @type {HTMLElement} */ x) => x.dataset.opens === name); if (b) flyout(name, b, id, $(P + "fly-" + name) || undefined); }
+  const arrange = flys.arrange?.fly, a = spec0.arrange;
+  if (id === a.palette && arrange) arrange.append(...a.items.map((/** @type {string} */ c) => button(c, id)), ...a.fields.flatMap((/** @type {string} */ k) => ctx.field(k)));
   return el;
 }
 
@@ -280,12 +265,12 @@ function rove(p, to) {
 function fold(p, collapsed) {
   if (p.collapsed === collapsed) return;
   p.collapsed = collapsed;
-  const fly = flys[p.id].fly, t = ctx.t, hasHead = collapsed || p.fields.length > 0;
-  p.items.replaceChildren(...p.keep, ...(collapsed ? [] : p.rest), ...(hasHead ? [p.head] : []));
-  fly.replaceChildren(...(collapsed ? p.rest : []), ...p.fields);
-  p.head.replaceChildren(collapsed && p.spec.tool ? face(p.last) : icon(collapsed ? p.spec.head : p.spec.more));
-  p.head.title = t(`draw2.pal.${p.id}.${collapsed ? "head" : "more"}`); p.head.setAttribute("aria-label", p.head.title);
-  if (!hasHead) open(p.id, false);
+  const fly = flys[p.id].fly, t = ctx.t;
+  p.items.replaceChildren(...(collapsed ? [p.head] : p.rest));
+  fly.replaceChildren(...(collapsed ? p.rest : []));
+  p.head.replaceChildren(icon(p.spec.head));
+  p.head.title = t(`draw2.pal.${p.id}.head`); p.head.setAttribute("aria-label", p.head.title);
+  if (!collapsed) open(p.id, false);
   rove(p);
 }
 
@@ -295,11 +280,6 @@ export function show(st) {
   for (const p of Object.values(pals)) {
     // a group button is pressed when the tool is a member that is not in view on its own, or one the group owns (a typed element, a label, a text)
     if (p.groups) { const on = JSON.parse(ed().pressed_groups()); for (const [n, g] of Object.entries(p.groups)) { if (on.includes(n)) g.head.setAttribute("aria-current", "true"); else g.head.removeAttribute("aria-current"); } }
-    if (!p.spec) continue;
-    // the head shows, and runs, the kind last used, whether that kind is kept in view or in the flyout
-    if (p.spec.tool && [...(p.spec.keep || []), ...p.spec.items].includes(st.tool) && p.last !== st.tool) { p.last = st.tool; if (p.collapsed) p.head.replaceChildren(face(p.last)); }
-    const mine = p.owns(st.tool) && (p.collapsed || !p.spec.items.includes(st.tool));
-    p.head.setAttribute("aria-pressed", String(mine));
   }
 }
 
@@ -370,10 +350,10 @@ function side(el) {
 function menu() {
   const fly = flys.palettes.fly, t = ctx.t, grid = document.createElement("div");
   grid.className = "menu";
-  for (const k of ["name", "shown", "collapsed", "row"]) { const s = document.createElement("span"); s.className = "mh"; s.textContent = t(`draw2.menu.${k}`); grid.append(s); }
+  for (const k of ["name", ...spec0.menu.map((/** @type {string[]} */ m) => m[0])]) { const s = document.createElement("span"); s.className = "mh"; s.textContent = t(`draw2.menu.${k}`); grid.append(s); }
   for (const r of JSON.parse(ed().palettes(innerWidth, innerHeight, "")).palettes) {
     const name = document.createElement("span"); name.textContent = t(`draw2.pal.${r.id}`); grid.append(name);
-    for (const act of ["hidden", "collapsed", "orient"]) {
+    for (const [, act] of spec0.menu) {
       const c = document.createElement("input");
       c.type = "checkbox"; c.dataset.act = act; c.dataset.pal = r.id; c.dataset.testid = `${P}menu-${act}-${r.id}`;
       c.setAttribute("aria-label", t(`draw2.menu.${act}.label`, { name: t(`draw2.pal.${r.id}`) }));
@@ -407,7 +387,8 @@ function menuState(a) {
 export function build(c) {
   ctx = c;
   const box = $(P + "palettes");
-  for (const id of Object.keys(SPEC)) box.append(palette(id));
+  spec0 = JSON.parse(ed().buttons());
+  for (const s of spec0.palettes) box.append(palette(s));
   for (const el of /** @type {NodeListOf<HTMLElement>} */ (box.querySelectorAll(".pal.side"))) side(el);
   menu();
   document.addEventListener("pointerdown", e => {

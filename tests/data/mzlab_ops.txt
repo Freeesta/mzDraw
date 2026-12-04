@@ -1,6 +1,6 @@
 # The operations that the reader of mzLab accepts (`crates/mzlab-feat/src/chem/edit.rs`, the `match name` of `apply`), one per line.
-# Source: Freeesta/mzlab `main` at 27e501fd0869b278f4cf2a39d537b332e04651ad, read on 2026-12-01.
-# That is the commit pinned in the root Cargo.toml (pin bump 5): the list is the reader this repository builds against.
+# Source: Freeesta/mzlab `main` at bd80103b180f682f7101599fe6e421bfd53eb0cc, read on 2026-12-01.
+# That is the commit pinned in the root Cargo.toml (pin bump 7): the list is the reader this repository builds against.
 # Re-check against edit.rs when the pin moves (rule 9); the test `schema.rs` holds the table to this list.
 atom.add
 atom.set
@@ -10,4 +10,5 @@ remove
 move
 merge
 stereo.group
+sprout
 atoms.xy

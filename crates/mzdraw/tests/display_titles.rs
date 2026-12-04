@@ -444,6 +444,10 @@ fn text_boxes(sc: &mzdraw::scene::Scene) -> Vec<(String, bool, [f64; 4])> {
             8
         } else if op == scene::RECT {
             6
+        } else if op == scene::ROT {
+            4
+        } else if op == scene::UNROT {
+            1
         } else {
             5
         };

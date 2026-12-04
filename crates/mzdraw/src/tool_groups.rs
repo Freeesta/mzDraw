@@ -104,6 +104,7 @@ pub const OBJECTS: Group = Group {
         "structure-grid",
         "pathway-tree",
         "pathway-label",
+        "tp-table",
         "lonepair",
         "curve:full",
         "curve:half",
@@ -310,6 +311,7 @@ mod tests {
             "structure-grid",
             "pathway-tree",
             "pathway-label",
+            "tp-table",
             "lonepairs-place",
         ];
         for g in GROUPS {

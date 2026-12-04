@@ -19,6 +19,11 @@ pub const DISC: f32 = 4.0;
 pub const RING: f32 = 5.0;
 pub const TRI: f32 = 6.0;
 pub const TEXTX: f32 = 7.0;
+/// `[ROT, x, y, degrees]`: what follows, up to the next `UNROT`, is turned about (`x`, `y`) by that angle, clockwise on the screen
+/// (y down), as `rotate(a x y)` of SVG. Written only around the text of a sloped arrow (`arrow_text_angle`), never nested.
+pub const ROT: f32 = 8.0;
+/// `[UNROT]`: the end of a `ROT`.
+pub const UNROT: f32 = 9.0;
 
 /// Colour indices; the surface owns the actual colours (CSS variables on the page, the style palette in a file).
 pub mod colour {
@@ -185,6 +190,47 @@ pub(crate) fn under_label(of: &[&Atom]) -> Option<String> {
     Some(label)
 }
 
+/// The angle (degrees, clockwise on the screen, y down) at which the text of an arrow is set, for the unit vector (`ux`, `uy`) of
+/// its shaft on the screen: 0 for a horizontal shaft, whose text stands as it always did; else the slope of the shaft, read from
+/// left to right (between -90 and 90: never upside down; a vertical shaft reads from the bottom to the top). The text of a sloped
+/// arrow is set ALONG the shaft, so it needs the same room between two arrows as on a horizontal one.
+pub fn arrow_text_angle(ux: f64, uy: f64) -> f64 {
+    if uy.abs() < ARROW_TEXT_EPS {
+        return 0.0;
+    }
+    // a vertical shaft reads from the bottom to the top, whichever way the arrow points and whatever the last bits of `ux` are
+    if ux.abs() < ARROW_TEXT_EPS {
+        return -90.0;
+    }
+    // the direction that reads from left to right
+    let (x, y) = if ux < 0.0 { (-ux, -uy) } else { (ux, uy) };
+    m::atan2(y, x).to_degrees()
+}
+
+/// Below this the x part (or the y part) of the unit vector of a shaft is none: the shaft is vertical (or horizontal). One value for
+/// the angle of the text and for its side. A document keeps its coordinates to four decimals, so the two ends of an arrow that a
+/// layout meant vertical can differ by 0.0001 in x: on a shaft of one bond length that is 1e-4 of the unit vector, on the shortest
+/// arrow a layout draws less than 1e-3. Without the tolerance such an arrow read from the top to the bottom or from the bottom to
+/// the top by the sign of that last decimal. It is 0.06 of a degree: a shaft that slopes less is drawn as upright (or level).
+pub const ARROW_TEXT_EPS: f64 = 1e-3;
+
+/// The side of the shaft the text of an arrow stands on, for the unit vector (`ux`, `uy`) of the shaft on the screen (y down): the
+/// factor of the normal (`uy`, -`ux`). It is the side that is up on the screen; for a vertical shaft the left one, where a text that
+/// reads from the bottom to the top has its top towards.
+pub fn arrow_text_side(ux: f64, uy: f64) -> f64 {
+    if ux.abs() < ARROW_TEXT_EPS {
+        if uy < 0.0 {
+            1.0
+        } else {
+            -1.0
+        }
+    } else if ux > 0.0 {
+        1.0
+    } else {
+        -1.0
+    }
+}
+
 pub fn width(s: &str, size: f64) -> f64 {
     s.chars().map(advance).sum::<f64>() * size
 }
@@ -323,6 +369,10 @@ struct Painter<'a> {
     ink: f32,
     /// The display of the line of the bond being painted: 0 plain, 1 dash, 2 bold dash, 3 hash, 4 bold, 5 dative (a plain line; its arrowhead is drawn by `bond`), 6 dotted (`bonddisp`).
     kind: u8,
+    /// The cuts of the bond being painted (`style.crossing_gap`): intervals of the distance along its axis, in pixels from `axis`.
+    cuts: Vec<(f64, f64)>,
+    /// The origin and unit direction of the axis the cuts are measured on: `(x, y, ux, uy)`.
+    axis: (f64, f64, f64, f64),
 }
 
 /// What the diff lens paints: the atoms and bonds of the products to tint (accent) and the cleaved bonds, as the two atoms of the
@@ -351,7 +401,80 @@ impl Painter<'_> {
     }
 
     fn line(&mut self, p: (f64, f64), q: (f64, f64), w: f64, c: f32) {
+        if self.cuts.is_empty() {
+            return self.raw_line(p, q, w, c);
+        }
+        // the rear bond of a crossing: leave out what lies inside a cut, measured along the axis of the bond
+        let (ox, oy, ux, uy) = self.axis;
+        let along = |r: (f64, f64)| (r.0 - ox) * ux + (r.1 - oy) * uy;
+        let (a0, a1) = (along(p), along(q));
+        let d = a1 - a0;
+        if d.abs() < 1e-9 {
+            // a tick across the bond: kept or dropped whole
+            if !self.cuts.iter().any(|&(lo, hi)| a0 > lo && a0 < hi) {
+                self.raw_line(p, q, w, c);
+            }
+            return;
+        }
+        let mut pieces = vec![(0.0_f64, 1.0_f64)];
+        for &(lo, hi) in &self.cuts {
+            let (t0, t1) = ((lo - a0) / d, (hi - a0) / d);
+            let (t0, t1) = if t0 <= t1 { (t0, t1) } else { (t1, t0) };
+            let mut next = Vec::with_capacity(pieces.len() + 1);
+            for (a, b) in pieces {
+                if t1 <= a || t0 >= b {
+                    next.push((a, b));
+                    continue;
+                }
+                if t0 > a {
+                    next.push((a, t0));
+                }
+                if t1 < b {
+                    next.push((t1, b));
+                }
+            }
+            pieces = next;
+        }
+        let at = |t: f64| (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t);
+        for (a, b) in pieces {
+            if b - a > 1e-6 {
+                self.raw_line(at(a), at(b), w, c);
+            }
+        }
+    }
+
+    fn raw_line(&mut self, p: (f64, f64), q: (f64, f64), w: f64, c: f32) {
         self.push(&[LINE as f64, p.0, p.1, q.0, q.1, w, c as f64]);
+    }
+
+    /// The cuts of the rear bond `b` (from `s` to `e` at the centres of its atoms) where a later bond (a higher id) crosses it:
+    /// `crossing` pixels on each side of the crossing point. Bonds that share an atom do not cross.
+    fn cuts_of(&self, b: &crate::doc::Bond, s: (f64, f64), e: (f64, f64)) -> Vec<(f64, f64)> {
+        let g = self.m.crossing;
+        let len = m::hypot(e.0 - s.0, e.1 - s.1);
+        let mut cuts = Vec::new();
+        if g <= 0.0 || len < 1e-6 {
+            return cuts;
+        }
+        let (lx, hx) = (s.0.min(e.0), s.0.max(e.0));
+        let (ly, hy) = (s.1.min(e.1), s.1.max(e.1));
+        for c in &self.doc.bonds {
+            if c.id <= b.id || c.a == b.a || c.a == b.b || c.b == b.a || c.b == b.b {
+                continue;
+            }
+            let (Some(p), Some(q)) = (self.doc.atom(c.a), self.doc.atom(c.b)) else {
+                continue;
+            };
+            let (p, q) = (self.pos(p), self.pos(q));
+            if p.0.max(q.0) < lx || p.0.min(q.0) > hx || p.1.max(q.1) < ly || p.1.min(q.1) > hy {
+                continue;
+            }
+            if let Some((t, _)) = crate::geom::crossing((s.0, s.1, e.0, e.1), (p.0, p.1, q.0, q.1))
+            {
+                cuts.push((t * len - g, t * len + g));
+            }
+        }
+        cuts
     }
 
     fn text(&mut self, x: f64, y: f64, size: f64, c: f32, s: &str, anchor: f64) {
@@ -412,6 +535,7 @@ impl Painter<'_> {
             return;
         }
         let (ux, uy) = (dx / len, dy / len);
+        let (centre_s, centre_e) = (s, e);
         // a bond stops short of a label
         let gap = self.m.gap.min(len * 0.4);
         let (lp, lq) = (self.labelled(p), self.labelled(q));
@@ -430,8 +554,12 @@ impl Painter<'_> {
             } else {
                 colour::HOVER
             };
-            self.line(s, e, w * 5.0, c);
+            // the halo is never cut (and `cuts` still holds the previous bond's: it is set for this bond below)
+            self.raw_line(s, e, w * 5.0, c);
         }
+        // where a later bond crosses this one, its lines are cut (the halo above is not)
+        self.cuts = self.cuts_of(b, centre_s, centre_e);
+        self.axis = (centre_s.0, centre_s.1, ux, uy);
         let off = self.m.spacing;
         let (nx, ny) = (-uy * off, ux * off);
         let shift = |p: (f64, f64), k: f64| (p.0 + nx * k, p.1 + ny * k);
@@ -454,6 +582,11 @@ impl Painter<'_> {
             return self.wedge(b.s, s, e, w);
         }
         match b.o {
+            2 if self.m.either_crossed && b.either() => {
+                // a double bond of unknown geometry drawn crossed (`style.either_double=crossed`): the two lines swap sides
+                self.seg(shift(s, 0.5), shift(e, -0.5), w);
+                self.seg(shift(s, -0.5), shift(e, 0.5), w);
+            }
             2 => {
                 let side = match b.pos().as_str() {
                     "c" => 0.0,
@@ -927,8 +1060,22 @@ impl Painter<'_> {
                     neck.1 - ny,
                     ink as f64,
                 ]);
+                // the text of a sloped arrow is set along the shaft: turned about the point where it stands
+                let turn = if o.text.is_empty() && o.runs.is_empty() {
+                    0.0
+                } else {
+                    arrow_text_angle(ux, uy)
+                };
+                if turn != 0.0 {
+                    let up = arrow_text_side(ux, uy);
+                    let at = (
+                        (x + e.0) / 2.0 + uy * f * 0.8 * up,
+                        (y + e.1) / 2.0 - ux * f * 0.8 * up,
+                    );
+                    self.push(&[ROT as f64, at.0, at.1, turn]);
+                }
                 if !o.runs.is_empty() {
-                    let up = if ux >= 0.0 { 1.0 } else { -1.0 };
+                    let up = arrow_text_side(ux, uy);
                     let (mx, my) = (
                         (x + e.0) / 2.0 + uy * f * 0.8 * up,
                         (y + e.1) / 2.0 - ux * f * 0.8 * up,
@@ -946,7 +1093,7 @@ impl Painter<'_> {
                     }
                 } else if !o.text.is_empty() {
                     // above the middle of the shaft, on the side that is up on the screen
-                    let up = if ux >= 0.0 { 1.0 } else { -1.0 };
+                    let up = arrow_text_side(ux, uy);
                     let (mx, my) = ((x + e.0) / 2.0, (y + e.1) / 2.0);
                     let off = f * 0.8 * up;
                     self.text(
@@ -957,6 +1104,9 @@ impl Painter<'_> {
                         &crate::steplabel::display(&o.text),
                         0.0,
                     );
+                }
+                if turn != 0.0 {
+                    self.push(&[UNROT as f64]);
                 }
             }
             ObjKind::Plus => {
@@ -1515,11 +1665,14 @@ pub fn build(doc: &Document, view: View, over: &Overlay, m: Metrics) -> Scene {
         lens: lens_paint(doc, m.lens),
         ink: colour::INK,
         kind: 0,
+        cuts: Vec::new(),
+        axis: (0.0, 0.0, 1.0, 0.0),
     };
     p.ghosts();
     for b in &doc.bonds {
         p.bond(b);
     }
+    p.cuts.clear();
     p.atoms();
     p.ids();
     p.levels();
@@ -1589,6 +1742,8 @@ pub fn label_extent(doc: &Document, a: &Atom, style: &crate::settings::Style) ->
         lens: LensPaint::default(),
         ink: colour::INK,
         kind: 0,
+        cuts: Vec::new(),
+        axis: (0.0, 0.0, 1.0, 0.0),
     };
     let (f, small) = (m.font, m.small);
     let line = f * 0.6;
@@ -1716,6 +1871,8 @@ mod tests {
                     },
                     ink: colour::INK,
                     kind: 0,
+                    cuts: Vec::new(),
+                    axis: (0.0, 0.0, 1.0, 0.0),
                 };
                 p.ghosts();
                 assert!(!p.out.data.is_empty());

@@ -48,7 +48,17 @@ fn with<T>(f: impl FnOnce(&mut Page) -> T) -> T {
 }
 
 fn js_err(key: &str) -> JsValue {
-    JsValue::from_str(&format!("{{\"error_key\":\"{key}\",\"params\":{{}}}}"))
+    let params = error_params(key);
+    JsValue::from_str(&format!("{{\"error_key\":\"{key}\",\"params\":{params}}}"))
+}
+
+/// The params of a refusal, as the JSON object the page's texts take: `{"max", "atoms"}` for `error.draw2.importSize`, else `{}`.
+fn error_params(key: &str) -> String {
+    if key == mzdraw::io::IMPORT_SIZE {
+        mzdraw::io::size_params()
+    } else {
+        "{}".to_string()
+    }
 }
 
 /// Runs an editor action; after a change the warnings are recomputed.
@@ -68,7 +78,11 @@ fn act(f: impl FnOnce(&mut Editor) -> u32) -> u32 {
 /// After a change: the drawing checks `std/1` (not the pathway findings: a full layout of 1000 nodes takes 73 ms in release, more than a
 /// live check should; they are in `out: std`, `report` and `expect`) and, with the `mzlab` feature, the structure check.
 fn recheck(p: &mut Page) {
-    let report = mzdraw::conform::report_with(p.editor.doc(), p.editor.style.hash_lines);
+    let report = mzdraw::conform::report_styled(
+        p.editor.doc(),
+        p.editor.style.hash_lines,
+        p.editor.style.either_crossed,
+    );
     p.std = report.counts_json();
     p.std_none = !p.editor.doc().atoms.is_empty() && report.checks.is_empty();
     live_check(p);
@@ -164,7 +178,7 @@ pub fn key(key: &str, mods: u32, t: f64) -> u32 {
 }
 
 /// `what`: `undo`, `redo`, `clear`, `all` (select all), `delete` (the selection), `copy`, `cut`, `paste` (the editor's own
-/// clipboard), `duplicate`, `rotate-l` / `rotate-r` (15 degrees), `flip-h`, `flip-v`, `scheme-row` (the one-line scheme layout), `structure-grid` (the structures in a grid with room for their legends), `pathway-tree` (arranges the pathway of anchored arrows as a tree), `align:left|centre|right|top|middle|bottom`, `distribute:h|v`, `rotate:<deg>`, `nudge:<dx>,<dy>` (arrange the selection, or everything), `scheme-orient` (each structure after an arrow turned onto the one before it), `clean` (the clean-up of the selected atoms, or of every structure), `move-here` (toggles the mode in which a click brings the selection there), or a tool name (`select`, `atom:N`, `bond:2`,
+/// clipboard), `duplicate`, `rotate-l` / `rotate-r` (15 degrees), `flip-h`, `flip-v`, `core:align` (turns the other structures that hold the selected core to it), `scheme-row` (the one-line scheme layout), `structure-grid` (the structures in a grid with room for their legends), `pathway-tree` (arranges the pathway of anchored arrows as a tree), `align:left|centre|right|top|middle|bottom`, `distribute:h|v`, `rotate:<deg>`, `nudge:<dx>,<dy>`, `scale:<f>` (arrange the selection, or everything), `scheme-orient` (each structure after an arrow turned onto the one before it), `clean` (the clean-up of the selected atoms, or of every structure), `move-here` (toggles the mode in which a click brings the selection there), or a tool name (`select`, `atom:N`, `bond:2`,
 /// `bond:up`, `label:Ph`, `arrow`, `plus`, `text:<one line>`, ...).
 #[wasm_bindgen]
 pub fn command(what: &str) -> u32 {
@@ -187,9 +201,12 @@ pub fn command(what: &str) -> u32 {
         "pathway-tree" => e.pathway_tree(),
         "scheme-orient" => e.scheme_orient(),
         "clean" => e.clean(),
+        "core:align" => e.core_align(),
         "lonepairs-place" => e.place_lone_pairs(),
         w if w.starts_with("group:") => e.group_click(&w["group:".len()..]),
         "pathway-label" => e.pathway_label_page(""),
+        "tp-table" => e.tp_table_page(""),
+        w if w.starts_with("tp-table:") => e.tp_table_page(&w["tp-table:".len()..]),
         w if Editor::is_history_command(w) => e.history_command(w).unwrap_or(0),
         w if mzdraw::arrange::is_arrange(w) => e.arrange(w),
         w if w.starts_with("pathway-label:") => e.pathway_label_page(&w["pathway-label:".len()..]),
@@ -227,6 +244,32 @@ pub fn pan(dx: f64, dy: f64) -> u32 {
     act(|e| e.pan(dx, dy))
 }
 
+/// One notch of the wheel at a point of the canvas (`Editor::wheel`): the module chooses the factor.
+#[wasm_bindgen]
+pub fn wheel(x: f64, y: f64, delta: f64) -> u32 {
+    act(|e| e.wheel(x, y, delta))
+}
+
+/// A view command of the page (`zoom-in`, `zoom-out`, `fit`; `Editor::view_command`): flags, or -1 when `name` is no view command.
+#[wasm_bindgen]
+pub fn view_command(name: &str) -> i32 {
+    with(|p| p.editor.view_command(name).map_or(-1, |f| f as i32))
+}
+
+/// `page/1` (`mzdraw::page`): the delays of the page before it keeps the drawing and the settings, the zoom factors, the limits
+/// of the typed entries, the chords of the global commands as the settings have them now.
+#[wasm_bindgen]
+pub fn page() -> String {
+    with(|p| p.editor.page_json())
+}
+
+/// Whether a key pressed outside the canvas is one the page forwards to `key` (`Editor::global_key`): a chord that reaches a
+/// global command of the shortcut table now (hiding every palette), whatever the key map made of it.
+#[wasm_bindgen]
+pub fn global_key(key: &str, mods: u32) -> bool {
+    with(|p| p.editor.global_key(key, mods))
+}
+
 /// Tells the editor the size of the canvas in pixels, so that a paste lands at the view centre; the view does not change.
 #[wasm_bindgen]
 pub fn canvas(w: f64, h: f64) -> u32 {
@@ -247,8 +290,9 @@ pub fn set_status_words(tentative: &str, not_detected: &str) {
     with(|p| p.editor.set_status_words(tentative, not_detected));
 }
 
-/// Adds a structure text (SMILES, molfile or SDF, `mzdraw/1`) to the drawing; returns `{"format", "placeholder", "notes"}`, the
-/// notes being what the page has to say about the import, as `[i18n key, count]` pairs.
+/// Adds a structure text (SMILES, molfile or SDF, `mzdraw/1`) to the drawing; returns `{"format", "placeholder", "notes", "flags"}`, the
+/// notes being what the page has to say about the import, as `[i18n key, count]` pairs, and `flags` what the page does next (the
+/// view is fitted to the canvas here).
 #[wasm_bindgen]
 pub fn add(text: &str) -> Result<String, JsValue> {
     add_bytes(text.as_bytes())
@@ -263,8 +307,10 @@ pub fn add_bytes(bytes: &[u8]) -> Result<String, JsValue> {
         let notes: Vec<String> = (info.notes().iter())
             .map(|(key, n)| format!("[\"{key}\",{n}]"))
             .collect();
+        // an import is seen whole: the view is fitted to the canvas here, and the page is told what to do next
+        let flags = p.editor.fit_canvas() | CHANGED;
         Ok(format!(
-            "{{\"format\":\"{}\",\"placeholder\":{},\"notes\":[{}]}}",
+            "{{\"format\":\"{}\",\"placeholder\":{},\"notes\":[{}],\"flags\":{flags}}}",
             info.format,
             info.placeholder,
             notes.join(",")
@@ -419,6 +465,40 @@ pub fn save(kind: &str) -> Result<String, JsValue> {
             }
         })
     })
+}
+
+/// `buttons/1` (`mzdraw::buttons`): what the command palettes hold (static) and the commands whose button is pressed or disabled
+/// now. The page builds its palettes from it and paints the two lists after every change.
+#[wasm_bindgen]
+pub fn buttons() -> String {
+    with(|p| p.editor.buttons_json())
+}
+
+/// How `what` is saved, as JSON `{"button","format","how","name","type"}` (`saveplan::Plan`): `how` is `text` (the page
+/// downloads `save(format)`), `pdf` (`save_pdf()`) or `png` (`png_plan()`, drawn by the page, `png_finish`). The empty text is
+/// what one click on Save writes (`export.default`). The page holds no table of formats: it asks here.
+#[wasm_bindgen]
+pub fn save_plan(what: &str) -> Result<String, JsValue> {
+    with(|p| {
+        p.editor
+            .save_plan(what)
+            .map(|x| x.to_json())
+            .map_err(js_err)
+    })
+}
+
+/// Every format the page saves, a JSON list of the plans of `save_plan` in the order of the export list: the page wires
+/// the button `d2-ex-<button>` of each.
+#[wasm_bindgen]
+pub fn save_plans() -> String {
+    mzdraw::saveplan::plans_json()
+}
+
+/// What the file of `format`, as just saved, leaves out or left empty: JSON `[[key, n], ...]` in the order the page says them
+/// (`Editor::export_notes`: atom maps, lines under molecules, colours, the notes of the TP table, of the CIP labels).
+#[wasm_bindgen]
+pub fn export_notes(format: &str) -> String {
+    with(|p| serde_json::to_string(&p.editor.export_notes(format)).unwrap_or_else(|_| "[]".into()))
 }
 
 /// What the last `save("tptable")` or `save("tptable-csv")` left empty or changed, as JSON `[[key, n], ...]` (the page says each with its text:
@@ -581,13 +661,36 @@ pub fn text_cut() -> u32 {
     act(|e| e.text_delete(true))
 }
 
-/// The colours of the picker as JSON `[{"key", "name", "hex"}]`; the automatic colour is the empty text and is the page's first entry.
+/// The choices of a colour list as JSON `[{"key", "name", "hex"}]`: the automatic colour first (key `auto`, the empty hex), then
+/// the colours of the picker (`mzdraw::page::colour_choices_json`).
 #[wasm_bindgen]
 pub fn colour_palette() -> String {
-    let rows: Vec<String> = (mzdraw::ink::PALETTE.iter())
-        .map(|(k, n, h)| format!(r#"{{"key":"{k}","name":"{n}","hex":"{h}"}}"#))
-        .collect();
-    format!("[{}]", rows.join(","))
+    mzdraw::page::colour_choices_json()
+}
+
+/// A typed entry of the page (`atom`, `label`, `text`: it picks a tool; `rotate`, `scale`: a command on the selection), given as
+/// typed: `{"empty", "done", "what", "say", "error", "flags"}`. `empty`: nothing but blanks, nothing was asked. `done`: the module
+/// took it (`what` is the value it read, `say` the key of the line to say, empty for a command that says its own). Else `error`
+/// is the key of the refusal. `flags` is what the page does next.
+#[wasm_bindgen]
+pub fn typed(kind: &str, raw: &str) -> String {
+    let Some(what) = mzdraw::page::typed_value(kind, raw) else {
+        return r#"{"empty":true,"done":false,"what":"","say":"","error":"","flags":0}"#.into();
+    };
+    let flags = command(&format!("{kind}:{what}"));
+    let refused = with(|p| p.editor.error);
+    let arrange = mzdraw::page::ARRANGE_FIELDS.contains(&kind);
+    let done = flags != 0 && !(arrange && !refused.is_empty());
+    let own = format!("error.draw2.{kind}");
+    serde_json::json!({
+        "empty": false,
+        "done": done,
+        "what": what,
+        "say": if done && !arrange { format!("draw2.say.{kind}Tool") } else { String::new() },
+        "error": if done { "" } else if arrange && !refused.is_empty() { refused } else { &own },
+        "flags": flags,
+    })
+    .to_string()
 }
 
 /// Sets the atom-to-atom map (1..=999, 0 for none) of the focused atom, or of the only selected one; a refusal changes nothing
@@ -614,7 +717,8 @@ pub fn set_data(anchor: u32, json: &str) -> u32 {
                 .collect::<Option<Vec<(String, String)>>>()
         });
         match rows.flatten() {
-            Some(data) => p.editor.set_data(anchor, data),
+            // the rows as typed: the module makes them ready (names without blanks around, a row with no name taken away)
+            Some(data) => p.editor.set_data(anchor, mzdraw::page::data_rows(data)),
             None => {
                 p.editor.error = "error.draw2.data";
                 mzdraw::editor::REPAINT
@@ -637,8 +741,13 @@ pub fn annotate(
     note: &str,
 ) -> u32 {
     with(|p| {
+        // the two boxes as typed: the module takes the carriage returns away (`page::typed_lines`)
+        let (evidence, note) = (
+            mzdraw::page::typed_lines(evidence),
+            mzdraw::page::typed_lines(note),
+        );
         p.editor
-            .annotate(anchor, scale, level, identifier, evidence, note)
+            .annotate(anchor, scale, level, identifier, &evidence, &note)
     })
 }
 
@@ -677,11 +786,32 @@ pub fn ann_levels(scale: &str, file_level: &str) -> String {
 #[wasm_bindgen]
 pub fn set(setting: &str) -> Result<u32, JsValue> {
     with(|p| {
-        let flags = p.editor.set(setting).map_err(js_err)?;
+        let flags = match p.editor.set(setting) {
+            Ok(f) => f,
+            Err(key) => return Err(shortcut_err(key, &p.editor)),
+        };
         // the adducts and the mode of `display.values` change what is asked of the engine
         p.editor.refresh_values();
         Ok(flags)
     })
+}
+
+/// A refusal as `js_err` gives it; for `error.draw2.shortcut` the params say which chord: `{"key": CHORD}`.
+fn shortcut_err(key: &'static str, e: &mzdraw::Editor) -> JsValue {
+    if key != "error.draw2.shortcut" {
+        return js_err(key);
+    }
+    let chord = serde_json::Value::from(e.shortcut_refused.as_str());
+    JsValue::from_str(&format!(
+        "{{\"error_key\":\"{key}\",\"params\":{{\"key\":{chord}}}}}"
+    ))
+}
+
+/// The keyboard shortcuts as they are now: `{"single_keys", "reserved": [CHORD], "commands": [{"id", "default": [CHORD], "keys": [CHORD]}]}`
+/// (`mzdraw::shortcuts`): the list the Keys part of the settings and the help of the page are built from.
+#[wasm_bindgen]
+pub fn shortcuts() -> String {
+    with(|p| p.editor.shortcuts.json())
 }
 
 /// The schema of the settings file: presets, colours and the numeric fields with unit, bounds and default.
@@ -803,7 +933,7 @@ pub fn pressed_groups() -> String {
 /// The hover keys of the page help: the table of `mzdraw::hotkeys` as a JSON list.
 #[wasm_bindgen]
 pub fn hotkeys() -> String {
-    mzdraw::hotkeys::help_json()
+    with(|p| mzdraw::hotkeys::help_json_with(&p.editor.shortcuts))
 }
 
 /// The labels the label tool takes: the abbreviations of the table, then `R` and `R1` ... `R9` (up to `R32` can be typed).
@@ -841,6 +971,7 @@ pub fn state() -> String {
         // the diff lens, one pass and only when it is on: the words of each product by its anchor, and the note when it skips arrows
         let lens = (e.style.lens != mzdraw::settings::LensMode::Off)
             .then(|| mzdraw::tp::LensState::of(e.doc()));
+        let error_params = error_params(e.error);
         let lens_note = lens
             .as_ref()
             .and_then(|l| l.note)
@@ -905,7 +1036,7 @@ pub fn state() -> String {
             format!("[{}]", l.iter().map(|k| q(k)).collect::<Vec<_>>().join(","))
         });
         format!(
-            r#"{{"tool":{},"outline":[{}],"focus":{focus},"style":{},"lens":{},"lensNote":{lens_note},"atoms":{},"bonds":{},"objects":{},"undo":{},"redo":{},"selected":{selected},"colour":{colour},"lines":{lines},"text":{},"moveHere":{},"clip":{},"say":{{"key":{},"what":{},"params":{{{}}}}},"notice":{{"key":{},"what":{}}},"error":{},"check":{},"std":{{"none":{},"lines":{}}},"proposal":{},"values":{},"labels":{},"dirty":{},"unsaved":{}}}"#,
+            r#"{{"tool":{},"outline":[{}],"focus":{focus},"style":{},"lens":{},"lensNote":{lens_note},"atoms":{},"bonds":{},"objects":{},"undo":{},"redo":{},"selected":{selected},"colour":{colour},"lines":{lines},"text":{},"moveHere":{},"clip":{},"say":{{"key":{},"what":{},"params":{{{}}}}},"notice":{{"key":{},"what":{}}},"error":{},"errorParams":{error_params},"check":{},"std":{{"none":{},"lines":{}}},"proposal":{},"values":{},"labels":{},"dirty":{},"unsaved":{}}}"#,
             q(&e.tool.name()),
             outline.join(","),
             q(&e.style.name),
@@ -997,13 +1128,15 @@ pub fn new_drawing(discard: bool) -> Result<u32, JsValue> {
     refused.map_or(Ok(flags), |key| Err(js_err(key)))
 }
 
-/// Opens a saved document in place of the drawing (the command `open`); unsaved work is `error.draw2.unsaved` unless `discard`.
+/// Opens a saved document in place of the drawing (the command `open`) and fits the view to the canvas; unsaved work is `error.draw2.unsaved`
+/// unless `discard`.
 #[wasm_bindgen]
 pub fn open_drawing(text: &str, discard: bool) -> Result<u32, JsValue> {
     with(|p| {
         p.editor.open_drawing(text, discard).map_err(js_err)?;
         recheck(p);
-        Ok(mzdraw::editor::REPAINT | CHANGED)
+        // a drawing that is opened is seen whole: the view is fitted to the canvas
+        Ok(p.editor.fit_canvas() | mzdraw::editor::REPAINT | CHANGED)
     })
 }
 
@@ -1043,12 +1176,9 @@ pub fn replay_glue(request: &str) -> Result<String, JsValue> {
 /// Headless: `{"import", "log", "out"}` gives the output text, the same bytes as the native `mzdraw::replay::replay`.
 #[wasm_bindgen]
 pub fn replay(request: &str) -> Result<String, JsValue> {
-    mzdraw::replay::replay(request).map_err(|e| {
-        JsValue::from_str(&format!(
-            "{{\"error_key\":\"{}\",\"params\":{{\"id\":{}}}}}",
-            e.key, e.id
-        ))
-    })
+    mzdraw::replay::replay_at(request, 0)
+        .map(|r| r.text)
+        .map_err(|e| JsValue::from_str(&e.to_json()))
 }
 
 #[cfg(test)]

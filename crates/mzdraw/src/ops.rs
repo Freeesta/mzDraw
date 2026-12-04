@@ -187,6 +187,16 @@ pub enum Op {
         x: Option<f64>,
         y: Option<f64>,
     },
+    /// `atom.set` or `bond.set` with a list of targets: `set` (an `AtomSet` or a `BondSet`, its own id unused) applied to every atom
+    /// of `ids`, or to every bond of `ids` and of `pairs` (a bond named by its two atoms, as mzLab names it). All or nothing; the
+    /// log holds one single operation per target, which is also the exact inverse. `single` is the `id` the operation carried
+    /// besides the list, if it did: both together are refused (`error.draw2.targets`), as an empty list is.
+    Each {
+        ids: Vec<u32>,
+        pairs: Vec<(u32, u32)>,
+        single: Option<u32>,
+        set: Box<Op>,
+    },
 }
 
 /// The operations as the JSON text of a command log. Written by hand (`Op::write`), as the reader is: the derived writer of the
@@ -213,6 +223,32 @@ impl Op {
 
     /// Appends the operation as a JSON object: `op` first, then the fields in the order of the enum, defaults left out.
     pub fn write(&self, out: &mut String) {
+        if let Op::Each {
+            ids,
+            pairs,
+            single,
+            set,
+        } = self
+        {
+            // the single operation as written, with the lists in the place of its `id`
+            let one = set.to_json();
+            let (head, tail) = one.split_once(",\"id\":").unwrap_or((&one, ""));
+            let tail = tail.trim_start_matches(|c: char| c.is_ascii_digit());
+            out.push_str(head);
+            if let Some(id) = single {
+                out.push_str(&format!(",\"id\":{id}"));
+            }
+            if !ids.is_empty() || pairs.is_empty() {
+                let l: Vec<String> = ids.iter().map(u32::to_string).collect();
+                out.push_str(&format!(",\"ids\":[{}]", l.join(",")));
+            }
+            if !pairs.is_empty() {
+                let l: Vec<String> = pairs.iter().map(|(a, b)| format!("[{a},{b}]")).collect();
+                out.push_str(&format!(",\"bonds\":[{}]", l.join(",")));
+            }
+            out.push_str(tail);
+            return;
+        }
         out.push('{');
         let mut w = Writer(std::mem::take(out));
         let ids = |w: &mut Writer, k: &str, v: &[u32], always: bool| {
@@ -521,6 +557,8 @@ impl Op {
                     }
                 }
             }
+            // written above, before the object was opened
+            Op::Each { .. } => {}
         }
         *out = w.0;
         out.push('}');
@@ -569,6 +607,10 @@ impl Fields<'_> {
     pub(crate) fn runs(&self, k: &str) -> Result<Option<Vec<crate::runs::Run>>, ()> {
         self.opt(k, |v| crate::runs::from_value(v).ok())
     }
+    /// Whether the field is there with a value (`null` is an absent field, as for every other field).
+    pub(crate) fn given(&self, k: &str) -> bool {
+        self.0.get(k).is_some_and(|v| !v.is_null())
+    }
     pub(crate) fn ids(&self, k: &str) -> Result<Vec<u32>, ()> {
         let list = self.opt(k, |v| {
             v.as_array()?
@@ -602,6 +644,58 @@ impl Op {
         Self::read(&Fields(v), name).map_err(|()| BAD)
     }
 
+    /// The field of an operation object that `parse` refuses it for, to name it in a diagnostic: a key outside the table of the
+    /// operation, else the first required field that is absent, else the first field whose JSON type is not the one the table says.
+    /// `None` when no field is to blame (a value out of its bounds, a missing or unknown `op`).
+    pub(crate) fn culprit_field(v: &serde_json::Value) -> Option<String> {
+        use serde_json::Value;
+        let name = v.get("op")?.as_str()?;
+        let spec = crate::schema::spec(name).filter(|s| s.mzdraw)?;
+        let obj = v.as_object()?;
+        if let Some(k) = obj
+            .keys()
+            .find(|k| *k != "op" && !spec.fields.iter().any(|f| f.key == k.as_str()))
+        {
+            return Some(k.clone());
+        }
+        let fits = |ty: &str, x: &Value| match ty {
+            "uint" => x.as_u64().is_some(),
+            "int" => x.as_i64().is_some(),
+            "number" => x.as_f64().is_some(),
+            "string" | "enum" => x.is_string(),
+            "bool" => x.is_boolean(),
+            // a list of ids, and a list of pairs of ids (the bonds of `bond.set` by their two atoms)
+            "uint[]" => (x.as_array()).is_some_and(|l| l.iter().all(|i| i.as_u64().is_some())),
+            "uint[][2]" => x.as_array().is_some_and(|l| {
+                (l.iter()).all(|p| {
+                    (p.as_array())
+                        .is_some_and(|p| p.len() == 2 && p.iter().all(|i| i.as_u64().is_some()))
+                })
+            }),
+            "string[][2]" | "json[]" => x.is_array(),
+            _ => true,
+        };
+        let absent = |k: &str| matches!(obj.get(k), None | Some(Value::Null));
+        if let Some(f) = spec.fields.iter().find(|f| f.required && absent(f.key)) {
+            return Some(f.key.to_string());
+        }
+        // `atom.set` and `bond.set` take one `id` or a list (`ids`, `bonds`): with neither, the `id` is what is missing; with a
+        // list, the list is looked at below and a missing `id` is not to blame
+        let lists =
+            |k: &str| matches!(k, "ids" | "bonds") && spec.fields.iter().any(|f| f.key == k);
+        // (only the rows that have an `id` to stand in for: `remove` and `colour` have a field `bonds` of their own and no `id`)
+        if spec.fields.iter().any(|f| f.key == "id")
+            && spec.fields.iter().any(|f| lists(f.key))
+            && absent("id")
+            && spec.fields.iter().all(|f| !lists(f.key) || absent(f.key))
+        {
+            return Some("id".into());
+        }
+        (spec.fields.iter())
+            .find(|f| !absent(f.key) && !fits(f.ty, &obj[f.key]))
+            .map(|f| f.key.to_string())
+    }
+
     fn read(g: &Fields, name: &str) -> Result<Op, ()> {
         let need = |v: Option<f64>| v.ok_or(());
         Ok(match name {
@@ -618,6 +712,31 @@ impl Op {
                 b: g.u("b")?.ok_or(())?,
                 o: g.u("o")?.unwrap_or(1),
                 s: g.u("s")?.unwrap_or(0),
+            },
+            "atom.set" if g.given("ids") => Op::Each {
+                ids: g.ids("ids")?,
+                pairs: Vec::new(),
+                single: g.u("id")?,
+                set: Box::new(Self::read(&Fields(&listless(g.0)), name)?),
+            },
+            "bond.set" if g.given("ids") || g.given("bonds") => Op::Each {
+                ids: g.ids("ids")?,
+                pairs: match g.0.get("bonds").filter(|l| !l.is_null()) {
+                    None => Vec::new(),
+                    Some(l) => (l.as_array().ok_or(())?.iter())
+                        .map(|p| {
+                            let id =
+                                |i: usize| p.get(i)?.as_u64().and_then(|n| u32::try_from(n).ok());
+                            if p.as_array().is_none_or(|a| a.len() != 2) {
+                                return None;
+                            }
+                            Some((id(0)?, id(1)?))
+                        })
+                        .collect::<Option<Vec<(u32, u32)>>>()
+                        .ok_or(())?,
+                },
+                single: g.u("id")?,
+                set: Box::new(Self::read(&Fields(&listless(g.0)), name)?),
             },
             "atom.set" => Op::AtomSet {
                 id: g.u("id")?.ok_or(())?,
@@ -795,6 +914,22 @@ impl Op {
             _ => return Err(()),
         })
     }
+}
+
+/// The most targets of one `atom.set` or `bond.set` with a list (`ids`, `bonds`): a longer list is refused whole
+/// (`error.draw2.targets`), so one operation cannot ask for an unbounded step.
+pub const MAX_TARGETS: usize = 10_000;
+
+/// The object of a `set` operation with a list of targets, as the single operation it stands for: without `ids` and `bonds`,
+/// with the id 0 when it carries none (the id of the single operation is not used by `Op::Each`).
+fn listless(v: &serde_json::Value) -> serde_json::Value {
+    let mut one = v.clone();
+    if let Some(o) = one.as_object_mut() {
+        o.remove("ids");
+        o.remove("bonds");
+        o.insert("id".into(), 0.into());
+    }
+    one
 }
 
 fn curve_write(w: &mut Writer, c: &CurveSet) {
@@ -1450,6 +1585,33 @@ impl Document {
             Op::Sprout { .. } => {
                 for p in build::sprout(self, op)? {
                     self.apply_one(&p, done, inv)?;
+                }
+            }
+            Op::Each {
+                ids,
+                pairs,
+                single,
+                set,
+            } => {
+                // one target `id` or a list, never both; a list names at least one target and at most `MAX_TARGETS`
+                let n = ids.len() + pairs.len();
+                if single.is_some() || n == 0 || n > MAX_TARGETS {
+                    return err("error.draw2.targets", single.unwrap_or(0));
+                }
+                let mut targets = ids.clone();
+                for &(a, b) in pairs {
+                    match self.bond_between(a, b) {
+                        Some(bond) => targets.push(bond.id),
+                        None => return err("error.draw2.noBond", a),
+                    }
+                }
+                for id in targets {
+                    let mut one = (**set).clone();
+                    match &mut one {
+                        Op::AtomSet { id: i, .. } | Op::BondSet { id: i, .. } => *i = id,
+                        _ => return err("error.draw2.targets", id),
+                    }
+                    self.apply_one(&one, done, inv)?;
                 }
             }
         }

@@ -3,7 +3,7 @@
 // request is the same keyed JSON error on both sides.
 // Run after tools/build_site.sh and `cargo build -p mzdraw --example replay`:  node tests/parity.mjs
 import { createRequire } from "node:module";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, openSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -12,7 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const wasm = createRequire(import.meta.url)(path.join(root, "target/pkg-node/mzdraw_wasm.js"));
 // the golden files: every *.json of tests/data/log/, sorted by name, each with some of the sections below (as crates/mzdraw/tests/common reads them)
 const logDir = path.join(root, "tests/data/log");
-const fx = { cases: [], contexts: [], refused: [], results: [], schemas: [], settings: [], pdf: [], trasf: [], diffs: [], losses: [], values: [], feedbacks: [], histories: [] };
+const fx = { cases: [], contexts: [], refused: [], results: [], schemas: [], settings: [], pdf: [], trasf: [], diffs: [], losses: [], values: [], feedbacks: [], histories: [], batches: [] };
 for (const f of readdirSync(logDir).filter(f => f.endsWith(".json")).sort()) {
   const part = JSON.parse(readFileSync(path.join(logDir, f), "utf8"));
   for (const k of Object.keys(part)) {
@@ -90,7 +90,8 @@ for (const c of fx.results) {
   const request = JSON.stringify(c.request), n = c.n ?? 0;
   const a = site(request), b = spawnSync(path.join(root, "target/debug/examples/replay"), { input: request, encoding: "utf8", env: { ...process.env, MZDRAW_REQUEST_N: String(n) } });
   const want = JSON.parse(c.out);
-  check(a.status === 0 && b.status === (want.ok ? 0 : 1), `${c.name}: exit codes (wasm ${a.status}, native ${b.status})`);
+  // exit 0 when `ok`, 1 when an operation or a command failed, 5 when only an `expect` is false (docs/built/exit-codes.md)
+  check(a.status === 0 && b.status === (want.ok ? 0 : want.failed ? 1 : 5), `${c.name}: exit codes (wasm ${a.status}, native ${b.status})`);
   check(want.format === "draw-result/1", `${c.name}: a draw-result/1 document`);
   // the .wasm has no batch: its answer carries the id of the request or 0, so only a request with an id or n = 0 is held to the recorded bytes there
   if (c.request.id !== undefined || n === 0) check(a.stdout === c.out, `${c.name}: wasm == the recorded bytes`);
@@ -115,7 +116,7 @@ for (const c of fx.values) {
   check(onPage.stdout === onCli.stdout, `${c.name}: wasm == native`);
   check(onPage.stdout === c.out, `${c.name}: the recorded bytes`);
   // the engine was there: `values/1` says so, a table has masses with four decimals, a drawing has the mass text
-  if (!c.plain) check((c.request.commands || []).some(x => x.command === "tp:table") ? /\d+\.\d{4}/.test(c.out) : c.refusal ? /note\W+error\.(grafo|draw2)\.\w+/.test(c.out) && !/\d+\.\d{4}/.test(c.out) : c.request.props ? (c.request.props.text ? /\d+\.\d{4}/.test(c.out) : /"engine":true/.test(c.out)) : c.request.values ? /"engine":true/.test(c.out) : String(c.request.out).startsWith("tptable") ? /\d+\.\d{4}/.test(c.out) : c.request.out === "pathway-check" ? /"engine":true/.test(c.out) : c.request.out === "cdxml" ? /Exact mass \d+\.\d{4}/.test(c.out) : /<text/.test(c.out), `${c.name}: the engine was there`);
+  if (!c.plain) check(!c.refusal && (c.request.commands || []).some(x => x.command === "tp:table") ? /\d+\.\d{4}/.test(c.out) : c.refusal ? /note\W+error\.(grafo|draw2)\.\w+/.test(c.out) && !/\d+\.\d{4}/.test(c.out) : c.request.props ? (c.request.props.text ? /\d+\.\d{4}/.test(c.out) : /"engine":true/.test(c.out)) : c.request.values ? /"engine":true/.test(c.out) : String(c.request.out).startsWith("tptable") ? /\d+\.\d{4}/.test(c.out) : c.request.out === "pathway-check" ? /"engine":true/.test(c.out) : c.request.out === "cdxml" ? /Exact mass \d+\.\d{4}/.test(c.out) : /<text/.test(c.out), `${c.name}: the engine was there`);
 }
 // the report of a bug or an improvement (`feedback/1`): the same bytes from the page and from the replay, and the recorded ones; the URL
 // stays under 6000 bytes and the log is in it only when the request ticked it and it fits
@@ -152,10 +153,58 @@ for (const c of fx.cases.filter(c => c.request.propose && !c.request.commands)) 
     check(got === want && onPage === want, `${c.name}: propose + accept equals the plain replay of the accepted hunks (${out})`);
   }
 }
+// batch input and streaming (`--batch`, NDJSON): the recorded lines, the exit code, and every answered line equal to the page's answer to the same request
+for (const c of fx.batches) {
+  const run = spawnSync(path.join(root, "target/debug/examples/replay"), c.flags, { input: c.input.join("\n") + "\n", encoding: "utf8" });
+  const lines = run.stdout.split("\n").slice(0, -1);
+  check(run.stdout.endsWith("\n") && lines.length === c.out.length && lines.every((l, i) => l === c.out[i]), `${c.name}: the recorded lines`);
+  check(run.status === c.exit, `${c.name}: exit code ${run.status}`);
+  // each line answers as the page does to the same request alone (a carried line starts from the line before it, which the page has no way to say)
+  if (!c.flags.includes("--carry")) {
+    const requests = c.input.filter(l => l.trim() !== "");
+    lines.forEach((text, i) => {
+      const row = JSON.parse(text), page = site(requests[i]);
+      if (row.error) check(page.status === 1 && JSON.parse(page.stderr).error_key === row.error.error_key && page.stderr === JSON.stringify(row.error), `${c.name}: line ${i}: the page refuses with the same line`);
+      // a `draw-result/1` without an id of its own is numbered by its index in a batch; the page has no batch, its number is 0
+      else if (row.index === 0 || !String(row.out).startsWith('{"format":"draw-result/1"') || /"id"\s*:/.test(requests[i])) check(page.status === 0 && page.stdout === row.out, `${c.name}: line ${i}: the page answers the same bytes`);
+    });
+  }
+}
+// stdin that is not text ends a batch with exit 2 after the lines before it, even when one of them failed (docs/built/batch-ndjson.md)
+{
+  const input = Buffer.concat([Buffer.from('{"log":[{"op":"nope"}]}\n'), Buffer.from([0xff, 0xfe, 0x0a])]);
+  const r = spawnSync(path.join(root, "target/debug/examples/replay"), ["--batch"], { input });
+  check(r.status === 2 && r.stdout.toString().split("\n").filter(Boolean).length === 1, "an unreadable stdin ends a batch with exit 2, the lines before it answered");
+}
+// what the import did not keep, on the plain route: ONE json line on stderr, the data on stdout, exit 0
+{
+  const r = spawnSync(path.join(root, "target/debug/examples/replay"), [], { input: JSON.stringify({ import: "CC |^1:0,(0,0,;1,0,)|", out: "smiles" }), encoding: "utf8" });
+  const note = JSON.parse(r.stderr);
+  check(r.status === 0 && r.stdout === "CC" && r.stderr.endsWith("\n") && r.stderr.trim().split("\n").length === 1 && note.format === "draw-notes/1" && JSON.stringify(note.imported) === JSON.stringify([{ key: "draw2.import.cxRadicals", n: 1 }, { key: "draw2.import.cxFields", n: 1 }]), "plain route: the import notes are one stderr line, the data stays on stdout");
+  const clean = spawnSync(path.join(root, "target/debug/examples/replay"), [], { input: JSON.stringify({ import: "CCO", out: "smiles" }), encoding: "utf8" });
+  check(clean.status === 0 && clean.stderr === "", "plain route: a clean import says nothing on stderr");
+}
+// stdout that cannot be written to (a full disk): the batch ends with exit 1 and one exact diagnostic line; the answers were lost, so it is not 0.
+// /dev/full is a Linux device: on Linux its absence fails the test, elsewhere the check is skipped and says so
+if (process.platform === "linux" || existsSync("/dev/full")) {
+  check(existsSync("/dev/full"), "/dev/full exists (Linux): the write-error check cannot run without it");
+  const full = openSync("/dev/full", "w");
+  const r = spawnSync(path.join(root, "target/debug/examples/replay"), ["--batch"], { input: '{"import":"CCO","out":"smiles"}\n', stdio: ["pipe", full, "pipe"], encoding: "utf8" });
+  check(r.status === 1 && r.stderr === '{"error_key":"error.draw2.write","params":{"id":0},"class":"refused","exit":1}\n', `a batch whose stdout is full ends 1 with the write line (status ${r.status}, stderr ${JSON.stringify(r.stderr)})`);
+} else console.log("skipped: no /dev/full on this platform (the write-error check of a batch)");
+// a flag that is none: exit 4 and one diagnostic line naming it, nothing read
+{
+  const bad = spawnSync(path.join(root, "target/debug/examples/replay"), ["--bogus"], { input: '{"out":"smiles"}\n', encoding: "utf8" });
+  const e = JSON.parse(bad.stderr || "{}");
+  check(bad.status === 4 && bad.stdout === "" && bad.stderr.endsWith("\n") && e.error_key === "error.draw2.request" && e.params.field === "--bogus" && e.exit === 4, "an unknown flag of the example: exit 4, one line naming the flag");
+}
 for (const c of fx.refused) {
   const request = JSON.stringify(c.request), a = site(request), b = native(request);
-  check(a.status === 1 && b.status === 1, `${c.error_key}: refused on both sides`);
-  check(a.stderr === b.stderr && JSON.parse(a.stderr || "{}").error_key === c.error_key, `${c.error_key}: the same keyed error`);
+  // the page throws the line, the CLI writes it with a newline and the exit code it says (1 refused, 4 invalid request: docs/built/exit-codes.md)
+  const code = JSON.parse(b.stderr || "{}").exit;
+  check(a.status === 1 && b.status === code && [1, 4].includes(code), `${c.error_key}: refused on both sides (native exit ${b.status})`);
+  check(b.stderr.endsWith("\n") && a.stderr === b.stderr.slice(0, -1) && JSON.parse(a.stderr || "{}").error_key === c.error_key, `${c.error_key}: the same keyed error, one line ending in a newline`);
+  if (c.stderr !== undefined) check(a.stderr === c.stderr && c.exit === b.status, `${c.name}: the recorded line and exit code`);
 }
 // each engine on a drawing whose ids are not 0..n (a ring with three atoms deleted, a chain O-S-Cl added): wasm == native, bytes
 const drawn = [{ op: "ring", n: 6, arom: false, x: 0, y: 0 }, { op: "remove", atoms: [2, 3, 5] }, { op: "atom.add", el: "O", x: 3, y: 0 },

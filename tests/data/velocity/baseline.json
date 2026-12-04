@@ -175,6 +175,27 @@
    "pointer": "mouse",
    "actions": 9,
    "ok": true
+  },
+  {
+   "task": "benzene",
+   "variant": "keyboard",
+   "pointer": "keyboard",
+   "actions": 2,
+   "ok": true
+  },
+  {
+   "task": "anthracene",
+   "variant": "keyboard",
+   "pointer": "keyboard",
+   "actions": 4,
+   "ok": true
+  },
+  {
+   "task": "glycine-zwitterion",
+   "variant": "keys-charges",
+   "pointer": "mouse",
+   "actions": 7,
+   "ok": true
   }
  ]
 }

@@ -2,13 +2,13 @@
 
 (arch-std-21; `crates/mzdraw/src/runs.rs`, `doc.rs`, `ops.rs`, `scene.rs`, `svg.rs`, `pdf.rs`, `ket.rs`, `cdxml.rs`, `loss.rs`; tests `crates/mzdraw/tests/text_runs.rs`, the unit tests of `runs.rs`, `ops.rs` (the random step), `loss.rs`; golden cases `tests/data/log/text-runs.json`; e2e steps "text runs" in `tests/e2e.mjs`.)
 
-## The model (decided once, for the later panel)
+## The model (decided once, for the panel, which is built: `text-panel.md`)
 
 A text object, and the text of an arrow, may carry `runs`: a list of pieces of text with one style each, or line breaks. Keys of a run, written in this order: `t` (the text), `br` (a line break, instead of `t`), `sub` or `sup` (never both), `b` bold, `i` italic, `u` underline, `font` (a family name, at most 64 characters; absent is the font of the style), `sz` (the size as a multiple of the style's font, 0.25 to 8, two decimals; absent is 1), `color` (`#rgb` or `#rrggbb` in any case, trimmed, written as lowercase `#rrggbb` by the one parser `ink::canon`, the same as the colour of atoms and bonds; absent is the ink of the drawing; `red` or `#12345` is refused). A `font` name has letters, digits, space, `-`, `_` and `.` only (it goes into a CSS font and an XML attribute). Limits: 400 runs, 1000 characters, 20 lines (one run may hold the whole 1000 characters); the counts are checked before anything else is looked at. A key of a run this version does not know is kept as written and written back, as everywhere in the document. The list is kept canonical (no empty run, neighbours of one style merged, `sz` to two decimals): equal texts have equal bytes.
 
 `text` stays the plain text, and for a text with `runs` it is the text of the runs (a line break is `\n`), kept in step by every operation and written next to `runs` for readers that know no runs. Accepted: a reader of an earlier version refuses a document whose `text` holds a `\n` (it loudly says the object is not valid; it never loads it wrong); a text of one line with runs loads there as its plain text. A plain one-line text has no `runs`, and a document of an earlier version opens and is written unchanged (byte for byte: tested).
 
-The panel of the next slice (bold, italic, font, size, colour, sub/superscript on a selected text) needs no new model: every control is an `obj.set` with `runs`.
+The panel (built, `text-panel.md`: bold, italic, font, size, colour, sub/superscript on a selected text) needs no new model: every control is an `obj.set` with `runs`.
 
 ## The operations
 
@@ -41,7 +41,7 @@ arch-web-14 asks for the page side of the same model: lines of runs `{t, sub|sup
 
 ## Not built
 
-- The toolbar and panel of the page (bold, italic, underline, sub, sup, font, size, colour on a selected text): the next slice, on this model; a "Formula" button likewise (`runs::formula` is built and tested; the page and the CLI use it through `obj.set runs` today).
+- The toolbar and panel of the page (bold, italic, underline, sub, sup, font, size, colour on a selected text): built by the next slice on this model (`text-panel.md`, PR #99); a "Formula" button is not built (`runs::formula` is built and tested; the page and the CLI use it through `obj.set runs`).
 - Markup for bold and italic (`**`, `*`) and for the other styles: the panel sets them.
 - Runs in the text of an atom label, an annotation or a caption; rich-text paste from other programs; lists.
 - Exact fonts in the PDF (Helvetica faces only); an underline in KET (the format's style names have none we use).

@@ -26,6 +26,9 @@ pub struct Style {
     pub font_size: f64,
     /// Size of subscripts and superscripts relative to the font.
     pub subscript_scale: f64,
+    /// `style.crossing_gap`: where two bonds without a shared atom cross, the rear one (the lower id) is cut by this much on each
+    /// side of the crossing point (pt; 0 = off; when on, at least twice the line width: IUPAC ST-3.1).
+    pub crossing_gap: f64,
     /// Gap between a routed arrow (`route`) and the box of the structure it leaves or reaches, in bond lengths.
     pub pathway_margin: f64,
     /// The pathway layout (`pathway.*`, `pathway::layout`): the least gap between columns, the least gap between two boxes of a
@@ -55,6 +58,8 @@ pub struct Style {
     pub hydrogens_all: bool,
     /// `style.hash_style`: `true` for `lines` (a hashed wedge is a row of parallel lines of one length), `false` for `wedge`.
     pub hash_lines: bool,
+    /// `style.either_double`: `true` for `crossed` (a double bond marked "either" is drawn with its two lines crossing), `false` for `plain`.
+    pub either_crossed: bool,
     /// Whether atom-to-atom map numbers are drawn at the atoms (`display.maps`, `on` by default).
     pub maps: bool,
     /// Whether the title of each structure (`atom.title`) is drawn under it as its legend (`display.titles`, `off` by default).
@@ -120,7 +125,7 @@ impl Field {
 
 /// The numbers of the style. Next to them the `style` object holds `preset` (the built-in preset the other fields start from)
 /// and `colour` (`element` or `mono`).
-pub const FIELDS: [Field; 13] = [
+pub const FIELDS: [Field; 14] = [
     Field {
         key: "bond_length",
         unit: "pt",
@@ -186,6 +191,14 @@ pub const FIELDS: [Field; 13] = [
         put: |s, v| s.subscript_scale = v,
     },
     Field {
+        key: "crossing_gap",
+        unit: "pt",
+        min: 0.0,
+        max: 10.0,
+        get: |s| s.crossing_gap,
+        put: |s, v| s.crossing_gap = v,
+    },
+    Field {
         key: "pathway.margin",
         unit: "of_bond",
         min: 0.0,
@@ -227,35 +240,75 @@ pub const FIELDS: [Field; 13] = [
     },
 ];
 
+/// The keys of the `style` object of the settings file, other than the numbers of `FIELDS`: the one list `known` reads and the schema
+/// is held to (every key of it is a setting `Editor::set` takes and a row of `"out":"schema"`, see `set_name`).
+pub(crate) const KEYS: [&str; 20] = [
+    "preset",
+    "colour",
+    "carbon_labels",
+    "hydrogens",
+    "hash_style",
+    "either_double",
+    "maps",
+    "ids",
+    "stereo_labels",
+    "titles",
+    "cip",
+    "display.values",
+    "display.adducts",
+    "lens",
+    "pathway.dir",
+    "pathway.order",
+    "pathway.label",
+    "pathway.adduct",
+    "pathway.derive",
+    "pathway.number",
+];
+
 /// Whether `key` is a key of the `style` object this version reads and writes.
 fn known(key: &str) -> bool {
-    matches!(
-        key,
-        "preset"
-            | "colour"
-            | "carbon_labels"
-            | "hydrogens"
-            | "hash_style"
-            | "maps"
-            | "ids"
-            | "stereo_labels"
-            | "titles"
-            | "cip"
-            | "display.values"
-            | "display.adducts"
-            | "lens"
-            | "pathway.dir"
-            | "pathway.order"
-            | "pathway.label"
-            | "pathway.adduct"
-            | "pathway.derive"
-            | "pathway.number"
-    ) || FIELDS.iter().any(|f| f.key == key)
+    KEYS.contains(&key) || FIELDS.iter().any(|f| f.key == key)
+}
+
+/// The section and the key `Editor::set` takes for a key of the `style` object of the settings file (`maps` is `display.maps`,
+/// `hash_style` is `style.hash_style`, `pathway.dir` is `pathway.dir`), as slices of the key: no allocation.
+pub(crate) fn split_key(key: &str) -> (&'static str, &str) {
+    match key {
+        "maps" | "ids" | "stereo_labels" | "titles" | "cip" | "lens" => ("display", key),
+        k => match k.split_once('.') {
+            Some(("display", rest)) => ("display", rest),
+            Some(("pathway", rest)) => ("pathway", rest),
+            _ => ("style", k),
+        },
+    }
+}
+
+/// Whether `Style::set`, `set_display` and `set_pathway` take `key` in their section: a key of `KEYS` or a number of `FIELDS`. The
+/// setters ask this BEFORE their `match`: an arm for a key that is not in the table never runs, so the key has to be listed, and the test
+/// of the schema then asks for its row. (This is how the table is enforced; that a listed key has an arm is held by the tests
+/// `one_table_tests` and `schema::tests`, and that a new arm has an entry by its own test, which fails until it is listed.)
+fn listed(section: &str, key: &str) -> bool {
+    let in_keys = KEYS.iter().any(|k| split_key(k) == (section, key));
+    in_keys
+        || FIELDS.iter().any(|f| match section {
+            "pathway" => f.key.strip_prefix("pathway.") == Some(key),
+            // a number of the style, and the `pathway.<key>` that `set_pathway` hands on to `set`
+            "style" => f.key == key,
+            _ => false,
+        })
+}
+
+/// The name `Editor::set` takes for a key of the `style` object of the settings file (`maps` is `display.maps`, `hash_style` is
+/// `style.hash_style`, `pathway.dir` stays as it is).
+#[cfg(test)]
+pub(crate) fn set_name(key: &str) -> String {
+    let (section, rest) = split_key(key);
+    format!("{section}.{rest}")
 }
 
 /// The keys of the settings that take a word: the key, the words (the first is the default) as `--set` and the settings file read
 /// them (`pathway.label` is not offered here: only `delta` can run, and a select of words that always fail is not shown). `pathway.order` has `id`, `mz` and `rt` here; `reverse-id` is for the tests of the layout and is not offered.
-const CHOICES: &str = r#"{"key":"style.carbon_labels","values":["none","terminal","all"],"default":"none"},{"key":"style.hydrogens","values":["hetero","all"],"default":"hetero"},{"key":"style.hash_style","values":["wedge","lines"],"default":"wedge"},{"key":"pathway.dir","values":["right","down"],"default":"right"},{"key":"pathway.order","values":["id","mz","rt"],"default":"id"},{"key":"pathway.number","values":["layout","mz","rt"],"default":"layout"}"#;
+const CHOICES: &str = r#"{"key":"style.carbon_labels","values":["none","terminal","all"],"default":"none"},{"key":"style.hydrogens","values":["hetero","all"],"default":"hetero"},{"key":"style.hash_style","values":["wedge","lines"],"default":"wedge"},{"key":"style.either_double","values":["plain","crossed"],"default":"plain"},{"key":"pathway.dir","values":["right","down"],"default":"right"},{"key":"pathway.order","values":["id","mz","rt"],"default":"id"},{"key":"pathway.number","values":["layout","mz","rt"],"default":"layout"}"#;
 
 /// The schema of the settings file as JSON, for the surfaces that show or document it (the fields of the page, the help of the
 /// CLI): `{"format", "presets", "colours", "fields": [{"key", "unit", "min", "max", "default"}]}`, the defaults being the ones of
@@ -277,7 +330,7 @@ pub fn schema_json() -> String {
         })
         .collect();
     format!(
-        r#"{{"format":"{FORMAT}","presets":["{}"],"colours":["element","mono"],"display":{{"maps":["on","off"],"titles":["off","on"],"cip":["off","on"],"ids":["off","atoms","bonds","both"],"stereo_labels":["words","groups","off"],"values":["off","formula","mass","mz"],"adducts":[{}],"lens":["off","tint","tint+ghost"]}},"choices":[{CHOICES}],{},"fields":[{}]}}"#,
+        r#"{{"format":"{FORMAT}","presets":["{}"],"colours":["element","mono"],"display":{{"maps":["on","off"],"titles":["off","on"],"cip":["off","on"],"ids":["off","atoms","bonds","both"],"stereo_labels":["words","groups","off"],"values":["off","formula","mass","mz"],"adducts":[{}],"lens":["off","tint","tint+ghost"]}},"choices":[{CHOICES}],{},"shortcuts":{},"fields":[{}]}}"#,
         PRESETS.join("\",\""),
         crate::values::ADDUCTS
             .iter()
@@ -285,6 +338,7 @@ pub fn schema_json() -> String {
             .collect::<Vec<_>>()
             .join(","),
         crate::prefs::json(),
+        crate::shortcuts::Shortcuts::default().json(),
         fields.join(",")
     )
 }
@@ -313,6 +367,7 @@ impl Default for Style {
             margin: 2.04,
             font_size: 12.0,
             subscript_scale: 0.7,
+            crossing_gap: 0.0,
             pathway_margin: 0.35,
             pathway_col_gap: 2.5,
             pathway_row_gap: 1.0,
@@ -328,6 +383,7 @@ impl Default for Style {
             carbon_labels: CarbonLabels::None,
             hydrogens_all: false,
             hash_lines: false,
+            either_crossed: false,
             maps: true,
             ids: Ids::Off,
             stereo: StereoLabels::Words,
@@ -350,6 +406,8 @@ pub struct Metrics {
     /// Half the width of the wide end of a wedge.
     pub wedge: f64,
     pub hash: f64,
+    /// Half the gap cut in the rear bond of a crossing (`style.crossing_gap`), 0 when off.
+    pub crossing: f64,
     /// Distance from the centre of a labelled atom to where its bonds stop.
     pub gap: f64,
     pub font: f64,
@@ -361,6 +419,8 @@ pub struct Metrics {
     pub h_all: bool,
     /// Whether a hashed wedge is drawn as parallel lines (`style.hash_style=lines`).
     pub hash_lines: bool,
+    /// Whether a double bond marked "either" is drawn crossed (`style.either_double=crossed`).
+    pub either_crossed: bool,
     /// Whether the map numbers of the atoms are drawn.
     pub maps: bool,
     /// Which ids are drawn (`display.ids`).
@@ -511,6 +571,7 @@ impl Style {
             margin: 1.6,
             font_size: 10.0,
             subscript_scale: 0.7,
+            crossing_gap: 0.0,
             pathway_margin: 0.35,
             pathway_col_gap: 2.5,
             pathway_row_gap: 1.0,
@@ -526,6 +587,7 @@ impl Style {
             carbon_labels: CarbonLabels::None,
             hydrogens_all: false,
             hash_lines: false,
+            either_crossed: false,
             maps: true,
             ids: Ids::Off,
             stereo: StereoLabels::Words,
@@ -558,7 +620,7 @@ impl Style {
         FIELDS.iter().all(|f| {
             let v = f.of(self);
             v.is_finite() && v >= f.min && v <= f.max
-        })
+        }) && (self.crossing_gap == 0.0 || self.crossing_gap >= 2.0 * self.line_width)
     }
 
     /// Sets one key of the style from its text, as the `--set style.<key>=<value>` of the CLI and the fields of the page give
@@ -566,6 +628,10 @@ impl Style {
     /// whole style and keeps the unknown keys). A value outside the bounds, or a key that is none, changes nothing; the error is
     /// an i18n key.
     pub fn set(&mut self, key: &str, value: &str) -> Result<(), &'static str> {
+        // (`set_pathway` hands a number of the pathway on as `pathway.<key>`: a key of `FIELDS`, listed)
+        if !listed("style", key) {
+            return Err("error.draw2.styleKey");
+        }
         let mut next = self.clone();
         match (key, value.trim()) {
             ("preset", name) => {
@@ -584,6 +650,9 @@ impl Style {
             ("hash_style", "wedge") => next.hash_lines = false,
             ("hash_style", "lines") => next.hash_lines = true,
             ("hash_style", _) => return Err("error.draw2.styleValue"),
+            ("either_double", "plain") => next.either_crossed = false,
+            ("either_double", "crossed") => next.either_crossed = true,
+            ("either_double", _) => return Err("error.draw2.styleValue"),
             (key, v) => {
                 let field = FIELDS
                     .iter()
@@ -601,6 +670,9 @@ impl Style {
 
     /// Sets a display option from its text: `maps` is `on` or `off` (`display.maps`), `lens` is `off`, `tint` or `tint+ghost` (`display.lens`).
     pub fn set_display(&mut self, key: &str, value: &str) -> Result<(), &'static str> {
+        if !listed("display", key) {
+            return Err("error.draw2.styleKey");
+        }
         match (key, value.trim()) {
             ("maps", "on") => self.maps = true,
             ("maps", "off") => self.maps = false,
@@ -630,6 +702,9 @@ impl Style {
     /// Sets one key of the section `pathway` from its text (`--set pathway.<key>=<value>`): `dir` is `right` or `down`, `derive` is `on` or `off` (the page's "Derive TP"), `order` is
     /// `id`, `mz` or `rt` (and `reverse-id`, for tests), the numbers are the fields `pathway.<key>` of `FIELDS`.
     pub fn set_pathway(&mut self, key: &str, value: &str) -> Result<(), &'static str> {
+        if !listed("pathway", key) {
+            return Err("error.draw2.styleKey");
+        }
         match (key, value.trim()) {
             ("dir", "right") => self.pathway_down = false,
             ("dir", "down") => self.pathway_down = true,
@@ -691,6 +766,14 @@ impl Style {
             "style.carbon_labels" => Some(self.carbon_labels.name().into()),
             "style.hydrogens" => Some(if self.hydrogens_all { "all" } else { "hetero" }.into()),
             "style.hash_style" => Some(if self.hash_lines { "lines" } else { "wedge" }.into()),
+            "style.either_double" => Some(
+                if self.either_crossed {
+                    "crossed"
+                } else {
+                    "plain"
+                }
+                .into(),
+            ),
             "display.maps" => Some(on(self.maps)),
             "display.ids" => Some(self.ids.name().into()),
             "display.stereo_labels" => Some(self.stereo.name().into()),
@@ -719,6 +802,11 @@ impl Style {
             "style.carbon_labels" => Some(self.carbon_labels.name()),
             "style.hydrogens" => Some(if self.hydrogens_all { "all" } else { "hetero" }),
             "style.hash_style" => Some(if self.hash_lines { "lines" } else { "wedge" }),
+            "style.either_double" => Some(if self.either_crossed {
+                "crossed"
+            } else {
+                "plain"
+            }),
             "pathway.dir" => Some(if self.pathway_down { "down" } else { "right" }),
             "pathway.order" => Some(self.pathway_order.name()),
             "display.lens" => Some(self.lens.name()),
@@ -789,6 +877,12 @@ impl Style {
             None => base.hash_lines,
             Some("wedge") => false,
             Some("lines") => true,
+            Some(_) => return None,
+        };
+        let either_crossed = match g.s("either_double").ok()?.as_deref() {
+            None => base.either_crossed,
+            Some("plain") => false,
+            Some("crossed") => true,
             Some(_) => return None,
         };
         let maps = match g.s("maps").ok()?.as_deref() {
@@ -864,6 +958,7 @@ impl Style {
             carbon_labels,
             hydrogens_all,
             hash_lines,
+            either_crossed,
             maps,
             ids,
             stereo,
@@ -908,6 +1003,9 @@ impl Style {
         }
         if self.hash_lines {
             style.push(("hash_style".to_string(), text("lines")));
+        }
+        if self.either_crossed {
+            style.push(("either_double".to_string(), text("crossed")));
         }
         if !self.maps {
             style.push(("maps".to_string(), text("off")));
@@ -980,6 +1078,7 @@ impl Style {
             spacing: self.bond_spacing * scale,
             wedge: self.bold_width * k / 2.0,
             hash: self.hash_spacing * k,
+            crossing: self.crossing_gap * k,
             gap: font * 0.45 + self.margin * k,
             font,
             small: font * self.subscript_scale,
@@ -987,10 +1086,43 @@ impl Style {
             carbons: self.carbon_labels,
             h_all: self.hydrogens_all,
             hash_lines: self.hash_lines,
+            either_crossed: self.either_crossed,
             maps: self.maps,
             ids: self.ids,
             stereo: self.stereo,
             lens: self.lens,
+        }
+    }
+}
+
+#[cfg(test)]
+mod one_table_tests {
+    use super::*;
+
+    #[test]
+    fn a_key_that_is_not_in_the_one_table_is_refused_by_every_setter() {
+        // `KEYS` and `FIELDS` are the gate: the setters ask them before their match, so an arm without an entry could never run
+        let mut s = Style::default();
+        assert_eq!(s.set("nope", "1"), Err("error.draw2.styleKey"));
+        assert_eq!(s.set_display("nope", "on"), Err("error.draw2.styleKey"));
+        assert_eq!(s.set_pathway("nope", "1"), Err("error.draw2.styleKey"));
+        // a display key is no style key and a style key no display key
+        assert_eq!(s.set("maps", "off"), Err("error.draw2.styleKey"));
+        assert_eq!(s.set_display("colour", "mono"), Err("error.draw2.styleKey"));
+        // every listed key reaches its arm (a bad value is the value's error, never the key's)
+        for k in KEYS.iter().copied().chain(FIELDS.iter().map(|f| f.key)) {
+            let name = set_name(k);
+            let (section, key) = name.split_once('.').unwrap();
+            let r = match section {
+                "style" => s.set(key, "\u{1}"),
+                "display" => s.set_display(key, "\u{1}"),
+                _ => s.set_pathway(key, "\u{1}"),
+            };
+            assert_ne!(
+                r,
+                Err("error.draw2.styleKey"),
+                "{name} is listed but no arm takes it"
+            );
         }
     }
 }

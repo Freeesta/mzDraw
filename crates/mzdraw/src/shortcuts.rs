@@ -1,0 +1,537 @@
+//! The keyboard shortcuts as a setting: the section `shortcuts` of the settings file,
+//! `{"single_keys": true, "map": {"<chord>": "<command id>"}}`. One table, `COMMANDS`, names every shortcut of the drawing by an
+//! id and its default chord; the settings, the help of the page and the schema read that one list. A key press is looked up
+//! here first (`Shortcuts::resolve`) and reaches `Editor::key` as the default chord of its command, so a remapped key does, in
+//! every context (over an atom, over a bond, over nothing, with the focus on an atom), exactly what the default key does.
+//! With an empty map and `single_keys` true nothing is changed: the press goes on as it came.
+//!
+//! A chord is written `Ctrl+Alt+Shift+K`: the modifiers in that order, then the key as the page names it (`keyName` of the
+//! page): a letter in upper case, a digit, or the name of a sign (`Plus`, `Minus`, `Equal`, `Comma`, `Period`, `Backslash`). Ctrl
+//! stands for Ctrl or the Command key. Shift is not written with a sign: the sign already says it.
+
+use crate::editor::{ALT, CTRL, SHIFT};
+use serde_json::Value;
+
+/// One shortcut: its id, its default chord as `Editor::key` reads it (the key in lower case and the modifier bits) and the
+/// other default chords of the same command.
+#[derive(Clone, Copy, Debug)]
+pub struct Command {
+    pub id: &'static str,
+    pub key: &'static str,
+    pub mods: u32,
+    pub also: &'static [(&'static str, u32)],
+}
+
+const fn c(id: &'static str, key: &'static str, mods: u32) -> Command {
+    Command {
+        id,
+        key,
+        mods,
+        also: &[],
+    }
+}
+
+const SA: u32 = SHIFT | ALT;
+const SC: u32 = SHIFT | CTRL;
+
+/// Every shortcut of the drawing that the map can move. A command is named after what its key does with nothing under the
+/// pointer; over an atom or a bond the same key acts on that object (`hotkeys::TABLE`), and the command carries that meaning
+/// with it. The keys of the interface are not here and cannot be moved: Enter, Escape, Tab, Delete, Backspace, the arrows,
+/// Home, PageUp, PageDown, Space, F2, F10, the Menu key, Alt+arrows and Alt+[ ] (nudge and turn), [ ] of a patch under review.
+pub const COMMANDS: &[Command] = &[
+    c("undo", "z", CTRL),
+    Command {
+        id: "redo",
+        key: "z",
+        mods: SC,
+        also: &[("y", CTRL)],
+    },
+    c("select.all", "a", CTRL),
+    c("duplicate", "d", CTRL),
+    c("clean", "l", CTRL),
+    c("tool.select", "v", 0),
+    c("tool.erase", "e", 0),
+    c("tool.bond.1", "1", 0),
+    c("tool.bond.2", "2", 0),
+    c("tool.bond.3", "3", 0),
+    c("tool.bond.up", "w", 0),
+    c("tool.bond.down", "w", SHIFT),
+    c("tool.bond.wavy", "y", 0),
+    c("tool.charge.plus", "+", 0),
+    c("tool.charge.minus", "-", 0),
+    c("tool.lonepair", "u", 0),
+    c("lonepairs.place", "u", SHIFT),
+    c("tool.curve.full", "k", 0),
+    c("tool.curve.half", "k", SHIFT),
+    c("curve.bend.less", ",", 0),
+    c("curve.bend.more", ".", 0),
+    c("tool.arrow", "a", SHIFT),
+    c("label", "l", 0),
+    c("text", "t", 0),
+    c("lens.cycle", "l", SHIFT),
+    c("move.here", "m", 0),
+    c("repeat", "g", 0),
+    c("ring.six", "r", 0),
+    c("ring.benzene", "r", SHIFT),
+    c("ring.3", "3", SHIFT),
+    c("ring.4", "4", SHIFT),
+    c("ring.5", "5", SHIFT),
+    c("ring.6", "6", SHIFT),
+    c("ring.7", "7", SHIFT),
+    c("ring.8", "8", SHIFT),
+    c("tp.derive", "d", SHIFT),
+    c("palettes.hide", "\\", 0),
+    c("element.C", "c", 0),
+    c("element.N", "n", 0),
+    c("element.O", "o", 0),
+    c("element.S", "s", 0),
+    c("element.P", "p", 0),
+    c("element.F", "f", 0),
+    c("element.H", "h", 0),
+    c("element.B", "b", 0),
+    c("element.I", "i", 0),
+    c("element.Cl", "c", SHIFT),
+    c("element.Br", "b", SHIFT),
+    c("element.Si", "s", SHIFT),
+    c("group.CF3", "f", SHIFT),
+    c("group.OH", "o", SHIFT),
+    c("carbonyl", "=", 0),
+    c("sprout.C", "c", ALT),
+    c("sprout.N", "n", ALT),
+    c("sprout.O", "o", ALT),
+    c("sprout.S", "s", ALT),
+    c("sprout.P", "p", ALT),
+    c("sprout.F", "f", ALT),
+    c("sprout.I", "i", ALT),
+    c("sprout.B", "b", ALT),
+    c("sprout.Cl", "c", SA),
+    c("sprout.Br", "b", SA),
+    c("sprout.Si", "s", SA),
+    c("group.Me.alt", "m", ALT),
+    c("group.Et.alt", "e", ALT),
+    c("group.CF3.alt", "f", SA),
+    c("group.OH.alt", "o", SA),
+    c("chain.1", "1", ALT),
+    c("chain.2", "2", ALT),
+    c("chain.3", "3", ALT),
+    c("chain.4", "4", ALT),
+    c("chain.5", "5", ALT),
+    c("chain.6", "6", ALT),
+    c("chain.7", "7", ALT),
+    c("chain.8", "8", ALT),
+    c("chain.9", "9", ALT),
+];
+
+/// The chords the browser or the system keeps: a page never receives them, or must not take them. A map that names one is
+/// refused. Copy, cut and paste reach the drawing as clipboard events of the system, not as keys.
+pub const RESERVED: &[&str] = &[
+    "Ctrl+C",
+    "Ctrl+X",
+    "Ctrl+V",
+    "Ctrl+T",
+    "Ctrl+Shift+T",
+    "Ctrl+N",
+    "Ctrl+Shift+N",
+    "Ctrl+W",
+    "Ctrl+Shift+W",
+    "Ctrl+Q",
+    "Ctrl+R",
+    "Ctrl+Shift+R",
+    "Ctrl+P",
+    "Ctrl+S",
+    "Ctrl+O",
+    "Ctrl+F",
+    "Ctrl+H",
+    "Ctrl+J",
+    "Ctrl+Plus",
+    "Ctrl+Minus",
+    "Ctrl+Equal",
+    "Ctrl+0",
+    "Ctrl+1",
+    "Ctrl+2",
+    "Ctrl+3",
+    "Ctrl+4",
+    "Ctrl+5",
+    "Ctrl+6",
+    "Ctrl+7",
+    "Ctrl+8",
+    "Ctrl+9",
+];
+
+/// The signs a chord names by a word, as (the key `Editor::key` reads, the word).
+const SIGNS: [(&str, &str); 6] = [
+    ("+", "Plus"),
+    ("-", "Minus"),
+    ("=", "Equal"),
+    (",", "Comma"),
+    (".", "Period"),
+    ("\\", "Backslash"),
+];
+
+/// A key press as a chord: the key in lower case (a sign as it is typed) and the bits of Ctrl, Alt and Shift; `None` for a key
+/// that is no part of a chord (a named key such as Enter, a character that is no ASCII letter, digit or sign of `SIGNS`). Shift is
+/// dropped with a sign: the sign says it.
+fn chord(key: &str, mods: u32) -> Option<(String, u32)> {
+    let mut chars = key.chars();
+    let (ch, None) = (chars.next()?, chars.next()) else {
+        return None;
+    };
+    let mods = mods & (CTRL | ALT | SHIFT);
+    if ch.is_ascii_alphanumeric() {
+        return Some((ch.to_ascii_lowercase().to_string(), mods));
+    }
+    (SIGNS.iter().any(|s| s.0 == key)).then(|| (key.to_string(), mods & !SHIFT))
+}
+
+/// The text of a chord: `Ctrl+Alt+Shift+K`.
+pub fn chord_text(key: &str, mods: u32) -> String {
+    let mut out = String::new();
+    for (bit, word) in [(CTRL, "Ctrl+"), (ALT, "Alt+"), (SHIFT, "Shift+")] {
+        if mods & bit != 0 {
+            out.push_str(word);
+        }
+    }
+    match SIGNS.iter().find(|s| s.0 == key) {
+        Some(s) => out.push_str(s.1),
+        None => out.push_str(&key.to_ascii_uppercase()),
+    }
+    out
+}
+
+/// Reads the text of a chord (the modifiers in any order and any case, `Cmd` and `Meta` for Ctrl; the key a letter, a digit, a
+/// sign or the word of a sign). `None` for a text that is no chord.
+pub fn parse_chord(text: &str) -> Option<(String, u32)> {
+    let t = text.trim();
+    // the key is the last part; a chord that ends in `+` has the sign `+` as its key
+    let (head, key) = match t.strip_suffix('+') {
+        Some(h) if t.len() == 1 || h.ends_with('+') => (h, "+"),
+        _ => match t.rfind('+') {
+            Some(i) => (&t[..=i], &t[i + 1..]),
+            None => ("", t),
+        },
+    };
+    let mut mods = 0;
+    for word in head.split('+').filter(|w| !w.is_empty()) {
+        mods |= match word.to_ascii_lowercase().as_str() {
+            "ctrl" | "control" | "cmd" | "meta" => CTRL,
+            "alt" | "option" => ALT,
+            "shift" => SHIFT,
+            _ => return None,
+        };
+    }
+    let key = match SIGNS.iter().find(|s| s.1.eq_ignore_ascii_case(key)) {
+        Some(s) => s.0,
+        None => key,
+    };
+    chord(key, mods)
+}
+
+/// The command whose default chord (the first or another one) this is.
+fn default_of(key: &str, mods: u32) -> Option<&'static Command> {
+    COMMANDS.iter().find(|c| {
+        (c.key, c.mods) == (key, mods) || c.also.iter().any(|a| (a.0, a.1) == (key, mods))
+    })
+}
+
+/// The command of an id.
+pub fn command(id: &str) -> Option<&'static Command> {
+    COMMANDS.iter().find(|c| c.id == id)
+}
+
+/// What a key press becomes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Press {
+    /// As it came: the map says nothing about it.
+    Same,
+    /// The default chord of the command the map gives it (the key and the modifier bits `Editor::key` reads).
+    As(&'static str, u32),
+    /// Nothing: the map took the key away from its command, or one-key shortcuts are off.
+    Off,
+}
+
+/// The section `shortcuts` of the settings: whether the shortcuts of one key (no Ctrl, no Alt) are on, the map of the user
+/// (chord as text, command id or "" for no command; in the order of the chords as text), and the keys of the section this version
+/// does not know, kept to be written back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shortcuts {
+    pub single_keys: bool,
+    map: Vec<(String, String)>,
+    unknown: Vec<(String, String)>,
+}
+
+impl Default for Shortcuts {
+    fn default() -> Self {
+        Shortcuts {
+            single_keys: true,
+            map: Vec::new(),
+            unknown: Vec::new(),
+        }
+    }
+}
+
+/// The refusal of a map, a chord or a command: `error.draw2.shortcut`, with the chord (or the text) that is refused.
+pub type Refused = (&'static str, String);
+
+const BAD: &str = "error.draw2.shortcut";
+
+impl Shortcuts {
+    /// The map of the user: (chord, command id or "").
+    pub fn map(&self) -> &[(String, String)] {
+        &self.map
+    }
+
+    /// Reads the `shortcuts` object of a settings file. Refused, with the chord: a chord that is none, one the browser keeps
+    /// (`RESERVED`), the same chord written twice in two spellings, a command that is none, and a chord taken from a command
+    /// that is left with no chord at all (two commands on one chord are never settled silently: the map must give the other
+    /// command a chord, or take the key away from it by name, `"<chord>": ""`).
+    pub fn read(v: &Value) -> Result<Shortcuts, Refused> {
+        let mut s = Shortcuts::default();
+        for (k, x) in v.as_object().ok_or((BAD, String::new()))? {
+            match k.as_str() {
+                "single_keys" => s.single_keys = x.as_bool().ok_or((BAD, k.clone()))?,
+                "map" => {
+                    for (chord, id) in x.as_object().ok_or((BAD, k.clone()))? {
+                        let id = id.as_str().ok_or((BAD, chord.clone()))?;
+                        let (key, mods) = parse_chord(chord).ok_or((BAD, chord.clone()))?;
+                        let text = chord_text(&key, mods);
+                        if s.map.iter().any(|e| e.0 == text) {
+                            return Err((BAD, chord.clone()));
+                        }
+                        s.map.push((text, id.to_string()));
+                    }
+                }
+                _ => s.unknown.push((k.clone(), x.to_string())),
+            }
+        }
+        s.map.sort();
+        s.check()?;
+        Ok(s)
+    }
+
+    /// Whether the map holds: every chord free to use, every command one of the table, no command left without a chord by a
+    /// chord another command took.
+    fn check(&self) -> Result<(), Refused> {
+        for (text, id) in &self.map {
+            let refused = || (BAD, text.clone());
+            if RESERVED.contains(&text.as_str()) || !(id.is_empty() || command(id).is_some()) {
+                return Err(refused());
+            }
+            let (key, mods) = parse_chord(text).ok_or_else(refused)?;
+            // the command this chord is a default of loses it to another command: it must keep a chord
+            if let Some(owner) = default_of(&key, mods)
+                && !id.is_empty()
+                && owner.id != id
+                && self.chords(owner).is_empty()
+            {
+                return Err(refused());
+            }
+        }
+        Ok(())
+    }
+
+    /// The chords that reach a command now, as texts: its default chords that the map has not given away, then the chords the
+    /// map gives it.
+    pub fn chords(&self, cmd: &Command) -> Vec<String> {
+        let mut out: Vec<String> = (std::iter::once((cmd.key, cmd.mods))
+            .chain(cmd.also.iter().copied()))
+        .map(|(k, m)| chord_text(k, m))
+        .filter(|t| !self.map.iter().any(|e| &e.0 == t))
+        .collect();
+        out.extend(
+            (self.map.iter())
+                .filter(|e| e.1 == cmd.id)
+                .map(|e| e.0.clone()),
+        );
+        out
+    }
+
+    /// One setting, as `--set shortcuts.<key>=<value>` gives it: `single_keys` takes `true` or `false` (`on`, `off`);
+    /// `map.<chord>` takes a command id, the empty text (the chord does nothing) or `default` (the chord goes back to what it
+    /// does without a map). The same refusals as `read`; a refusal changes nothing.
+    pub fn set(&mut self, key: &str, value: &str) -> Result<(), Refused> {
+        let value = value.trim();
+        if key == "single_keys" {
+            self.single_keys = match value {
+                "true" | "on" => true,
+                "false" | "off" => false,
+                _ => return Err((BAD, value.to_string())),
+            };
+            return Ok(());
+        }
+        if let Some(id) = key.strip_prefix("keys.") {
+            return self.assign(id, value);
+        }
+        let Some(text) = key.strip_prefix("map.") else {
+            return Err(("error.draw2.set", key.to_string()));
+        };
+        let (k, m) = parse_chord(text).ok_or((BAD, text.to_string()))?;
+        let text = chord_text(&k, m);
+        let mut next = self.clone();
+        next.map.retain(|e| e.0 != text);
+        if value != "default" {
+            next.map.push((text, value.to_string()));
+            next.map.sort();
+        }
+        next.check()?;
+        *self = next;
+        Ok(())
+    }
+
+    /// `keys.<id>`: the chords of one command, all of them at once, as a text of chords with blanks or commas between them (the
+    /// empty text: no chord). The map is rewritten so that exactly these chords reach the command: a default chord that is left
+    /// out is taken away from it (`"<chord>": ""`), a chord that is not one of its defaults is given to it, a default chord that
+    /// was taken away comes back. The same refusals as `read`, and one more: a default chord of the command that the map
+    /// has given to another command cannot be named here (two commands on one chord). A refusal changes nothing.
+    fn assign(&mut self, id: &str, text: &str) -> Result<(), Refused> {
+        let cmd = command(id).ok_or((BAD, id.to_string()))?;
+        let mut want: Vec<String> = Vec::new();
+        for word in text.split([' ', ',']).filter(|w| !w.is_empty()) {
+            let (k, m) = parse_chord(word).ok_or((BAD, word.to_string()))?;
+            let t = chord_text(&k, m);
+            if !want.contains(&t) {
+                want.push(t);
+            }
+        }
+        let defaults = Shortcuts::default().chords(cmd);
+        let mut next = self.clone();
+        next.map.retain(|e| e.1 != id);
+        for d in &defaults {
+            let held = next.map.iter().position(|e| &e.0 == d);
+            match (want.contains(d), held) {
+                // wanted and free, or not wanted and already taken away or given to another command: as it is
+                (true, None) | (false, Some(_)) => {}
+                (true, Some(i)) if next.map[i].1.is_empty() => {
+                    next.map.remove(i);
+                }
+                (true, Some(_)) => return Err((BAD, d.clone())),
+                (false, None) => next.map.push((d.clone(), String::new())),
+            }
+        }
+        for t in want.iter().filter(|t| !defaults.contains(t)) {
+            // a chord the map has given to another command stays that command's: two commands on one chord
+            if next.map.iter().any(|e| &e.0 == t && !e.1.is_empty()) {
+                return Err((BAD, t.clone()));
+            }
+            next.map.retain(|e| &e.0 != t);
+            next.map.push((t.clone(), id.to_string()));
+        }
+        next.map.sort();
+        next.check()?;
+        *self = next;
+        Ok(())
+    }
+
+    /// The `shortcuts` object as JSON text, `None` when it holds only the defaults. Fixed key order, the chords in the order of
+    /// their texts: the same settings give the same bytes.
+    pub fn to_text(&self) -> Option<String> {
+        let mut pairs = self.unknown.clone();
+        if !self.single_keys {
+            pairs.push(("single_keys".into(), "false".into()));
+        }
+        if !self.map.is_empty() {
+            let map: Vec<(String, String)> = (self.map.iter())
+                .map(|(k, v)| (k.clone(), Value::from(v.as_str()).to_string()))
+                .collect();
+            pairs.push(("map".into(), crate::settings::object(map)));
+        }
+        (!pairs.is_empty()).then(|| crate::settings::object(pairs))
+    }
+
+    /// What a key press becomes (`key` as the page names it, the modifier bits). `focus`: an atom has the keyboard focus, so the
+    /// letter of an element is the text typed into that atom and stays on when the shortcuts of one key are off.
+    pub fn resolve(&self, key: &str, mods: u32, focus: bool) -> Press {
+        if self.single_keys && self.map.is_empty() {
+            return Press::Same;
+        }
+        let Some((k, m)) = chord(key, mods) else {
+            return Press::Same;
+        };
+        let text = chord_text(&k, m);
+        let mapped = self.map.iter().find(|e| e.0 == text);
+        let cmd = match mapped {
+            Some((_, id)) => match command(id) {
+                Some(c) => Some(c),
+                None => return Press::Off,
+            },
+            None => default_of(&k, m),
+        };
+        // a shortcut of one key (no Ctrl, no Alt) while they are off: nothing, but the letter of an element typed into the focused atom
+        if !self.single_keys
+            && m & (CTRL | ALT) == 0
+            && let Some(c) = cmd
+            && !(focus && c.id.starts_with("element."))
+        {
+            return Press::Off;
+        }
+        match (mapped, cmd) {
+            (Some(_), Some(c)) => Press::As(c.key, c.mods),
+            _ => Press::Same,
+        }
+    }
+
+    /// The chords that reach, now, the command whose default chord is the text `key` (`Shift+W`, `1`, `+`, `Alt+O`: as the menus
+    /// and the help write a key). `None` when `key` is the default chord of no command (`Del`, `Ctrl+C`: not a key of the map),
+    /// and when the map says nothing about that command: the text then stands as it is written.
+    pub fn moved(&self, key: &str) -> Option<Vec<String>> {
+        if self.map.is_empty() {
+            return None;
+        }
+        let (k, m) = parse_chord(key)?;
+        let cmd = default_of(&k, m)?;
+        let now = self.chords(cmd);
+        let defaults = Shortcuts::default().chords(cmd);
+        (now != defaults).then_some(now)
+    }
+
+    /// Rewrites the `key` of every item of a menu (and of its `children`) that the map moved: the first chord that reaches the
+    /// command now, or no `key` at all when the command has none. Items whose key the map does not touch stay byte for byte.
+    pub fn relabel(&self, items: &mut [Value]) {
+        if self.map.is_empty() {
+            return;
+        }
+        for item in items {
+            let moved = item
+                .get("key")
+                .and_then(Value::as_str)
+                .and_then(|k| self.moved(k));
+            if let (Some(now), Some(o)) = (moved, item.as_object_mut()) {
+                match now.first() {
+                    Some(chord) => o.insert("key".into(), Value::from(chord.as_str())),
+                    None => o.remove("key"),
+                };
+            }
+            if let Some(kids) = item.get_mut("children").and_then(Value::as_array_mut) {
+                self.relabel(kids);
+            }
+        }
+    }
+
+    /// The list for the page and the help: `{"single_keys":bool,"reserved":[chord],"commands":[{"id","default":[chord],"keys":[chord]}]}`,
+    /// the commands in the order of the table; `keys` are the chords that reach the command now.
+    pub fn json(&self) -> String {
+        let list = |v: Vec<String>| {
+            let q: Vec<String> = v
+                .iter()
+                .map(|t| Value::from(t.as_str()).to_string())
+                .collect();
+            format!("[{}]", q.join(","))
+        };
+        let rows: Vec<String> = COMMANDS
+            .iter()
+            .map(|c| {
+                format!(
+                    r#"{{"id":"{}","default":{},"keys":{}}}"#,
+                    c.id,
+                    list(Shortcuts::default().chords(c)),
+                    list(self.chords(c))
+                )
+            })
+            .collect();
+        format!(
+            r#"{{"single_keys":{},"reserved":{},"commands":[{}]}}"#,
+            self.single_keys,
+            list(RESERVED.iter().map(|r| r.to_string()).collect()),
+            rows.join(",")
+        )
+    }
+}

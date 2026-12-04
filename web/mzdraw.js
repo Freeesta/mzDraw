@@ -12,13 +12,13 @@ import { unsavedDialog, unsavedOpen } from "./unsaved.js";
 const I = /** @type {any} */ (window).I18N, t = (k, p = {}) => I.t(k, p);
 const $ = id => /** @type {HTMLElement} */ (document.getElementById(id));
 const REPAINT = 1, CHANGED = 2, TOOL = 4, HANDLED = 8, ASK_LABEL = 16, ASK_TEXT = 32, FOCUS = 64, MENU = 512, PROPOSAL = 1024, STEP = 2048;
-// what each save format is called when downloaded: file name and media type (png is drawn by the page, savePng; pdf is bytes, savePdf)
-const FILES = /** @type {Record<string, [string, string]>} */ ({ molfile: ["drawing.mol", "chemical/x-mdl-molfile"], "molfile-v3000": ["drawing-v3000.mol", "chemical/x-mdl-molfile"],
-  sdf: ["drawing.sdf", "chemical/x-mdl-sdfile"], smiles: ["drawing.smi", "chemical/x-daylight-smiles"], ket: ["drawing.ket", "application/json"], cdxml: ["drawing.cdxml", "chemical/x-cdxml"],
-  cml: ["drawing.cml", "chemical/x-cml"], rxn: ["drawing.rxn", "chemical/x-mdl-rxnfile"], trasf: ["drawing.trasf.json", "application/json"], tptable: ["drawing.tptable.json", "application/json"], "tptable-csv": ["drawing.tptable.csv", "text/csv"], svg: ["drawing.svg", "image/svg+xml"], [NAMES.slug]: [NAMES.doc, "application/json"], log: ["drawing.log.json", "application/json"] });
+/** the columns a TP table can have (`tpcanvas::COLUMNS` in Rust, held equal by a test): only to look up the header of each in the catalog */
+const TABLE_COLUMNS = ["name", "structure", "formula", "mass", "adduct", "mz", "mz_obs", "ppm", "rt", "parent", "delta", "shift", "reaction", "level"];
 const COLOURS = ["--d2-ink", "--d2-select", "--d2-hover", "--d2-warn", "--d2-preview", "--d2-n", "--d2-o", "--d2-s", "--d2-x", "--d2-p", "--d2-focus", "--d2-accent", "--d2-muted"];
 
 /** @type {any} */ let ed = null;
+/** the longest text of each typed entry, as the module says (`page/1`), read once the module is loaded
+ * @type {Record<string, number>} */ let LIMITS = {};
 /** copies the canvas before a new theme is put on the page (fade.js) @type {() => void} */ let beforeTheme = () => {};
 /** the context menu of the canvas (context.js) @type {ReturnType<typeof contextMenu>} */ let menu;
 const cv = /** @type {HTMLCanvasElement} */ ($("d2-canvas")), g = /** @type {CanvasRenderingContext2D} */ (cv.getContext("2d"));
@@ -54,6 +54,8 @@ function paint() {
     if (op === 1) { g.strokeStyle = col[d[i + 6]]; g.lineWidth = d[i + 5]; g.beginPath(); g.moveTo(d[i + 1], d[i + 2]); g.lineTo(d[i + 3], d[i + 4]); g.stroke(); i += 7; }
     else if (op === 2) { g.fillStyle = col[d[i + 4]]; g.font = d[i + 3] + "px Arial, Helvetica, sans-serif"; g.textAlign = d[i + 6] ? "left" : "center"; g.fillText(s[d[i + 5]], d[i + 1], d[i + 2]); i += 7; }
     else if (op === 7) { const f = d[i + 7], fam = s[d[i + 9]] ? `"${s[d[i + 9]]}", ` : ""; g.fillStyle = d[i + 8] < 0 ? col[d[i + 4]] : "#" + d[i + 8].toString(16).padStart(6, "0"); g.font = `${f & 2 ? "italic " : ""}${f & 1 ? "bold " : ""}${d[i + 3]}px ${fam}Arial, Helvetica, sans-serif`; g.textAlign = d[i + 6] ? "left" : "center"; g.fillText(s[d[i + 5]], d[i + 1], d[i + 2]); if (d[i + 10] > 0) { const x = d[i + 6] ? d[i + 1] : d[i + 1] - d[i + 12] / 2; g.strokeStyle = g.fillStyle; g.lineWidth = d[i + 11]; g.beginPath(); g.moveTo(x, d[i + 2] + d[i + 10]); g.lineTo(x + d[i + 12], d[i + 2] + d[i + 10]); g.stroke(); } i += 13; }
+    else if (op === 8) { g.save(); g.translate(d[i + 1], d[i + 2]); g.rotate(d[i + 3] * Math.PI / 180); g.translate(-d[i + 1], -d[i + 2]); i += 4; }   // the text of a sloped arrow, turned by the angle Rust gives
+    else if (op === 9) { g.restore(); i += 1; }
     else if (op === 3) { g.strokeStyle = col[d[i + 5]]; g.lineWidth = 1; g.setLineDash([4, 3]); g.strokeRect(d[i + 1], d[i + 2], d[i + 3], d[i + 4]); g.setLineDash([]); i += 6; }
     else if (op === 6) { g.fillStyle = col[d[i + 7]]; g.beginPath(); g.moveTo(d[i + 1], d[i + 2]); g.lineTo(d[i + 3], d[i + 4]); g.lineTo(d[i + 5], d[i + 6]); g.closePath(); g.fill(); i += 8; }
     else { g.beginPath(); g.arc(d[i + 1], d[i + 2], d[i + 3], 0, 2 * Math.PI); if (op === 4) { g.fillStyle = col[d[i + 4]]; g.fill(); } else { g.strokeStyle = col[d[i + 4]]; g.lineWidth = 2; g.stroke(); } i += 5; }
@@ -83,7 +85,7 @@ function dataFields(outline) {
   if (active && box.contains(active) && active.tagName !== "BUTTON") return;
   const row = (/** @type {string} */ k, /** @type {string} */ v) => {
     const r = document.createElement("div"), name = document.createElement("input"), value = document.createElement("textarea");
-    r.className = "row d2-datum"; name.type = "text"; name.value = k; name.maxLength = 80; name.setAttribute("aria-label", t("draw2.data.name")); name.placeholder = t("draw2.data.name");
+    r.className = "row d2-datum"; name.type = "text"; name.value = k; name.maxLength = LIMITS["data.name"]; name.setAttribute("aria-label", t("draw2.data.name")); name.placeholder = t("draw2.data.name");
     value.rows = 1 + v.split("\n").length - 1; value.value = v; value.setAttribute("aria-label", t("draw2.data.value")); value.placeholder = t("draw2.data.value");
     r.append(name, value);
     return r;
@@ -97,9 +99,11 @@ function dataFields(outline) {
     add.type = apply.type = "button"; add.textContent = t("draw2.data.add"); apply.textContent = t("draw2.data.apply"); buttons.className = "row";
     add.addEventListener("click", () => { const r = row("", ""); rows.append(r); /** @type {HTMLInputElement} */ (r.firstChild).focus(); });
     apply.addEventListener("click", () => {
-      const data = [...rows.children].map(r => [/** @type {HTMLInputElement} */ (r.children[0]).value.trim(), /** @type {HTMLTextAreaElement} */ (r.children[1]).value.replace(/\r/g, "").replace(/\n+$/, "")]).filter(d => d[0]);
+      // the rows as typed: the module makes them ready (trims the names, drops a row with no name) and judges them
+      const data = [...rows.children].map(r => [/** @type {HTMLInputElement} */ (r.children[0]).value, /** @type {HTMLTextAreaElement} */ (r.children[1]).value]);
       const f = after(ed.set_data(s.anchor, JSON.stringify(data))), st = JSON.parse(ed.state());
-      $("d2-data-note").textContent = f & CHANGED ? t("draw2.data.done", { n: data.length }) : t(st.error || "error.draw2.data");
+      const kept = st.outline.find((/** @type {any} */ o) => o.anchor === s.anchor)?.data.length ?? 0;
+      $("d2-data-note").textContent = f & CHANGED ? t("draw2.data.done", { n: kept }) : t(st.error || "error.draw2.data");
     });
     buttons.append(add, apply); set.append(legend, rows, buttons);
     return set;
@@ -122,7 +126,7 @@ function mapField() {
  * one undo step; the page decides nothing about colours. */
 function colourField() {
   const list = $("d2-colour-list"), input = /** @type {HTMLInputElement} */ ($("d2-colour-hex")), note = $("d2-colour-note");
-  const rows = [{ key: "auto", hex: "" }, ...JSON.parse(ed.colour_palette())];
+  const rows = JSON.parse(ed.colour_palette());
   const choose = (/** @type {string} */ hex, /** @type {string} */ name) => {
     const f = after(ed.set_colour(hex)), st = JSON.parse(ed.state());
     note.textContent = f & CHANGED ? t("draw2.colour.done", { name }) : st.error ? t(st.error) : t("draw2.colour.same", { name });
@@ -229,12 +233,12 @@ function annFields(outline) {
     };
     scale.addEventListener("change", () => fill());
     fill(a.level);
-    id.type = "text"; id.value = a.identifier; id.maxLength = 200; evidence.value = a.evidence; note.value = a.note;
+    id.type = "text"; id.value = a.identifier; id.maxLength = LIMITS["ann.identifier"]; evidence.value = a.evidence; note.value = a.note;
     evidence.rows = 2; note.rows = 1;
     const field = (/** @type {string} */ key, /** @type {HTMLElement} */ el) => { const l = document.createElement("label"); l.className = "d2-annf"; l.append(t(key), el); return l; };
     apply.type = "button"; apply.textContent = t("draw2.data.apply");
     apply.addEventListener("click", () => {
-      const f = after(ed.annotate(s.anchor, scale.value, level.value, id.value, evidence.value.replace(/\r/g, ""), note.value.replace(/\r/g, ""))), st = JSON.parse(ed.state());
+      const f = after(ed.annotate(s.anchor, scale.value, level.value, id.value, evidence.value, note.value)), st = JSON.parse(ed.state());
       $("d2-ann-note").textContent = f & CHANGED ? t(level.value ? "draw2.ann.done" : "draw2.ann.gone", { level: level.value }) : t(st.error || "error.draw2.ann");
     });
     const history = document.createElement("p"); history.className = "hint"; history.textContent = a.entries > 1 ? t("draw2.ann.history", { n: a.entries }) : "";
@@ -308,14 +312,12 @@ function refresh() {
   colourState(st);
   propsState(st);
   textBar(st);
+  // which buttons stay pressed while in use, which the state can refuse, and which are so now: the module says (`buttons/1`)
+  const bt = JSON.parse(ed.buttons());
   for (const b of document.querySelectorAll("button[data-cmd]")) {
     const c = /** @type {HTMLElement} */ (b).dataset.cmd || "";
-    if (c.includes(":") || ["select", "erase", "arrow", "plus", "chain", "lonepair"].includes(c)) b.setAttribute("aria-pressed", String(c === st.tool));
-    if (c === "move-here") b.setAttribute("aria-pressed", String(st.moveHere));
-    if (c === "undo") /** @type {HTMLButtonElement} */ (b).disabled = !st.undo;
-    if (c === "redo") /** @type {HTMLButtonElement} */ (b).disabled = !st.redo;
-    if (c === "copy" || c === "cut" || c === "duplicate") /** @type {HTMLButtonElement} */ (b).disabled = !st.selected;
-    if (c === "paste") /** @type {HTMLButtonElement} */ (b).disabled = !st.clip;
+    if (bt.toggles.includes(c)) b.setAttribute("aria-pressed", String(bt.pressed.includes(c)));
+    if (bt.gated.includes(c)) /** @type {HTMLButtonElement} */ (b).disabled = bt.disabled.includes(c);
     // what "Label arrows" writes now, and what that means, as the module says (the choice is the scheme's, else the Preferences'); the tooltip stays the catalog's
     if (c === "pathway-label") b.setAttribute("aria-description", t(st.labels.now, { adduct: st.labels.adduct }));
   }
@@ -369,7 +371,7 @@ function refresh() {
   $("d2-std-note").textContent = st.std.none ? t("draw2.std.none") : "";
   $("d2-summary").textContent = !st.atoms ? t("draw.check.empty") : ws.length ? t("draw.check.found", { n: ws.length }) : t("draw.check.ok");
   proposalPanel(st.proposal);
-  if (st.error) $("d2-live").textContent = I.err({ error_key: st.error, params: {} }).message;
+  if (st.error) $("d2-live").textContent = I.err({ error_key: st.error, params: st.errorParams || {} }).message;
   else if (st.proposal?.speak) $("d2-live").textContent = t(st.say.key, { what: st.say.what }) + " " + hunkText(st.proposal, st.proposal.hunks.find((/** @type {any} */ h) => h.n === st.proposal.cur));
   else if (st.say.key) $("d2-live").textContent = t(st.say.key, { what: st.say.what, ...st.say.params });
   document.documentElement.dataset.d2 = JSON.stringify({ focus: st.focus ? st.focus.index : 0, atoms: st.atoms, bonds: st.bonds, objects: st.objects, tool: st.tool, style: st.style, warnings: ws.length, std: std.length, selected: st.selected });
@@ -490,7 +492,7 @@ const textPanel = (() => {
     $("d2-text-font").addEventListener("change", e => style("font", /** @type {HTMLSelectElement} */ (e.target).value));
     $("d2-text-size").addEventListener("change", e => style("size", /** @type {HTMLSelectElement} */ (e.target).value));
     const pop = colours(), open = $("d2-text-colour");
-    for (const r of [{ key: "auto", hex: "" }, ...JSON.parse(ed.colour_palette())]) {
+    for (const r of JSON.parse(ed.colour_palette())) {
       const b = document.createElement("button"), sw = document.createElement("span"), name = document.createElement("span");
       b.type = "button"; b.dataset.hex = r.hex; b.dataset.testid = "d2-text-colour-" + r.key;
       sw.className = "sw"; sw.setAttribute("aria-hidden", "true"); if (r.hex) sw.style.background = r.hex;
@@ -573,7 +575,7 @@ const autosave = (() => {
     const done = (/** @type {string} */ say) => { bar.hidden = true; paused = false; $("d2-live").textContent = t(say); size(); cv.focus({ preventScroll: true }); };
     // the saved drawing replaces what was drawn while the offer waited: the guard asks first when that holds unsaved work
     $("d2-restore-yes").addEventListener("click", () => guarded(discard => {
-      try { last = text; after(ed.open_drawing(text, discard)); after(ed.fit(cv.clientWidth, cv.clientHeight)); done("draw2.restore.done"); }
+      try { last = text; after(ed.open_drawing(text, discard)); done("draw2.restore.done"); }
       catch (e) { $("d2-restore-text").textContent = I.err(JSON.parse(String(e))).message; }
     }));   // not once: a Cancel in the question leaves the offer as it was
     $("d2-restore-no").addEventListener("click", async () => { await drop(); done("draw2.restore.dropped"); }, { once: true });
@@ -581,24 +583,24 @@ const autosave = (() => {
   }
   return {
     offer,
-    touch() { if (!timer) timer = setTimeout(write, 1000); else { clearTimeout(timer); timer = setTimeout(write, 1000); } },
+    touch() { clearTimeout(timer); timer = setTimeout(write, JSON.parse(ed.page()).autosave_ms); },
     flush() { if (timer) { clearTimeout(timer); write(); } },
   };
 })();
 
-/** a toolbar command: view commands are handled here, the rest is the editor's @param {string} c */
+/** a toolbar command: the module says whether it is a view command and runs it (it changes the view, not the drawing); the rest
+ * is the editor's @param {string} c */
 function run(c) {
-  const w = cv.clientWidth, h = cv.clientHeight;
-  if (c === "zoom-in") after(ed.zoom(w / 2, h / 2, 1.25));
-  else if (c === "zoom-out") after(ed.zoom(w / 2, h / 2, 0.8));
-  else if (c === "fit") after(ed.fit(w, h));
+  const view = ed.view_command(c);
+  if (view >= 0) after(view);
   else if (c === "clear") newDrawing();
   else if (c === "pathway-label") after(ed.command("pathway-label:" + t("draw2.label.isomer")) | CHANGED);
+  else if (c === "tp-table") after(ed.command("tp-table:" + JSON.stringify(Object.fromEntries(TABLE_COLUMNS.map(k => [k, t("draw2.table.col." + k)])))) | CHANGED);   // the headers in the words of the page; the columns are Rust's
   else after(ed.command(c) | CHANGED);
-  if (c === "copy" || c === "cut") navigator.clipboard?.writeText(ed.clipboard("molfile")).catch(() => { });       // best effort: the editor keeps its own copy
+  if (c === "copy" || c === "cut") navigator.clipboard?.writeText(ed.clipboard("text")).catch(() => { });       // best effort: the editor keeps its own copy
 }
 
-// The system clipboard: plain text is a molfile (for other programs), our own type is the document (nothing lost between two pages of the editor).
+// The system clipboard: plain text is the format the module chooses for other programs (`clipboard("text")`), our own type is the document (nothing lost between two pages of the editor).
 const CLIP = NAMES.clip;
 function clipboardEvents() {
   const here = () => document.activeElement === cv || document.activeElement === $("d2-text-input");
@@ -612,7 +614,7 @@ function clipboardEvents() {
     }
     const f = ed.command(c);
     if (!ed.clipboard(NAMES.slug)) return;
-    e.clipboardData.setData("text/plain", ed.clipboard("molfile")); e.clipboardData.setData(CLIP, ed.clipboard(NAMES.slug));
+    e.clipboardData.setData("text/plain", ed.clipboard("text")); e.clipboardData.setData(CLIP, ed.clipboard(NAMES.slug));
     e.preventDefault(); after(f | CHANGED);
   };
   document.addEventListener("copy", e => put(e, "copy"));
@@ -632,7 +634,7 @@ function clipboardEvents() {
 function field(kind) {
   const box = document.createElement("label"), input = document.createElement("input"), out = [box];
   box.className = "field"; box.append(t(`draw2.tool.${kind}`) + " ", input);
-  input.id = { atom: "d2-element", label: "d2-label", text: "d2-text-tool", rotate: "d2-rotate" }[kind] || ""; input.type = "text"; input.size = kind === "text" ? 12 : 7; input.autocomplete = "off"; input.spellcheck = false; input.maxLength = kind === "atom" ? 3 : 200;
+  input.id = { atom: "d2-element", label: "d2-label", text: "d2-text-tool", rotate: "d2-rotate", scale: "d2-scale" }[kind] || ""; input.type = "text"; input.size = kind === "text" ? 12 : 7; input.autocomplete = "off"; input.spellcheck = false; input.maxLength = LIMITS[kind];
   input.title = t(`draw2.tool.${kind}.title`); input.placeholder = t(`draw2.tool.${kind}.hint`);
   if (kind === "label") {
     const list = document.createElement("datalist");
@@ -640,13 +642,15 @@ function field(kind) {
     for (const name of ed.labels()) { const o = document.createElement("option"); o.value = name; list.append(o); }
     out.push(list);
   }
-  const arrange = kind === "rotate";       // a command on the selection: the module says what it did, or why not
+  const arrange = JSON.parse(ed.page()).arrange_fields.includes(kind);       // a command on the selection, not a tool: the module says which entries are
+  // what is typed goes to the module as typed: it reads the value, runs it and says how it went (`typed` of the bridge)
   const pick = () => {
-    const v = kind === "text" ? input.value : input.value.trim();
-    if (!v.trim()) return;
-    if (after(ed.command(kind + ":" + v)) && !(arrange && JSON.parse(ed.state()).error)) { input.removeAttribute("aria-invalid"); if (!arrange) $("d2-live").textContent = t(`draw2.say.${kind}Tool`, { what: v }); open(input.closest(".fly")?.getAttribute("data-fly") || "", false); cv.focus({ preventScroll: true }); }
+    const r = JSON.parse(ed.typed(kind, input.value));
+    if (r.empty) return;
+    after(r.flags);
+    if (r.done) { input.removeAttribute("aria-invalid"); if (r.say) $("d2-live").textContent = t(r.say, { what: r.what }); open(input.closest(".fly")?.getAttribute("data-fly") || "", false); cv.focus({ preventScroll: true }); }
     // a refused entry stays to be corrected, marked as not valid and selected: it is never shown as if it were the tool
-    else { input.setAttribute("aria-invalid", "true"); input.select(); $("d2-live").textContent = t(arrange ? JSON.parse(ed.state()).error || `error.draw2.${kind}` : `error.draw2.${kind}`); }
+    else { input.setAttribute("aria-invalid", "true"); input.select(); $("d2-live").textContent = t(r.error); }
   };
   input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
   if (!arrange) input.addEventListener("change", pick);      // (a typed angle is applied by Enter only: a turn is not idempotent)
@@ -706,7 +710,7 @@ function events() {
   cv.addEventListener("pointerleave", e => { if (send(4, e) & REPAINT) paint(); });
   // no menu of the browser on the canvas or on our menu: the event is cancelled and nothing else is decided here
   cv.addEventListener("contextmenu", e => e.preventDefault());
-  cv.addEventListener("wheel", e => { e.preventDefault(); const [x, y] = at(e); after(ed.zoom(x, y, e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
+  cv.addEventListener("wheel", e => { e.preventDefault(); const [x, y] = at(e); after(ed.wheel(x, y, e.deltaY)); }, { passive: false });
   // the text being edited has its own focus (a field that takes no look, for input methods and the keyboards of phones): its keys go to the module like the canvas's
   const key = (/** @type {KeyboardEvent} */ e) => {
     const f = ed.key(e.currentTarget === cv ? keyName(e) : e.key, mods(e), e.timeStamp);   // the field that takes the typed text keeps the character typed
@@ -718,11 +722,13 @@ function events() {
   $("d2-text-input").addEventListener("keydown", key);
   cv.addEventListener("dblclick", e => { const [x, y] = at(e); after(ed.text_double(x, y) | CHANGED); });
   // the key that hides every palette also works from a palette button or a handle (the canvas forwards its own keys above); the
-  // module decides what the key does, a text field keeps its own keys
+  // module says which keys those are now (the shortcut table and the key map of the settings) and what they do, a text field
+  // keeps its own keys
   document.addEventListener("keydown", e => {
     const n = e.target;
-    if (e.key !== "\\" || e.defaultPrevented || n === cv || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.defaultPrevented || n === cv) return;
     if (n instanceof HTMLElement && (n.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(n.tagName))) return;
+    if (!ed.global_key(e.key, mods(e))) return;
     if (after(ed.key(e.key, mods(e), e.timeStamp)) & HANDLED) e.preventDefault();
   });
   addEventListener("resize", () => { menu.close(); layout(); });
@@ -741,30 +747,27 @@ function add(text) {
     ed.set_status_words(t("draw2.status.tentative"), t("draw2.status.notDetected"));   // the words of the page's language for a pathway model
     const info = JSON.parse(typeof text === "string" ? ed.add(text) : ed.add_bytes(text));
     note.textContent = info.notes.map((/** @type {[string, number]} */ [key, n]) => t(key, { n })).join(" ");
-    after(ed.fit(cv.clientWidth, cv.clientHeight) | CHANGED);
+    after(info.flags);
   } catch (e) { note.textContent = I.err(JSON.parse(String(e))).message; }
 }
 
-/** one click on Save: the default format of the settings (`export.default`) @returns {boolean | Promise<boolean>} whether the file was written */
-function saveDefault() {
-  const what = JSON.parse(ed.export_settings()).default;
-  return what === "png" ? savePng() : what === "pdf" ? savePdf() : save(what, ...FILES[what]);
+/** saves the drawing as the module says `what` is saved (`save_plan`: the file name, the media type and how the file is made: a text
+ * of the module, the bytes of a PDF, or a PNG drawn here from the module's plan). The empty text is one click on Save: the module
+ * resolves it to the default format of the settings. @param {string} [what] @returns {boolean | Promise<boolean>} whether the file was written */
+function saveAs(what = "") {
+  let plan;
+  try { plan = JSON.parse(ed.save_plan(what)); } catch (e) { $("d2-ex-note").textContent = I.err(JSON.parse(String(e))).message; return false; }
+  return { text: save, pdf: savePdf, png: savePng }[plan.how](plan);
 }
+const saveDefault = () => saveAs();
 
-/** downloads a text as a file; the module is told the drawing was saved @param {string} what @param {string} name @param {string} type @returns {boolean} whether it was written */
-function save(what, name, type) {
-  const note = $("d2-ex-note"); note.textContent = "";
+/** downloads a text as a file; the module is told the drawing was saved @param {{format: string, name: string, type: string}} plan @returns {boolean} whether it was written */
+function save(plan) {
+  const what = plan.format, note = $("d2-ex-note"); note.textContent = "";
   try {
-    download(ed.save(what), name, type); after(ed.mark_saved(what));
-    const lost = ed.maps_lost(what);   // the module says what the format cannot hold; nothing is dropped in silence
-    // the TP table says what it left empty (cells with no engine, no adduct, no name...), each with its text
-    const left = what.startsWith("tptable") ? JSON.parse(ed.save_notes()).map((/** @type {[string, number]} */ [key, n]) => t(key, { n })) : [];
-    const dim = ed.colours_lost(what);
-    if (dim) left.unshift(t("draw2.export.coloursLost", { n: dim }));
-    const caps = ed.captions_lost(what);
-    if (caps) left.unshift(t("draw2.export.captionsLost", { n: caps }));
-    if (what === "svg") left.push(...JSON.parse(ed.cip_notes()).map((/** @type {[string, number]} */ [key, n]) => t(key, { n })));
-    if (lost) left.unshift(t("draw2.export.mapsLost", { n: lost }));
+    download(ed.save(what), plan.name, plan.type); after(ed.mark_saved(what));
+    // the module says what the format cannot hold and what the file left empty, in the order to say it; nothing is dropped in silence
+    const left = JSON.parse(ed.export_notes(what)).map((/** @type {[string, number]} */ [key, n]) => t(key, { n }));
     if (left.length) { note.textContent = left.join(" "); $("d2-live").textContent = note.textContent; } else open("saveas", false);
     return true;
   } catch (e) { note.textContent = I.err(JSON.parse(String(e))).message; return false; }
@@ -788,18 +791,18 @@ async function drawPng(plan) {
   return /** @type {Blob} */ (await new Promise(ok => c.toBlob(ok, "image/png")));
 }
 
-/** downloads the PDF the module writes (bytes, not text) @returns {boolean} whether it was written */
-function savePdf() {
+/** downloads the PDF the module writes (bytes, not text) @param {{format: string, name: string, type: string}} plan @returns {boolean} whether it was written */
+function savePdf(plan) {
   const note = $("d2-ex-note"); note.textContent = "";
-  try { download(ed.save_pdf(), "drawing.pdf", "application/pdf"); after(ed.mark_saved("pdf")); open("saveas", false); return true; } catch (e) { note.textContent = I.err(JSON.parse(String(e))).message; return false; }
+  try { download(ed.save_pdf(), plan.name, plan.type); after(ed.mark_saved(plan.format)); open("saveas", false); return true; } catch (e) { note.textContent = I.err(JSON.parse(String(e))).message; return false; }
 }
 
-/** saves a PNG: the SVG the module writes is drawn on a canvas of the size the module asks for; the module finishes the file @returns {Promise<boolean>} whether it was written */
-async function savePng() {
+/** saves a PNG: the SVG the module writes is drawn on a canvas of the size the module asks for; the module finishes the file @param {{format: string, name: string, type: string}} plan @returns {Promise<boolean>} whether it was written */
+async function savePng(plan) {
   const note = $("d2-ex-note"); note.textContent = "";
   try {
     const blob = await drawPng(JSON.parse(ed.png_plan()));
-    download(ed.png_finish(new Uint8Array(await blob.arrayBuffer())), "drawing.png", "image/png"); after(ed.mark_saved("png")); open("saveas", false);
+    download(ed.png_finish(new Uint8Array(await blob.arrayBuffer())), plan.name, plan.type); after(ed.mark_saved(plan.format)); open("saveas", false);
     return true;
   } catch (e) { note.textContent = I.err(JSON.parse(String(e))).message; return false; }
 }
@@ -814,7 +817,7 @@ async function guarded(go) {
   const does = ed.unsaved_choice(answer);
   if (does === "stop") { $("d2-live").textContent = t("draw2.unsaved.cancelled"); return; }
   // Save writes the native document (the module names it): the only file that holds everything, so the only one that is a saved point
-  if (does === "save") { const kind = ed.unsaved_format(); if (!save(kind, ...FILES[kind])) return; }   // a refused save keeps the drawing and says why in the export note
+  if (does === "save" && !(await saveAs(ed.unsaved_format()))) return;   // a refused save keeps the drawing and says why in the export note
   go(does === "go");
 }
 
@@ -834,7 +837,7 @@ async function copyPng() {
  * document. The settings file the module writes for the style is kept in the browser (OPFS) and given back to the module on the
  * next visit; it can be saved as a file and a settings file can be opened. The module judges every value and every file. */
 /** keeps the settings file the module writes (the style, the layout of the palettes, the export defaults) in the browser (OPFS),
- * half a second after the last change; without storage they last for this visit */
+ * a moment after the last change (the module says how long); without storage they last for this visit */
 let keeping = 0;
 function keep() {
   clearTimeout(keeping);
@@ -844,7 +847,7 @@ function keep() {
       await w.write(ed.style()); await w.close();
       document.documentElement.dataset.d2Style = String(Number(document.documentElement.dataset.d2Style || 0) + 1);
     } catch { /* no storage: the settings last for this visit */ }
-  }, 500);
+  }, JSON.parse(ed.page()).settings_ms);
 }
 
 /** shows the adducts the module holds in the checkboxes of the style panel (set by `styles`) @type {() => void} */
@@ -956,16 +959,15 @@ function panels() {
   $("d2-add").addEventListener("click", () => add(/** @type {HTMLTextAreaElement} */ ($("d2-text")).value));
   $("d2-open").addEventListener("click", () => $("d2-file").click());
   $("d2-file").addEventListener("change", async e => { const f = /** @type {HTMLInputElement} */ (e.target).files?.[0]; if (f) add(new Uint8Array(await f.arrayBuffer())); });
-  for (const [id, what] of [["molfile", "molfile"], ["v3000", "molfile-v3000"], ["sdf", "sdf"], ["smiles", "smiles"], ["ket", "ket"], ["cdxml", "cdxml"], ["cml", "cml"], ["rxn", "rxn"], ["trasf", "trasf"], ["tptable", "tptable"], ["tptable-csv", "tptable-csv"], ["svg", "svg"], ["doc", NAMES.slug]])
-    $(`d2-ex-${id}`).addEventListener("click", () => save(what, ...FILES[what]));
-  $("d2-ex-png").addEventListener("click", savePng);
-  $("d2-ex-pdf").addEventListener("click", savePdf);
+  // the export list: the module says which button saves which format (`save_plans`); a format with no button has none here
+  for (const plan of JSON.parse(ed.save_plans())) if (plan.button) $(`d2-ex-${plan.button}`).addEventListener("click", () => saveAs(plan.format));
 }
 
 I.apply(document);
 document.title = t("draw2.name");
 try {
   ed = await load();
+  LIMITS = JSON.parse(ed.page()).limits;
   /** @type {any} */ (window)[NAMES.global] = ed;
   build({ ed, t, run, field, focusCanvas: () => cv.focus({ preventScroll: true }), saveDefault, keep, area: place, say: (/** @type {string} */ s) => { $("d2-live").textContent = s; } });
   mapField(); colourField(); propsField(); $("d2-props").addEventListener("toggle", () => propsState(JSON.parse(ed.state()))); proposalEvents(); stepEvents(); historyEvents(); feedbackBoxes({ ed, t, focusCanvas: () => cv.focus({ preventScroll: true }), menu: (show) => open("prefs", show) });

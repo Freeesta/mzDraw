@@ -306,12 +306,29 @@ fn the_check_at_the_end_of_a_patch_costs_a_bounded_multiple_of_a_plain_edit() {
     let step = [op(
         json!({"op": "move", "atoms": [1], "objects": [], "dx": 0.5, "dy": 0.0}),
     )];
+    // 20 edits to one sample: a plain edit alone is some 60 microseconds, near what the clock tells from noise
     let edit = |d: &Document| {
-        let mut s = Session::new(d.clone());
-        s.run(&step).unwrap();
+        for _ in 0..20 {
+            let mut s = Session::new(d.clone());
+            s.run(&step).unwrap();
+        }
     };
-    let (without, with) = timing::best_of_pair(3, 15, || edit(&plain), || edit(&grouped));
-    let (a, b) = (without.as_nanos().max(1), with.as_nanos());
+    // in turns, on the CPU clock; the least of each is the cost, and the rounds go on (15 at least, 60 at most) until the bound of 10
+    // holds, so a loaded machine that slows the plain edit's best for a while gets more rounds, and a check that costs more than
+    // ten plain edits costs more in every one of them
+    let ok = |t: &[std::time::Duration; 2]| t[1].as_nanos() <= 10 * t[0].as_nanos().max(1);
+    let t = timing::best_of_set(
+        3,
+        15,
+        60,
+        &mut [&mut || edit(&plain), &mut || edit(&grouped)],
+        ok,
+    );
+    let (a, b) = (t[0].as_nanos().max(1), t[1].as_nanos());
+    println!(
+        "stereo check: a plain edit {a} ns, with groups {b} ns, ratio {:.2}",
+        b as f64 / a as f64
+    );
     assert!(b <= 10 * a, "a plain edit {a} ns, with groups {b} ns");
 }
 

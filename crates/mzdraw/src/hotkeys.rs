@@ -34,9 +34,21 @@ pub enum Cmd {
     Chain(u8),
     /// A ring of this many atoms that shares the atom as one corner, a spiro or pendant ring (`ring`).
     Ring(u8),
+    /// A ring of this many atoms fused on the bond (`ring` with `bond`), with alternating double bonds when the flag is set
+    /// (benzene): the bond is one side of the new ring.
+    Fuse(u8, bool),
+    /// A ring of six atoms that shares the atom as one corner (`ring` with `atom`), with alternating double bonds when the flag
+    /// is set (benzene). The key R; the rings of other sizes on an atom are `Ring` (Shift+digit).
+    Six(bool),
     /// A new atom of this element sprouts from the atom on a bond of this order (`sprout`, at the sprout angle): a substituent in
     /// one key.
     Sprout(&'static str, u8),
+    /// The charge of the atom goes up or down by one (`atom.set chg`). Not a row of the table: the keys `+` and `-` do it on
+    /// the focused atom, else on the atom under the pointer (`Editor::focus_key`); a command so that the repeat key can do it again.
+    Charge(i8),
+    /// The atom takes this element (`atom.set el`). Not a row of the table: the letters of the elements set it
+    /// (`Editor::element_key`); it is a command so that the repeat key can do it again.
+    Element(&'static str),
 }
 
 /// What a hover key would do to its object.
@@ -104,6 +116,18 @@ pub const TABLE: &[Hot] = &[
     row(Atom, "6", true, false, Cmd::Ring(6)),
     row(Atom, "7", true, false, Cmd::Ring(7)),
     row(Atom, "8", true, false, Cmd::Ring(8)),
+    // rings on a bond: the same Shift+digit that adds a ring on an atom fuses one on the bond under the pointer; R is the ring
+    // of six and Shift+R benzene, on a bond (fused) or on an atom (a corner)
+    row(Bond, "3", true, false, Cmd::Fuse(3, false)),
+    row(Bond, "4", true, false, Cmd::Fuse(4, false)),
+    row(Bond, "5", true, false, Cmd::Fuse(5, false)),
+    row(Bond, "6", true, false, Cmd::Fuse(6, false)),
+    row(Bond, "7", true, false, Cmd::Fuse(7, false)),
+    row(Bond, "8", true, false, Cmd::Fuse(8, false)),
+    row(Bond, "r", false, false, Cmd::Fuse(6, false)),
+    row(Bond, "r", true, false, Cmd::Fuse(6, true)),
+    row(Atom, "r", false, false, Cmd::Six(false)),
+    row(Atom, "r", true, false, Cmd::Six(true)),
     // Alt + the letter of an element: that element as a new substituent (the plain letter sets the element of the atom itself)
     row(Atom, "c", false, true, Cmd::Sprout("C", 1)),
     row(Atom, "n", false, true, Cmd::Sprout("N", 1)),
@@ -124,7 +148,8 @@ pub const TABLE: &[Hot] = &[
 /// Whether a plain key of the table also picks a tool (or has another meaning) when it does not act on an object: those act on
 /// the object only with the select tool or the plain single-bond tool. `=` has no other meaning.
 fn contested(key: &str, shift: bool, alt: bool) -> bool {
-    !alt && key != "=" && !(shift && key.len() == 1 && key.as_bytes()[0].is_ascii_digit())
+    !alt && !matches!(key, "=" | "r")
+        && !(shift && key.len() == 1 && key.as_bytes()[0].is_ascii_digit())
 }
 
 /// The row for a key, if any (`key` lower case).
@@ -137,6 +162,12 @@ pub fn find(target: Target, key: &str, shift: bool, alt: bool) -> Option<&'stati
 /// The table for the help of the page: a JSON list of `{"target","key","shift","alt","focus","cmd","n"|"label"}` (keys of the page texts
 /// are `draw2.hot.<cmd>`; Rust returns the keys and parameters, the page words them).
 pub fn help_json() -> String {
+    help_json_with(&crate::shortcuts::Shortcuts::default())
+}
+
+/// `help_json` with the keys as the settings leave them: each row also says `"keys"`, the chords that reach its command now
+/// (`["Alt+O"]` without a map; the moved chords with one; empty when the command has no key).
+pub fn help_json_with(shortcuts: &crate::shortcuts::Shortcuts) -> String {
     let rows: Vec<String> = TABLE
         .iter()
         .map(|h| {
@@ -147,18 +178,163 @@ pub fn help_json() -> String {
                 Cmd::Group(l) => ("group", format!("\"label\":\"{l}\"")),
                 Cmd::Chain(n) => ("chain", format!("\"n\":{n}")),
                 Cmd::Ring(n) => ("ring", format!("\"n\":{n}")),
+                Cmd::Fuse(n, false) => ("fuse", format!("\"n\":{n}")),
+                Cmd::Fuse(n, true) => ("fuseBenzene", format!("\"n\":{n}")),
+                Cmd::Six(false) => ("six", "\"n\":6".to_string()),
+                Cmd::Six(true) => ("sixBenzene", "\"n\":6".to_string()),
                 Cmd::Sprout(el, o) => ("sprout", format!("\"el\":\"{el}\",\"n\":{o}")),
+                Cmd::Element(el) => ("element", format!("\"el\":\"{el}\"")),
+                Cmd::Charge(d) => ("charge", format!("\"n\":{d}")),
             };
+            let mods = if h.shift { crate::editor::SHIFT } else { 0 }
+                | if h.alt { crate::editor::ALT } else { 0 };
+            let written = crate::shortcuts::chord_text(h.key, mods);
+            let keys = match (crate::shortcuts::parse_chord(&written), shortcuts.moved(&written)) {
+                (_, Some(now)) => now,
+                // the sign `=` is one chord with or without Shift: its text is the chord's
+                (Some((k, m)), None) => vec![crate::shortcuts::chord_text(&k, m)],
+                (None, None) => vec![written],
+            };
+            let keys: Vec<String> = (keys.iter())
+                .map(|k| serde_json::Value::from(k.as_str()).to_string())
+                .collect();
             format!(
-                "{{\"target\":\"{t}\",\"key\":\"{}\",\"shift\":{},\"alt\":{},\"focus\":{},\"cmd\":\"{cmd}\",{param}}}",
-                h.key, h.shift, h.alt, h.focus
+                "{{\"target\":\"{t}\",\"key\":\"{}\",\"shift\":{},\"alt\":{},\"focus\":{},\"cmd\":\"{cmd}\",{param},\"keys\":[{}]}}",
+                h.key, h.shift, h.alt, h.focus, keys.join(",")
             )
         })
         .collect();
     format!("[{}]", rows.join(","))
 }
 
+/// The key of a command as the help writes it (`Alt+O`, `Shift+R`, `=`), from its row of the table; empty when it has none.
+fn key_text(target: Target, cmd: Cmd) -> String {
+    (TABLE.iter())
+        .find(|h| h.target == target && h.cmd == cmd)
+        .map_or(String::new(), |h| {
+            let (alt, shift) = (
+                if h.alt { "Alt+" } else { "" },
+                if h.shift { "Shift+" } else { "" },
+            );
+            format!("{alt}{shift}{}", h.key.to_uppercase())
+        })
+}
+
+/// The commands of the hover keys that the menu of an atom, or of a bond, offers: a finger and a pen have no key, and a held
+/// finger opens the menu. `(id of the item, its text, the command)`; the ids are stable (`hot.sprout.O`, `hot.fuse.6` ...).
+pub(crate) fn menu_cmds(target: Target) -> Vec<(String, String, Cmd)> {
+    let mut out = Vec::new();
+    match target {
+        Atom => {
+            for el in ["C", "N", "O", "S", "F", "Cl", "Br"] {
+                out.push((
+                    format!("hot.sprout.{el}"),
+                    format!("Add {el}"),
+                    Cmd::Sprout(el, 1),
+                ));
+            }
+            out.push(("hot.sprout.O2".into(), "Add =O".into(), Cmd::Sprout("O", 2)));
+            out.push(("hot.six".into(), "Ring of six here".into(), Cmd::Six(false)));
+            out.push((
+                "hot.sixBenzene".into(),
+                "Benzene ring here".into(),
+                Cmd::Six(true),
+            ));
+            for n in [2, 3, 4] {
+                out.push((
+                    format!("hot.chain.{n}"),
+                    format!("Chain of {n} bonds"),
+                    Cmd::Chain(n),
+                ));
+            }
+        }
+        Bond => {
+            out.push((
+                "hot.fuseBenzene".into(),
+                "Fuse a benzene ring".into(),
+                Cmd::Fuse(6, true),
+            ));
+            for n in [6, 5, 3, 4, 7, 8] {
+                out.push((
+                    format!("hot.fuse.{n}"),
+                    format!("Fuse a ring of {n}"),
+                    Cmd::Fuse(n, false),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// The group of the menu that holds the hover-key commands, and the item that does the last key command again: (id, text).
+pub const MENU_GROUP: (&str, &str) = ("hot.add", "Grow");
+pub const MENU_REPEAT: (&str, &str) = ("hot.repeat", "Repeat the last key command");
+
+/// Every item the hover-key commands add to the menus of an atom and of a bond, as (id, text): the group, the items of an atom,
+/// the items of a bond, Repeat. The page words an item from its catalog by the id (`draw2.ctx.<id>`); these are the texts the
+/// catalog must hold (a test compares them).
+pub fn menu_texts() -> Vec<(String, String)> {
+    let own = |p: (&str, &str)| (p.0.to_string(), p.1.to_string());
+    let mut out = vec![own(MENU_GROUP)];
+    out.extend(
+        (menu_cmds(Atom).into_iter())
+            .chain(menu_cmds(Bond))
+            .map(|(id, text, _)| (id, text)),
+    );
+    out.push(own(MENU_REPEAT));
+    out
+}
+
 impl Editor {
+    /// The items the menu of an atom or of a bond adds for the hover-key commands: a group "Grow" (substituents, rings and
+    /// chains on an atom; fused rings on a bond; no other item of these menus starts with G, so its letter reaches it), each item enabled when the key would act (`hot_check`), with its key; and
+    /// "Repeat", the last key command again on this object (the key G), enabled when there is one for this kind of object.
+    pub(crate) fn hot_menu(&self, target: Target, id: u32) -> Vec<serde_json::Value> {
+        use serde_json::json;
+        let item = |id_: &str, label: &str, key: String, enabled: bool| {
+            let mut v = json!({"id": id_, "label": label, "enabled": enabled});
+            if !key.is_empty() {
+                v["key"] = json!(key);
+            }
+            v
+        };
+        let kids: Vec<serde_json::Value> = (menu_cmds(target).into_iter())
+            .map(|(i, label, cmd)| {
+                let go = matches!(self.hot_check(cmd, id), Check::Go);
+                item(&i, &label, key_text(target, cmd), go)
+            })
+            .collect();
+        let again = self.last_hot.is_some_and(|cmd| {
+            let on_bonds = matches!(cmd, Cmd::Order(_) | Cmd::Wedge(_) | Cmd::Fuse(..));
+            on_bonds == (target == Bond) && matches!(self.hot_check(cmd, id), Check::Go)
+        });
+        vec![
+            json!({"id": MENU_GROUP.0, "label": MENU_GROUP.1, "enabled": true, "children": kids}),
+            item(MENU_REPEAT.0, MENU_REPEAT.1, "G".into(), again),
+        ]
+    }
+
+    /// Runs an item of `hot_menu` on the object the menu is about: the command of the key, one undo step, said as the key says it.
+    pub(crate) fn hot_menu_run(&mut self, item: &str, target: Target, id: u32) -> u32 {
+        let cmd = match item {
+            "hot.repeat" => self.last_hot,
+            _ => (menu_cmds(target).into_iter())
+                .find(|c| c.0 == item)
+                .map(|c| c.2),
+        };
+        match cmd {
+            Some(cmd) => match self.hot_check(cmd, id) {
+                Check::Go => self.hot_run(cmd, id),
+                Check::Nothing => 0,
+                Check::Refuse(key) => {
+                    self.error = key;
+                    REPAINT
+                }
+            },
+            None => 0,
+        }
+    }
+
     /// The atom a hover key acts on: under the pointer first; else, when the pointer is over nothing and the row takes it, the one with
     /// the focus (a pointer over a bond is over something: the focus is not used).
     fn hot_atom(&self, focus: bool) -> Option<u32> {
@@ -190,7 +366,12 @@ impl Editor {
             return None;
         }
         let bond = self.hot_bond();
+        // the ring keys R and Shift+R by the keyboard alone: with nothing under the pointer and a bond just walked, the ring is fused
+        // on that bond (ring systems grow bond by bond); with a focus that came from nowhere it shares the focused atom
+        let by_keys = self.over.hover_atom.is_none() && self.over.hover_bond.is_none();
+        let walked_first = by_keys && bond.is_some() && key == "r" && !alt;
         let (h, id) = match (find(Atom, key, shift, alt), find(Bond, key, shift, alt)) {
+            (_, Some(h)) if walked_first => (h, bond?),
             (Some(h), _) if self.hot_atom(h.focus).is_some() => (h, self.hot_atom(h.focus)?),
             (_, Some(h)) if bond.is_some() => (h, bond?),
             _ => return None,
@@ -201,6 +382,12 @@ impl Editor {
             0
         };
         Some(match self.hot_check(h.cmd, id) {
+            // a ring fused by the keyboard: the focus goes to the far side of the new ring, so the same key again fuses the next
+            Check::Go if by_keys && matches!(h.cmd, Cmd::Fuse(..)) => {
+                let first = self.doc().next;
+                let f = self.hot_run(h.cmd, id);
+                f | self.focus_far_side(first)
+            }
             Check::Go => self.hot_run(h.cmd, id) | focused,
             Check::Nothing => {
                 self.said = ("draw2.say.hotNoChange", String::new());
@@ -256,9 +443,21 @@ impl Editor {
                     Check::Go
                 }
             }
-            Cmd::Chain(_) | Cmd::Ring(_) | Cmd::Sprout(..) => {
+            // a fused ring adds one bond at each end of the bond (a ring of three adds one atom bonded to both)
+            Cmd::Fuse(..) => match d.bond(id) {
+                Some(b) => {
+                    let full = |a: u32| d.atom(a).is_none_or(|a| self.free_valence(a) < 1);
+                    if full(b.a) || full(b.b) {
+                        Check::Refuse("error.draw2.hotValence")
+                    } else {
+                        Check::Go
+                    }
+                }
+                None => Check::Nothing,
+            },
+            Cmd::Chain(_) | Cmd::Ring(_) | Cmd::Six(_) | Cmd::Sprout(..) => {
                 let new = match cmd {
-                    Cmd::Ring(_) => 2,
+                    Cmd::Ring(_) | Cmd::Six(_) => 2,
                     Cmd::Sprout(_, o) => u32::from(o),
                     _ => 1,
                 };
@@ -269,6 +468,17 @@ impl Editor {
                     _ => Check::Go,
                 }
             }
+            // one more or one less, as far as a charge is written (-128..=127): the operation judges the rest
+            Cmd::Charge(d) => match self.doc().atom(id) {
+                Some(a) if a.chg.checked_add(d).is_some() => Check::Go,
+                _ => Check::Nothing,
+            },
+            // what the letter of an element does to an atom: nothing when it is that element already, with no label over it
+            Cmd::Element(el) => match d.atom(id) {
+                Some(a) if a.el == el && a.lab.is_empty() => Check::Nothing,
+                Some(_) => Check::Go,
+                None => Check::Nothing,
+            },
         }
     }
 
@@ -289,8 +499,9 @@ impl Editor {
         }
     }
 
-    fn hot_run(&mut self, cmd: Cmd, id: u32) -> u32 {
-        match cmd {
+    /// The operation of a command on one object, with what is said of it: `None` when the object is not there.
+    fn hot_op(&self, cmd: Cmd, id: u32) -> Option<(Op, &'static str, String)> {
+        Some(match cmd {
             Cmd::Order(o) => {
                 let set = Op::BondSet {
                     id,
@@ -300,12 +511,10 @@ impl Editor {
                     k: None,
                     rev: false,
                 };
-                self.run(&[set], "draw2.say.order", &o.to_string())
+                (set, "draw2.say.order", o.to_string())
             }
             Cmd::Wedge(s) => {
-                let Some(b) = self.doc().bond(id) else {
-                    return 0;
-                };
+                let b = self.doc().bond(id)?;
                 // the same wedge again turns it around; another order becomes single with the wedge
                 let again = b.o == 1 && b.s == s;
                 let set = Op::BondSet {
@@ -321,7 +530,7 @@ impl Editor {
                 } else {
                     "draw2.say.wedge"
                 };
-                self.run(&[set], say, "")
+                (set, say, "".to_string())
             }
             Cmd::Group(label) => {
                 let set = Op::AtomSet {
@@ -335,12 +544,10 @@ impl Editor {
                     lab: Some(label.into()),
                     lp: None,
                 };
-                self.run(&[set], "draw2.say.label", label)
+                (set, "draw2.say.label", label.to_string())
             }
             Cmd::Chain(n) => {
-                let Some(a) = self.doc().atom(id) else {
-                    return 0;
-                };
+                let a = self.doc().atom(id)?;
                 let deg = build::sprout_angle(self.doc(), id) * 180.0 / PI;
                 let op = Op::Chain {
                     n,
@@ -349,7 +556,7 @@ impl Editor {
                     y: a.y,
                     deg,
                 };
-                self.run(&[op], "draw2.say.chain", &n.to_string())
+                (op, "draw2.say.chain", n.to_string())
             }
             Cmd::Ring(n) => {
                 let op = Op::Ring {
@@ -360,7 +567,29 @@ impl Editor {
                     x: 0.0,
                     y: 0.0,
                 };
-                self.run(&[op], "draw2.say.ring", &n.to_string())
+                (op, "draw2.say.ring", n.to_string())
+            }
+            Cmd::Fuse(n, arom) => {
+                let op = Op::Ring {
+                    n,
+                    arom,
+                    atom: None,
+                    bond: Some(id),
+                    x: 0.0,
+                    y: 0.0,
+                };
+                (op, "draw2.say.ring", n.to_string())
+            }
+            Cmd::Six(arom) => {
+                let op = Op::Ring {
+                    n: 6,
+                    arom,
+                    atom: Some(id),
+                    bond: None,
+                    x: 0.0,
+                    y: 0.0,
+                };
+                (op, "draw2.say.ring", "6".to_string())
             }
             Cmd::Sprout(el, o) => {
                 // the place is filled in here (the sprout point of the atom), as every sprout this editor makes carries it
@@ -378,9 +607,164 @@ impl Editor {
                 } else {
                     "draw2.say.sprout"
                 };
-                self.run(&[op], say, el)
+                (op, say, el.to_string())
+            }
+            Cmd::Charge(d) => {
+                let chg = self.doc().atom(id)?.chg.saturating_add(d);
+                let set = Op::AtomSet {
+                    map: None,
+                    id,
+                    el: None,
+                    chg: Some(chg),
+                    iso: None,
+                    rad: None,
+                    h: None,
+                    lab: None,
+                    lp: None,
+                };
+                (set, "draw2.say.charge", chg.to_string())
+            }
+            Cmd::Element(el) => {
+                let set = Op::AtomSet {
+                    map: None,
+                    id,
+                    el: Some(el.into()),
+                    chg: None,
+                    iso: None,
+                    rad: None,
+                    h: None,
+                    lab: None,
+                    lp: None,
+                };
+                (set, "draw2.say.element", el.to_string())
+            }
+        })
+    }
+
+    pub(crate) fn hot_run(&mut self, cmd: Cmd, id: u32) -> u32 {
+        let Some((op, say, what)) = self.hot_op(cmd, id) else {
+            return 0;
+        };
+        let f = self.run(&[op], say, &what);
+        if f & crate::editor::CHANGED != 0 {
+            self.last_hot = Some(cmd);
+        }
+        f
+    }
+
+    /// Puts the focus on the side of a ring just made that is farthest from where it started: the middle two of the atoms made
+    /// since the id `first` (a ring of three has one new atom: the focus goes to it and no bond counts as walked). Nothing new
+    /// (every corner fell on an atom that was there): the focus stays.
+    fn focus_far_side(&mut self, first: u32) -> u32 {
+        let new: Vec<u32> = (self.doc().atoms.iter())
+            .filter(|a| a.id >= first)
+            .map(|a| a.id)
+            .collect();
+        match new.len() {
+            0 => 0,
+            1 => self.focus_on(Some(new[0]), None),
+            k => self.focus_on(Some(new[k / 2]), Some(new[k / 2 - 1])),
+        }
+    }
+
+    /// The ring keys with nothing to act on (no pointer over the drawing, no focus): a ring of six is placed, benzene when
+    /// `arom`: at the origin on an empty canvas, else below what is drawn (where the Enter key places its first atom). The
+    /// focus goes to it with one of its bonds as the bond walked, so the same key again fuses the next ring.
+    pub(crate) fn place_ring(&mut self, arom: bool) -> u32 {
+        let (x, y) = match self.doc().bounds() {
+            Some(b) => ((b.0 + b.2) / 2.0, b.1 - 2.5),
+            None => (0.0, 0.0),
+        };
+        let first = self.doc().next;
+        let op = Op::Ring {
+            n: 6,
+            arom,
+            atom: None,
+            bond: None,
+            x,
+            y,
+        };
+        let f = self.run(&[op], "draw2.say.ring", "6");
+        if f & crate::editor::CHANGED == 0 {
+            return f;
+        }
+        self.last_hot = Some(Cmd::Fuse(6, arom));
+        f | self.focus_far_side(first)
+    }
+
+    /// The repeat key: the last command of a hover key (or the last element set by a letter) again, on the object under the
+    /// pointer; else on every selected atom (or bond, for a command of bonds) as one undo step; else on the focused atom or the
+    /// bond just walked. All or nothing: one object the command would lose something on refuses it for all (the keyed note of
+    /// that object); objects it changes nothing on are left out, and when it changes none the page says so.
+    pub(crate) fn repeat_key(&mut self) -> u32 {
+        let Some(cmd) = self.last_hot else {
+            self.error = "error.draw2.repeatNone";
+            return REPAINT;
+        };
+        let on_bonds = matches!(cmd, Cmd::Order(_) | Cmd::Wedge(_) | Cmd::Fuse(..));
+        let d = self.doc();
+        let (pointer, selected, focus) = if on_bonds {
+            let sel: Vec<u32> = (self.over.sel_bonds.iter().copied())
+                .filter(|&b| d.bond(b).is_some())
+                .collect();
+            let walked = self
+                .walked_bond()
+                .filter(|_| self.over.hover_atom.is_none());
+            (self.over.hover_bond, sel, walked)
+        } else {
+            let sel: Vec<u32> = (self.over.sel_atoms.iter().copied())
+                .filter(|&a| d.atom(a).is_some())
+                .collect();
+            let focus = self.over.focus.filter(|_| self.over.hover_bond.is_none());
+            (self.over.hover_atom, sel, focus)
+        };
+        let by_focus = pointer.is_none() && selected.is_empty() && !on_bonds;
+        let targets: Vec<u32> = match (pointer, selected.is_empty(), focus) {
+            (Some(id), ..) => vec![id],
+            (None, false, _) => selected,
+            (None, true, Some(id)) => vec![id],
+            (None, true, None) => {
+                self.error = "error.draw2.repeatTarget";
+                return REPAINT;
+            }
+        };
+        let mut go = Vec::new();
+        for &id in &targets {
+            match self.hot_check(cmd, id) {
+                Check::Go => go.push(id),
+                Check::Nothing => {}
+                Check::Refuse(key) => {
+                    self.error = key;
+                    return REPAINT;
+                }
             }
         }
+        let ops: Vec<(Op, &'static str, String)> =
+            go.iter().filter_map(|&id| self.hot_op(cmd, id)).collect();
+        let Some((_, say, what)) = ops.first().cloned() else {
+            self.said = ("draw2.say.hotNoChange", String::new());
+            self.error = "";
+            return REPAINT;
+        };
+        // the same fields on several objects are one operation with the list of them (`ids`); a command whose operation differs
+        // from object to object (a wedge that turns, a chain, a ring, a sprout) is one operation each, in the same step
+        let uniform = matches!(cmd, Cmd::Order(_) | Cmd::Group(_) | Cmd::Element(_));
+        let ops: Vec<Op> = if uniform && go.len() > 1 {
+            vec![Op::Each {
+                ids: go.clone(),
+                pairs: Vec::new(),
+                single: None,
+                set: Box::new(ops[0].0.clone()),
+            }]
+        } else {
+            ops.into_iter().map(|o| o.0).collect()
+        };
+        let f = if go.len() > 1 {
+            self.run(&ops, "draw2.say.repeat", &go.len().to_string())
+        } else {
+            self.run(&ops, say, &what)
+        };
+        f | if by_focus { FOCUS } else { 0 }
     }
 
     /// Runs one key as if the pointer were over the atom (`(true, id)`) or the bond (`(false, id)`) `hover`, and the keyboard focus

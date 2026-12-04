@@ -1,13 +1,13 @@
 # Bond display: the side of the second line and dashed lines (arch-cd-04)
 
-Study rows A03 (built) and A04 (built for `dash`, `bdash`, `hash`; `bold` stays with arch-web-20). Code: `crates/mzdraw/src/bonddisp.rs` (the fields), `ops.rs` (`Op::BondSet`), `scene.rs` (`Painter::seg`, the side in `Painter::bond`), `editor_tools.rs` (the tools), `context.rs` (the menu), `cdxml.rs` (the one file format that holds them), `loss.rs`.
+Study rows A03 (built) and A04 (built for `dash`, `bdash`, `hash`; `bold`, `dative` and `hbond` came with arch-web-20, `arch-web-20-bond-kinds.md`). Code: `crates/mzdraw/src/bonddisp.rs` (the fields), `ops.rs` (`Op::BondSet`), `scene.rs` (`Painter::seg`, the side in `Painter::bond`), `editor_tools.rs` (the tools), `context.rs` (the menu), `cdxml.rs` (the one file format that holds them), `loss.rs`.
 
 ## The fields
 
 Both are optional keys of a bond in `mzdraw/1`, kept in the unknown-field list of the bond as the colour is (`ink.rs`): a document without them is the same bytes as before, and an older reader keeps them.
 
 - `pos`: where the second line of a double bond goes, seen from the atom `a` to the atom `b` on the screen: `c` centred, `l` left, `r` right; absent is `auto`. Only a double bond has one.
-- `k`: how the line is drawn: `dash` (a dashed line), `bdash` (bold dashed), `hash` (plain hashed: short ticks across the line, not a stereo mark); absent is solid. This is the one display field of COO decision 16. arch-web-20 was not on `main` when this slice was built, so only these three values exist; `bold`, `dative` and `hbond` come on the same field with the same reader and writer (`bonddisp::k_canon`, `KINDS`). A value this version does not know is kept as it is, drawn as a plain line and listed by the loss manifest as `unknown`.
+- `k`: how the line is drawn: `dash` (a dashed line), `bdash` (bold dashed), `hash` (plain hashed: short ticks across the line, not a stereo mark); absent is solid. This is the one display field of COO decision 16. arch-web-20 was not on `main` when this slice was built, so only these three values existed then; `bold`, `dative` and `hbond` now come on the same field (`docs/built/arch-web-20-bond-kinds.md`) with the same reader and writer (`bonddisp::k_canon`, `KINDS`). A value this version does not know is kept as it is, drawn as a plain line and listed by the loss manifest as `unknown`.
 
 **Auto rule** (unchanged drawing, written down): in a ring the second line goes to the side of the ring (the side with more of the neighbouring bonds); a double bond with a free end (C=O, =CH2) is centred; in a chain it goes to the side with more substituents (the signs of the neighbours of both ends are summed; a tie goes right).
 
@@ -20,7 +20,7 @@ Both are optional keys of a bond in `mzdraw/1`, kept in the unknown-field list o
 - Double-bond tool on a double bond: each click walks `auto -> l -> c -> r -> auto`.
 - Bond palette: tools `bond:dash`, `bond:bdash`, `bond:hash` (in the flyout of the bonds palette); on a bond they set the kind (a second click takes it away); from an atom or on empty canvas they draw a single bond of that kind.
 - Context menu of a bond: the group "Double bond side" (double bonds only: Automatic, Centred, Left, Right) and "Line style" (Solid, Dashed, Bold dashed, Hashed; off for a bond with a wedge mark).
-- Hover keys (`L`, `C`, ...): not built; arch-cd-03 has not merged.
+- Hover keys (`L`, `C`, ...): not built here; built later by arch-cd-03 (PR #124, `docs/built/hover-keys.md`).
 
 ## Display and files
 
@@ -43,4 +43,4 @@ A display tool drawn over a bond with a wedge mark clears the mark and sets the 
 
 ## Not built
 
-`bold`, `dative`, `hbond` (now built: see `docs/built/arch-web-20-bond-kinds.md`); the double bond of unknown geometry (arch-std-11); hover keys (arch-cd-03); a bond-display preference; reading dashed/bold displays from molfile or KET.
+`bold`, `dative`, `hbond` (now built: see `docs/built/arch-web-20-bond-kinds.md`); the double bond of unknown geometry (arch-std-11); a bond-display preference; reading dashed/bold displays from molfile or KET.

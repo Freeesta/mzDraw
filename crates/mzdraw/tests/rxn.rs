@@ -156,7 +156,14 @@ fn v3000_reactions_and_rd_files_are_read() {
     let (d, info) = import(&rd).unwrap();
     assert_eq!(
         (info.records, info.notes()),
-        (3, vec![("draw2.import.records", 3)])
+        // (the V3000 reaction has two wedged centres outside every collection and its chiral flag is off: said, arch-std-19)
+        (
+            3,
+            vec![
+                ("draw2.import.records", 3),
+                ("draw2.import.chiralFlagOff", 2)
+            ]
+        )
     );
     assert_eq!(
         d.objects.iter().filter(|o| o.t == ObjKind::Arrow).count(),

@@ -191,6 +191,10 @@ fn colours(e: &Editor) -> Vec<f32> {
             i += 8;
         } else if d[i] == mzdraw::scene::RECT {
             i += 6;
+        } else if d[i] == mzdraw::scene::ROT {
+            i += 4;
+        } else if d[i] == mzdraw::scene::UNROT {
+            i += 1;
         } else {
             i += 5;
         }

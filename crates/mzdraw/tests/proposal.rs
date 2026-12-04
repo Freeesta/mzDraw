@@ -371,6 +371,22 @@ fn best_pair_with<S, R>(
     big: impl Fn() -> S,
     run: impl Fn(S) -> R,
 ) -> (f64, f64) {
+    best_pair_until(warm, runs, runs, small, big, run, |_, _| true)
+}
+
+/// `best_pair_with` that goes on for more rounds, up to `max_runs`, while `ok(small, big)` (the bound, the caller's, unchanged) is
+/// still false after `min_runs`: noise only ever adds time, so the least of more rounds comes closer to the cost of the code. A
+/// code that breaks the bound breaks it in every round and fails after `max_runs`; a loaded machine that slowed the big runs for a
+/// while gets the rounds it needs to have one clean.
+fn best_pair_until<S, R>(
+    warm: usize,
+    min_runs: usize,
+    max_runs: usize,
+    small: impl Fn() -> S,
+    big: impl Fn() -> S,
+    run: impl Fn(S) -> R,
+    ok: impl Fn(f64, f64) -> bool,
+) -> (f64, f64) {
     let timed = |s: S| {
         let w = timing::Watch::start();
         let out = run(s);
@@ -383,9 +399,12 @@ fn best_pair_with<S, R>(
         run(big());
     }
     let (mut a, mut b) = (f64::MAX, f64::MAX);
-    for _ in 0..runs {
+    for round in 1..=max_runs.max(min_runs) {
         a = a.min(timed(small()));
         b = b.min(timed(big()));
+        if round >= min_runs && ok(a, b) {
+            break;
+        }
     }
     (a, b)
 }
@@ -437,7 +456,21 @@ fn one_remove_naming_every_atom_of_a_big_drawing_is_held_marked_and_accepted() {
         let _ = (e.proposal_marks(), e.proposal_json());
         e.accept_hunk(1).unwrap();
     };
-    let (small, big) = best_pair_with(2, 9, || remove_all(n / 4), || remove_all(n), run);
+    // the bound is 8; the rounds go on (9 at least, 40 at most) until it holds, as `best_pair_until` says
+    let (small, big) = best_pair_until(
+        2,
+        9,
+        40,
+        || remove_all(n / 4),
+        || remove_all(n),
+        run,
+        |small, big| big <= small.max(1.0) * 8.0,
+    );
+    println!(
+        "one remove: {small:.1} ms for {} atoms, {big:.1} ms for {n}, ratio {:.2}",
+        n / 4,
+        big / small
+    );
     // a floor of one millisecond for the small size: below it the clock does not tell the run from noise (the debug figure is 50 ms)
     let small = small.max(1.0);
     assert!(

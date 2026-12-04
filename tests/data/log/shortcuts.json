@@ -1,0 +1,267 @@
+{
+  "cases": [],
+  "contexts": [
+    {
+      "name": "the menu of an atom with moved keys: the charge key moved, the label key taken away, the rest as written",
+      "out": "{\"items\":[{\"children\":[{\"checked\":false,\"enabled\":true,\"id\":\"atom.el.C\",\"key\":\"C\",\"label\":\"C\"},{\"checked\":true,\"enabled\":true,\"id\":\"atom.el.N\",\"key\":\"N\",\"label\":\"N\"},{\"checked\":false,\"enabled\":true,\"id\":\"atom.el.O\",\"key\":\"O\",\"label\":\"O\"},{\"checked\":false,\"enabled\":true,\"id\":\"atom.el.S\",\"key\":\"S\",\"label\":\"S\"},{\"checked\":false,\"enabled\":true,\"id\":\"atom.el.P\",\"key\":\"P\",\"label\":\"P\"},{\"checked\":false,\"enabled\":true,\"id\":\"atom.el.F\",\"key\":\"F\",\"label\":\"F\"},{\"checked\":false,\"enabled\":true,\"id\":\"atom.el.Cl\",\"key\":\"Shift+C\",\"label\":\"Cl\"},{\"checked\":false,\"enabled\":true,\"id\":\"atom.el.Br\",\"key\":\"Shift+B\",\"label\":\"Br\"},{\"checked\":false,\"enabled\":true,\"id\":\"atom.el.I\",\"key\":\"I\",\"label\":\"I\"},{\"enabled\":true,\"id\":\"atom.el.more\",\"label\":\"More...\"}],\"enabled\":true,\"id\":\"atom.element\",\"label\":\"Element\"},{\"enabled\":true,\"id\":\"atom.chg.plus\",\"key\":\"Ctrl+Alt+P\",\"label\":\"Charge +\"},{\"enabled\":true,\"id\":\"atom.chg.minus\",\"key\":\"-\",\"label\":\"Charge -\"},{\"enabled\":true,\"id\":\"atom.label\",\"label\":\"Label or abbreviation...\"},{\"enabled\":true,\"id\":\"atom.data\",\"label\":\"Data...\"},{\"enabled\":true,\"id\":\"atom.ann\",\"label\":\"Annotation...\"},{\"children\":[{\"checked\":true,\"enabled\":true,\"id\":\"colour.auto\",\"label\":\"Automatic\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.black\",\"label\":\"Black\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.red\",\"label\":\"Red\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.orange\",\"label\":\"Orange\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.yellow\",\"label\":\"Yellow\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.green\",\"label\":\"Green\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.teal\",\"label\":\"Teal\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.blue\",\"label\":\"Blue\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.purple\",\"label\":\"Purple\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.magenta\",\"label\":\"Magenta\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.brown\",\"label\":\"Brown\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.grey\",\"label\":\"Grey\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.custom\",\"label\":\"Custom...\"}],\"enabled\":true,\"id\":\"edit.colour\",\"label\":\"Colour\"},{\"children\":[{\"enabled\":true,\"id\":\"hot.sprout.C\",\"key\":\"Alt+C\",\"label\":\"Add C\"},{\"enabled\":true,\"id\":\"hot.sprout.N\",\"key\":\"Alt+N\",\"label\":\"Add N\"},{\"enabled\":true,\"id\":\"hot.sprout.O\",\"key\":\"Alt+O\",\"label\":\"Add O\"},{\"enabled\":true,\"id\":\"hot.sprout.S\",\"key\":\"Alt+S\",\"label\":\"Add S\"},{\"enabled\":true,\"id\":\"hot.sprout.F\",\"key\":\"Alt+F\",\"label\":\"Add F\"},{\"enabled\":true,\"id\":\"hot.sprout.Cl\",\"key\":\"Alt+Shift+C\",\"label\":\"Add Cl\"},{\"enabled\":true,\"id\":\"hot.sprout.Br\",\"key\":\"Alt+Shift+B\",\"label\":\"Add Br\"},{\"enabled\":false,\"id\":\"hot.sprout.O2\",\"key\":\"=\",\"label\":\"Add =O\"},{\"enabled\":false,\"id\":\"hot.six\",\"label\":\"Ring of six here\"},{\"enabled\":false,\"id\":\"hot.sixBenzene\",\"key\":\"Shift+R\",\"label\":\"Benzene ring here\"},{\"enabled\":true,\"id\":\"hot.chain.2\",\"key\":\"Alt+2\",\"label\":\"Chain of 2 bonds\"},{\"enabled\":true,\"id\":\"hot.chain.3\",\"key\":\"Alt+3\",\"label\":\"Chain of 3 bonds\"},{\"enabled\":true,\"id\":\"hot.chain.4\",\"key\":\"Alt+4\",\"label\":\"Chain of 4 bonds\"}],\"enabled\":true,\"id\":\"hot.add\",\"label\":\"Grow\"},{\"enabled\":false,\"id\":\"hot.repeat\",\"key\":\"G\",\"label\":\"Repeat the last key command\"},{\"enabled\":true,\"id\":\"edit.copy\",\"key\":\"Ctrl+C\",\"label\":\"Copy\"},{\"enabled\":true,\"id\":\"edit.cut\",\"key\":\"Ctrl+X\",\"label\":\"Cut\"},{\"enabled\":true,\"id\":\"edit.delete\",\"key\":\"Del\",\"label\":\"Delete\"},{\"enabled\":true,\"id\":\"atom.connected\",\"label\":\"Select connected\"}],\"target\":\"atom\"}",
+      "request": {
+        "log": [
+          {
+            "arom": true,
+            "n": 6,
+            "op": "ring",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "el": "N",
+            "op": "atom.add",
+            "x": 2.6,
+            "y": 0.5
+          },
+          {
+            "a": 2,
+            "b": 13,
+            "op": "bond.add"
+          },
+          {
+            "chg": 1,
+            "id": 13,
+            "op": "atom.set"
+          },
+          {
+            "bond": 8,
+            "n": 5,
+            "op": "ring"
+          },
+          {
+            "el": "O",
+            "op": "atom.add",
+            "x": -2.5,
+            "y": 0.3333333
+          },
+          {
+            "a": 5,
+            "b": 22,
+            "o": 2,
+            "op": "bond.add"
+          },
+          {
+            "atoms": [
+              22
+            ],
+            "dx": 0.12345678,
+            "dy": -0.2,
+            "op": "move"
+          },
+          {
+            "id": 23,
+            "o": 1,
+            "op": "bond.set"
+          },
+          {
+            "atom": 13,
+            "n": 6,
+            "op": "ring"
+          },
+          {
+            "atoms": [
+              1
+            ],
+            "op": "remove"
+          }
+        ],
+        "out": "context:304,180",
+        "set": [
+          "shortcuts.keys.tool.charge.plus=Ctrl+Alt+P",
+          "shortcuts.keys.label=",
+          "shortcuts.keys.sprout.O=Alt+O Ctrl+Alt+O",
+          "shortcuts.keys.tool.bond.2=Ctrl+Alt+2 2",
+          "shortcuts.keys.ring.six="
+        ]
+      }
+    },
+    {
+      "name": "the menu of a bond with moved keys: the double-bond key keeps its first chord beside a second one, the ring of six has no key",
+      "out": "{\"items\":[{\"checked\":true,\"enabled\":true,\"id\":\"bond.o.1\",\"key\":\"1\",\"label\":\"Single\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.o.2\",\"key\":\"2\",\"label\":\"Double\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.o.3\",\"key\":\"3\",\"label\":\"Triple\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.s.up\",\"key\":\"W\",\"label\":\"Wedge\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.s.down\",\"key\":\"Shift+W\",\"label\":\"Hash\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.s.wavy\",\"key\":\"Y\",\"label\":\"Wavy\"},{\"enabled\":false,\"id\":\"bond.reverse\",\"label\":\"Reverse direction\"},{\"children\":[{\"checked\":true,\"enabled\":true,\"id\":\"bond.k.solid\",\"label\":\"solid\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.k.dash\",\"label\":\"dash\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.k.bdash\",\"label\":\"bdash\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.k.hash\",\"label\":\"hash\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.k.bold\",\"label\":\"bold\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.k.dative\",\"label\":\"dative\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.k.hbond\",\"label\":\"hbond\"}],\"enabled\":true,\"id\":\"bond.k\",\"label\":\"Line style\"},{\"children\":[{\"checked\":true,\"enabled\":true,\"id\":\"colour.auto\",\"label\":\"Automatic\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.black\",\"label\":\"Black\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.red\",\"label\":\"Red\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.orange\",\"label\":\"Orange\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.yellow\",\"label\":\"Yellow\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.green\",\"label\":\"Green\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.teal\",\"label\":\"Teal\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.blue\",\"label\":\"Blue\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.purple\",\"label\":\"Purple\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.magenta\",\"label\":\"Magenta\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.brown\",\"label\":\"Brown\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.grey\",\"label\":\"Grey\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.custom\",\"label\":\"Custom...\"}],\"enabled\":true,\"id\":\"edit.colour\",\"label\":\"Colour\"},{\"children\":[{\"enabled\":false,\"id\":\"hot.fuseBenzene\",\"key\":\"Shift+R\",\"label\":\"Fuse a benzene ring\"},{\"enabled\":false,\"id\":\"hot.fuse.6\",\"key\":\"Shift+6\",\"label\":\"Fuse a ring of 6\"},{\"enabled\":false,\"id\":\"hot.fuse.5\",\"key\":\"Shift+5\",\"label\":\"Fuse a ring of 5\"},{\"enabled\":false,\"id\":\"hot.fuse.3\",\"key\":\"Shift+3\",\"label\":\"Fuse a ring of 3\"},{\"enabled\":false,\"id\":\"hot.fuse.4\",\"key\":\"Shift+4\",\"label\":\"Fuse a ring of 4\"},{\"enabled\":false,\"id\":\"hot.fuse.7\",\"key\":\"Shift+7\",\"label\":\"Fuse a ring of 7\"},{\"enabled\":false,\"id\":\"hot.fuse.8\",\"key\":\"Shift+8\",\"label\":\"Fuse a ring of 8\"}],\"enabled\":true,\"id\":\"hot.add\",\"label\":\"Grow\"},{\"enabled\":false,\"id\":\"hot.repeat\",\"key\":\"G\",\"label\":\"Repeat the last key command\"},{\"enabled\":true,\"id\":\"bond.delete\",\"key\":\"Del\",\"label\":\"Delete\"}],\"target\":\"bond\"}",
+      "request": {
+        "log": [
+          {
+            "arom": true,
+            "n": 6,
+            "op": "ring",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "el": "N",
+            "op": "atom.add",
+            "x": 2.6,
+            "y": 0.5
+          },
+          {
+            "a": 2,
+            "b": 13,
+            "op": "bond.add"
+          },
+          {
+            "chg": 1,
+            "id": 13,
+            "op": "atom.set"
+          },
+          {
+            "bond": 8,
+            "n": 5,
+            "op": "ring"
+          },
+          {
+            "el": "O",
+            "op": "atom.add",
+            "x": -2.5,
+            "y": 0.3333333
+          },
+          {
+            "a": 5,
+            "b": 22,
+            "o": 2,
+            "op": "bond.add"
+          },
+          {
+            "atoms": [
+              22
+            ],
+            "dx": 0.12345678,
+            "dy": -0.2,
+            "op": "move"
+          },
+          {
+            "id": 23,
+            "o": 1,
+            "op": "bond.set"
+          },
+          {
+            "atom": 13,
+            "n": 6,
+            "op": "ring"
+          },
+          {
+            "atoms": [
+              1
+            ],
+            "op": "remove"
+          }
+        ],
+        "out": "context:165.36,200",
+        "set": [
+          "shortcuts.keys.tool.charge.plus=Ctrl+Alt+P",
+          "shortcuts.keys.label=",
+          "shortcuts.keys.sprout.O=Alt+O Ctrl+Alt+O",
+          "shortcuts.keys.tool.bond.2=Ctrl+Alt+2 2",
+          "shortcuts.keys.ring.six="
+        ]
+      }
+    }
+  ],
+  "refused": [
+    {
+      "error_key": "error.draw2.shortcut",
+      "request": {
+        "out": "settings",
+        "set": [
+          "shortcuts.map.N=tool.erase"
+        ]
+      }
+    },
+    {
+      "error_key": "error.draw2.shortcut",
+      "request": {
+        "out": "settings",
+        "set": [
+          "shortcuts.map.Ctrl+W=undo"
+        ]
+      }
+    },
+    {
+      "error_key": "error.draw2.shortcut",
+      "request": {
+        "out": "settings",
+        "set": [
+          "shortcuts.map.Ctrl+Alt+K=fly"
+        ]
+      }
+    },
+    {
+      "error_key": "error.draw2.shortcut",
+      "request": {
+        "out": "settings",
+        "set": [
+          "shortcuts.single_keys=maybe"
+        ]
+      }
+    },
+    {
+      "error_key": "error.draw2.shortcut",
+      "request": {
+        "out": "settings",
+        "set": [
+          "shortcuts.keys.tool.select=V C"
+        ]
+      }
+    }
+  ],
+  "results": [
+    {
+      "name": "single keys off: the settings file holds the section",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"{\\\"format\\\":\\\"mzdraw-settings/1\\\",\\\"shortcuts\\\":{\\\"single_keys\\\":false},\\\"style\\\":{\\\"bold_width\\\":6.0,\\\"bond_length\\\":30.0,\\\"bond_spacing\\\":0.13,\\\"colour\\\":\\\"element\\\",\\\"crossing_gap\\\":0.0,\\\"font_size\\\":12.0,\\\"hash_spacing\\\":3.6,\\\"line_width\\\":1.35,\\\"margin\\\":2.04,\\\"pathway.col_gap\\\":2.5,\\\"pathway.margin\\\":0.35,\\\"pathway.max_angle\\\":40.0,\\\"pathway.min_arrow\\\":1.2,\\\"pathway.row_gap\\\":1.0,\\\"preset\\\":\\\"mzlab\\\",\\\"subscript_scale\\\":0.7}}\",\"created\":{},\"removed\":{},\"dirty\":false}",
+      "request": {
+        "out": "settings",
+        "report": true,
+        "set": [
+          "shortcuts.single_keys=false"
+        ]
+      }
+    },
+    {
+      "name": "a key moved, a key taken away: the map in the order of its chords",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"{\\\"format\\\":\\\"mzdraw-settings/1\\\",\\\"shortcuts\\\":{\\\"map\\\":{\\\"Alt+Shift+J\\\":\\\"tool.arrow\\\",\\\"Ctrl+Alt+N\\\":\\\"element.N\\\",\\\"E\\\":\\\"\\\"}},\\\"style\\\":{\\\"bold_width\\\":6.0,\\\"bond_length\\\":30.0,\\\"bond_spacing\\\":0.13,\\\"colour\\\":\\\"element\\\",\\\"crossing_gap\\\":0.0,\\\"font_size\\\":12.0,\\\"hash_spacing\\\":3.6,\\\"line_width\\\":1.35,\\\"margin\\\":2.04,\\\"pathway.col_gap\\\":2.5,\\\"pathway.margin\\\":0.35,\\\"pathway.max_angle\\\":40.0,\\\"pathway.min_arrow\\\":1.2,\\\"pathway.row_gap\\\":1.0,\\\"preset\\\":\\\"mzlab\\\",\\\"subscript_scale\\\":0.7}}\",\"created\":{},\"removed\":{},\"dirty\":false}",
+      "request": {
+        "out": "settings",
+        "report": true,
+        "set": [
+          "shortcuts.map.Ctrl+Alt+N=element.N",
+          "shortcuts.map.E=",
+          "shortcuts.keys.tool.arrow=Shift+A Alt+Shift+J"
+        ]
+      }
+    },
+    {
+      "name": "the list of the commands with the chords that reach them now",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"{\\\"single_keys\\\":false,\\\"reserved\\\":[\\\"Ctrl+C\\\",\\\"Ctrl+X\\\",\\\"Ctrl+V\\\",\\\"Ctrl+T\\\",\\\"Ctrl+Shift+T\\\",\\\"Ctrl+N\\\",\\\"Ctrl+Shift+N\\\",\\\"Ctrl+W\\\",\\\"Ctrl+Shift+W\\\",\\\"Ctrl+Q\\\",\\\"Ctrl+R\\\",\\\"Ctrl+Shift+R\\\",\\\"Ctrl+P\\\",\\\"Ctrl+S\\\",\\\"Ctrl+O\\\",\\\"Ctrl+F\\\",\\\"Ctrl+H\\\",\\\"Ctrl+J\\\",\\\"Ctrl+Plus\\\",\\\"Ctrl+Minus\\\",\\\"Ctrl+Equal\\\",\\\"Ctrl+0\\\",\\\"Ctrl+1\\\",\\\"Ctrl+2\\\",\\\"Ctrl+3\\\",\\\"Ctrl+4\\\",\\\"Ctrl+5\\\",\\\"Ctrl+6\\\",\\\"Ctrl+7\\\",\\\"Ctrl+8\\\",\\\"Ctrl+9\\\"],\\\"commands\\\":[{\\\"id\\\":\\\"undo\\\",\\\"default\\\":[\\\"Ctrl+Z\\\"],\\\"keys\\\":[\\\"Ctrl+Z\\\"]},{\\\"id\\\":\\\"redo\\\",\\\"default\\\":[\\\"Ctrl+Shift+Z\\\",\\\"Ctrl+Y\\\"],\\\"keys\\\":[\\\"Ctrl+Shift+Z\\\",\\\"Ctrl+Y\\\"]},{\\\"id\\\":\\\"select.all\\\",\\\"default\\\":[\\\"Ctrl+A\\\"],\\\"keys\\\":[\\\"Ctrl+A\\\"]},{\\\"id\\\":\\\"duplicate\\\",\\\"default\\\":[\\\"Ctrl+D\\\"],\\\"keys\\\":[\\\"Ctrl+D\\\"]},{\\\"id\\\":\\\"clean\\\",\\\"default\\\":[\\\"Ctrl+L\\\"],\\\"keys\\\":[\\\"Ctrl+L\\\"]},{\\\"id\\\":\\\"tool.select\\\",\\\"default\\\":[\\\"V\\\"],\\\"keys\\\":[\\\"V\\\"]},{\\\"id\\\":\\\"tool.erase\\\",\\\"default\\\":[\\\"E\\\"],\\\"keys\\\":[\\\"E\\\"]},{\\\"id\\\":\\\"tool.bond.1\\\",\\\"default\\\":[\\\"1\\\"],\\\"keys\\\":[\\\"1\\\"]},{\\\"id\\\":\\\"tool.bond.2\\\",\\\"default\\\":[\\\"2\\\"],\\\"keys\\\":[\\\"2\\\"]},{\\\"id\\\":\\\"tool.bond.3\\\",\\\"default\\\":[\\\"3\\\"],\\\"keys\\\":[\\\"3\\\"]},{\\\"id\\\":\\\"tool.bond.up\\\",\\\"default\\\":[\\\"W\\\"],\\\"keys\\\":[\\\"W\\\"]},{\\\"id\\\":\\\"tool.bond.down\\\",\\\"default\\\":[\\\"Shift+W\\\"],\\\"keys\\\":[\\\"Shift+W\\\"]},{\\\"id\\\":\\\"tool.bond.wavy\\\",\\\"default\\\":[\\\"Y\\\"],\\\"keys\\\":[\\\"Y\\\"]},{\\\"id\\\":\\\"tool.charge.plus\\\",\\\"default\\\":[\\\"Plus\\\"],\\\"keys\\\":[\\\"Plus\\\"]},{\\\"id\\\":\\\"tool.charge.minus\\\",\\\"default\\\":[\\\"Minus\\\"],\\\"keys\\\":[\\\"Minus\\\"]},{\\\"id\\\":\\\"tool.lonepair\\\",\\\"default\\\":[\\\"U\\\"],\\\"keys\\\":[\\\"U\\\"]},{\\\"id\\\":\\\"lonepairs.place\\\",\\\"default\\\":[\\\"Shift+U\\\"],\\\"keys\\\":[\\\"Shift+U\\\"]},{\\\"id\\\":\\\"tool.curve.full\\\",\\\"default\\\":[\\\"K\\\"],\\\"keys\\\":[\\\"K\\\"]},{\\\"id\\\":\\\"tool.curve.half\\\",\\\"default\\\":[\\\"Shift+K\\\"],\\\"keys\\\":[\\\"Shift+K\\\"]},{\\\"id\\\":\\\"curve.bend.less\\\",\\\"default\\\":[\\\"Comma\\\"],\\\"keys\\\":[\\\"Comma\\\"]},{\\\"id\\\":\\\"curve.bend.more\\\",\\\"default\\\":[\\\"Period\\\"],\\\"keys\\\":[\\\"Period\\\"]},{\\\"id\\\":\\\"tool.arrow\\\",\\\"default\\\":[\\\"Shift+A\\\"],\\\"keys\\\":[\\\"Shift+A\\\"]},{\\\"id\\\":\\\"label\\\",\\\"default\\\":[\\\"L\\\"],\\\"keys\\\":[\\\"L\\\"]},{\\\"id\\\":\\\"text\\\",\\\"default\\\":[\\\"T\\\"],\\\"keys\\\":[\\\"T\\\"]},{\\\"id\\\":\\\"lens.cycle\\\",\\\"default\\\":[\\\"Shift+L\\\"],\\\"keys\\\":[\\\"Shift+L\\\"]},{\\\"id\\\":\\\"move.here\\\",\\\"default\\\":[\\\"M\\\"],\\\"keys\\\":[\\\"M\\\"]},{\\\"id\\\":\\\"repeat\\\",\\\"default\\\":[\\\"G\\\"],\\\"keys\\\":[\\\"G\\\"]},{\\\"id\\\":\\\"ring.six\\\",\\\"default\\\":[\\\"R\\\"],\\\"keys\\\":[\\\"R\\\"]},{\\\"id\\\":\\\"ring.benzene\\\",\\\"default\\\":[\\\"Shift+R\\\"],\\\"keys\\\":[\\\"Shift+R\\\"]},{\\\"id\\\":\\\"ring.3\\\",\\\"default\\\":[\\\"Shift+3\\\"],\\\"keys\\\":[\\\"Shift+3\\\"]},{\\\"id\\\":\\\"ring.4\\\",\\\"default\\\":[\\\"Shift+4\\\"],\\\"keys\\\":[\\\"Shift+4\\\"]},{\\\"id\\\":\\\"ring.5\\\",\\\"default\\\":[\\\"Shift+5\\\"],\\\"keys\\\":[\\\"Shift+5\\\"]},{\\\"id\\\":\\\"ring.6\\\",\\\"default\\\":[\\\"Shift+6\\\"],\\\"keys\\\":[\\\"Shift+6\\\"]},{\\\"id\\\":\\\"ring.7\\\",\\\"default\\\":[\\\"Shift+7\\\"],\\\"keys\\\":[\\\"Shift+7\\\"]},{\\\"id\\\":\\\"ring.8\\\",\\\"default\\\":[\\\"Shift+8\\\"],\\\"keys\\\":[\\\"Shift+8\\\"]},{\\\"id\\\":\\\"tp.derive\\\",\\\"default\\\":[\\\"Shift+D\\\"],\\\"keys\\\":[\\\"Shift+D\\\"]},{\\\"id\\\":\\\"palettes.hide\\\",\\\"default\\\":[\\\"Backslash\\\"],\\\"keys\\\":[\\\"Backslash\\\"]},{\\\"id\\\":\\\"element.C\\\",\\\"default\\\":[\\\"C\\\"],\\\"keys\\\":[\\\"C\\\"]},{\\\"id\\\":\\\"element.N\\\",\\\"default\\\":[\\\"N\\\"],\\\"keys\\\":[\\\"Ctrl+Alt+N\\\"]},{\\\"id\\\":\\\"element.O\\\",\\\"default\\\":[\\\"O\\\"],\\\"keys\\\":[\\\"O\\\"]},{\\\"id\\\":\\\"element.S\\\",\\\"default\\\":[\\\"S\\\"],\\\"keys\\\":[\\\"S\\\"]},{\\\"id\\\":\\\"element.P\\\",\\\"default\\\":[\\\"P\\\"],\\\"keys\\\":[\\\"P\\\"]},{\\\"id\\\":\\\"element.F\\\",\\\"default\\\":[\\\"F\\\"],\\\"keys\\\":[\\\"F\\\"]},{\\\"id\\\":\\\"element.H\\\",\\\"default\\\":[\\\"H\\\"],\\\"keys\\\":[\\\"H\\\"]},{\\\"id\\\":\\\"element.B\\\",\\\"default\\\":[\\\"B\\\"],\\\"keys\\\":[\\\"B\\\"]},{\\\"id\\\":\\\"element.I\\\",\\\"default\\\":[\\\"I\\\"],\\\"keys\\\":[\\\"I\\\"]},{\\\"id\\\":\\\"element.Cl\\\",\\\"default\\\":[\\\"Shift+C\\\"],\\\"keys\\\":[\\\"Shift+C\\\"]},{\\\"id\\\":\\\"element.Br\\\",\\\"default\\\":[\\\"Shift+B\\\"],\\\"keys\\\":[\\\"Shift+B\\\"]},{\\\"id\\\":\\\"element.Si\\\",\\\"default\\\":[\\\"Shift+S\\\"],\\\"keys\\\":[\\\"Shift+S\\\"]},{\\\"id\\\":\\\"group.CF3\\\",\\\"default\\\":[\\\"Shift+F\\\"],\\\"keys\\\":[\\\"Shift+F\\\"]},{\\\"id\\\":\\\"group.OH\\\",\\\"default\\\":[\\\"Shift+O\\\"],\\\"keys\\\":[\\\"Shift+O\\\"]},{\\\"id\\\":\\\"carbonyl\\\",\\\"default\\\":[\\\"Equal\\\"],\\\"keys\\\":[\\\"Equal\\\"]},{\\\"id\\\":\\\"sprout.C\\\",\\\"default\\\":[\\\"Alt+C\\\"],\\\"keys\\\":[\\\"Alt+C\\\"]},{\\\"id\\\":\\\"sprout.N\\\",\\\"default\\\":[\\\"Alt+N\\\"],\\\"keys\\\":[\\\"Alt+N\\\"]},{\\\"id\\\":\\\"sprout.O\\\",\\\"default\\\":[\\\"Alt+O\\\"],\\\"keys\\\":[\\\"Alt+O\\\"]},{\\\"id\\\":\\\"sprout.S\\\",\\\"default\\\":[\\\"Alt+S\\\"],\\\"keys\\\":[\\\"Alt+S\\\"]},{\\\"id\\\":\\\"sprout.P\\\",\\\"default\\\":[\\\"Alt+P\\\"],\\\"keys\\\":[\\\"Alt+P\\\"]},{\\\"id\\\":\\\"sprout.F\\\",\\\"default\\\":[\\\"Alt+F\\\"],\\\"keys\\\":[\\\"Alt+F\\\"]},{\\\"id\\\":\\\"sprout.I\\\",\\\"default\\\":[\\\"Alt+I\\\"],\\\"keys\\\":[\\\"Alt+I\\\"]},{\\\"id\\\":\\\"sprout.B\\\",\\\"default\\\":[\\\"Alt+B\\\"],\\\"keys\\\":[\\\"Alt+B\\\"]},{\\\"id\\\":\\\"sprout.Cl\\\",\\\"default\\\":[\\\"Alt+Shift+C\\\"],\\\"keys\\\":[\\\"Alt+Shift+C\\\"]},{\\\"id\\\":\\\"sprout.Br\\\",\\\"default\\\":[\\\"Alt+Shift+B\\\"],\\\"keys\\\":[\\\"Alt+Shift+B\\\"]},{\\\"id\\\":\\\"sprout.Si\\\",\\\"default\\\":[\\\"Alt+Shift+S\\\"],\\\"keys\\\":[\\\"Alt+Shift+S\\\"]},{\\\"id\\\":\\\"group.Me.alt\\\",\\\"default\\\":[\\\"Alt+M\\\"],\\\"keys\\\":[\\\"Alt+M\\\"]},{\\\"id\\\":\\\"group.Et.alt\\\",\\\"default\\\":[\\\"Alt+E\\\"],\\\"keys\\\":[\\\"Alt+E\\\"]},{\\\"id\\\":\\\"group.CF3.alt\\\",\\\"default\\\":[\\\"Alt+Shift+F\\\"],\\\"keys\\\":[\\\"Alt+Shift+F\\\"]},{\\\"id\\\":\\\"group.OH.alt\\\",\\\"default\\\":[\\\"Alt+Shift+O\\\"],\\\"keys\\\":[\\\"Alt+Shift+O\\\"]},{\\\"id\\\":\\\"chain.1\\\",\\\"default\\\":[\\\"Alt+1\\\"],\\\"keys\\\":[\\\"Alt+1\\\"]},{\\\"id\\\":\\\"chain.2\\\",\\\"default\\\":[\\\"Alt+2\\\"],\\\"keys\\\":[\\\"Alt+2\\\"]},{\\\"id\\\":\\\"chain.3\\\",\\\"default\\\":[\\\"Alt+3\\\"],\\\"keys\\\":[\\\"Alt+3\\\"]},{\\\"id\\\":\\\"chain.4\\\",\\\"default\\\":[\\\"Alt+4\\\"],\\\"keys\\\":[\\\"Alt+4\\\"]},{\\\"id\\\":\\\"chain.5\\\",\\\"default\\\":[\\\"Alt+5\\\"],\\\"keys\\\":[\\\"Alt+5\\\"]},{\\\"id\\\":\\\"chain.6\\\",\\\"default\\\":[\\\"Alt+6\\\"],\\\"keys\\\":[\\\"Alt+6\\\"]},{\\\"id\\\":\\\"chain.7\\\",\\\"default\\\":[\\\"Alt+7\\\"],\\\"keys\\\":[\\\"Alt+7\\\"]},{\\\"id\\\":\\\"chain.8\\\",\\\"default\\\":[\\\"Alt+8\\\"],\\\"keys\\\":[\\\"Alt+8\\\"]},{\\\"id\\\":\\\"chain.9\\\",\\\"default\\\":[\\\"Alt+9\\\"],\\\"keys\\\":[\\\"Alt+9\\\"]}]}\",\"created\":{},\"removed\":{},\"dirty\":false}",
+      "request": {
+        "out": "shortcuts",
+        "report": true,
+        "set": [
+          "shortcuts.keys.element.N=Ctrl+Alt+N",
+          "shortcuts.single_keys=off"
+        ]
+      }
+    },
+    {
+      "name": "the default keys: the list of the table",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"{\\\"single_keys\\\":true,\\\"reserved\\\":[\\\"Ctrl+C\\\",\\\"Ctrl+X\\\",\\\"Ctrl+V\\\",\\\"Ctrl+T\\\",\\\"Ctrl+Shift+T\\\",\\\"Ctrl+N\\\",\\\"Ctrl+Shift+N\\\",\\\"Ctrl+W\\\",\\\"Ctrl+Shift+W\\\",\\\"Ctrl+Q\\\",\\\"Ctrl+R\\\",\\\"Ctrl+Shift+R\\\",\\\"Ctrl+P\\\",\\\"Ctrl+S\\\",\\\"Ctrl+O\\\",\\\"Ctrl+F\\\",\\\"Ctrl+H\\\",\\\"Ctrl+J\\\",\\\"Ctrl+Plus\\\",\\\"Ctrl+Minus\\\",\\\"Ctrl+Equal\\\",\\\"Ctrl+0\\\",\\\"Ctrl+1\\\",\\\"Ctrl+2\\\",\\\"Ctrl+3\\\",\\\"Ctrl+4\\\",\\\"Ctrl+5\\\",\\\"Ctrl+6\\\",\\\"Ctrl+7\\\",\\\"Ctrl+8\\\",\\\"Ctrl+9\\\"],\\\"commands\\\":[{\\\"id\\\":\\\"undo\\\",\\\"default\\\":[\\\"Ctrl+Z\\\"],\\\"keys\\\":[\\\"Ctrl+Z\\\"]},{\\\"id\\\":\\\"redo\\\",\\\"default\\\":[\\\"Ctrl+Shift+Z\\\",\\\"Ctrl+Y\\\"],\\\"keys\\\":[\\\"Ctrl+Shift+Z\\\",\\\"Ctrl+Y\\\"]},{\\\"id\\\":\\\"select.all\\\",\\\"default\\\":[\\\"Ctrl+A\\\"],\\\"keys\\\":[\\\"Ctrl+A\\\"]},{\\\"id\\\":\\\"duplicate\\\",\\\"default\\\":[\\\"Ctrl+D\\\"],\\\"keys\\\":[\\\"Ctrl+D\\\"]},{\\\"id\\\":\\\"clean\\\",\\\"default\\\":[\\\"Ctrl+L\\\"],\\\"keys\\\":[\\\"Ctrl+L\\\"]},{\\\"id\\\":\\\"tool.select\\\",\\\"default\\\":[\\\"V\\\"],\\\"keys\\\":[\\\"V\\\"]},{\\\"id\\\":\\\"tool.erase\\\",\\\"default\\\":[\\\"E\\\"],\\\"keys\\\":[\\\"E\\\"]},{\\\"id\\\":\\\"tool.bond.1\\\",\\\"default\\\":[\\\"1\\\"],\\\"keys\\\":[\\\"1\\\"]},{\\\"id\\\":\\\"tool.bond.2\\\",\\\"default\\\":[\\\"2\\\"],\\\"keys\\\":[\\\"2\\\"]},{\\\"id\\\":\\\"tool.bond.3\\\",\\\"default\\\":[\\\"3\\\"],\\\"keys\\\":[\\\"3\\\"]},{\\\"id\\\":\\\"tool.bond.up\\\",\\\"default\\\":[\\\"W\\\"],\\\"keys\\\":[\\\"W\\\"]},{\\\"id\\\":\\\"tool.bond.down\\\",\\\"default\\\":[\\\"Shift+W\\\"],\\\"keys\\\":[\\\"Shift+W\\\"]},{\\\"id\\\":\\\"tool.bond.wavy\\\",\\\"default\\\":[\\\"Y\\\"],\\\"keys\\\":[\\\"Y\\\"]},{\\\"id\\\":\\\"tool.charge.plus\\\",\\\"default\\\":[\\\"Plus\\\"],\\\"keys\\\":[\\\"Plus\\\"]},{\\\"id\\\":\\\"tool.charge.minus\\\",\\\"default\\\":[\\\"Minus\\\"],\\\"keys\\\":[\\\"Minus\\\"]},{\\\"id\\\":\\\"tool.lonepair\\\",\\\"default\\\":[\\\"U\\\"],\\\"keys\\\":[\\\"U\\\"]},{\\\"id\\\":\\\"lonepairs.place\\\",\\\"default\\\":[\\\"Shift+U\\\"],\\\"keys\\\":[\\\"Shift+U\\\"]},{\\\"id\\\":\\\"tool.curve.full\\\",\\\"default\\\":[\\\"K\\\"],\\\"keys\\\":[\\\"K\\\"]},{\\\"id\\\":\\\"tool.curve.half\\\",\\\"default\\\":[\\\"Shift+K\\\"],\\\"keys\\\":[\\\"Shift+K\\\"]},{\\\"id\\\":\\\"curve.bend.less\\\",\\\"default\\\":[\\\"Comma\\\"],\\\"keys\\\":[\\\"Comma\\\"]},{\\\"id\\\":\\\"curve.bend.more\\\",\\\"default\\\":[\\\"Period\\\"],\\\"keys\\\":[\\\"Period\\\"]},{\\\"id\\\":\\\"tool.arrow\\\",\\\"default\\\":[\\\"Shift+A\\\"],\\\"keys\\\":[\\\"Shift+A\\\"]},{\\\"id\\\":\\\"label\\\",\\\"default\\\":[\\\"L\\\"],\\\"keys\\\":[\\\"L\\\"]},{\\\"id\\\":\\\"text\\\",\\\"default\\\":[\\\"T\\\"],\\\"keys\\\":[\\\"T\\\"]},{\\\"id\\\":\\\"lens.cycle\\\",\\\"default\\\":[\\\"Shift+L\\\"],\\\"keys\\\":[\\\"Shift+L\\\"]},{\\\"id\\\":\\\"move.here\\\",\\\"default\\\":[\\\"M\\\"],\\\"keys\\\":[\\\"M\\\"]},{\\\"id\\\":\\\"repeat\\\",\\\"default\\\":[\\\"G\\\"],\\\"keys\\\":[\\\"G\\\"]},{\\\"id\\\":\\\"ring.six\\\",\\\"default\\\":[\\\"R\\\"],\\\"keys\\\":[\\\"R\\\"]},{\\\"id\\\":\\\"ring.benzene\\\",\\\"default\\\":[\\\"Shift+R\\\"],\\\"keys\\\":[\\\"Shift+R\\\"]},{\\\"id\\\":\\\"ring.3\\\",\\\"default\\\":[\\\"Shift+3\\\"],\\\"keys\\\":[\\\"Shift+3\\\"]},{\\\"id\\\":\\\"ring.4\\\",\\\"default\\\":[\\\"Shift+4\\\"],\\\"keys\\\":[\\\"Shift+4\\\"]},{\\\"id\\\":\\\"ring.5\\\",\\\"default\\\":[\\\"Shift+5\\\"],\\\"keys\\\":[\\\"Shift+5\\\"]},{\\\"id\\\":\\\"ring.6\\\",\\\"default\\\":[\\\"Shift+6\\\"],\\\"keys\\\":[\\\"Shift+6\\\"]},{\\\"id\\\":\\\"ring.7\\\",\\\"default\\\":[\\\"Shift+7\\\"],\\\"keys\\\":[\\\"Shift+7\\\"]},{\\\"id\\\":\\\"ring.8\\\",\\\"default\\\":[\\\"Shift+8\\\"],\\\"keys\\\":[\\\"Shift+8\\\"]},{\\\"id\\\":\\\"tp.derive\\\",\\\"default\\\":[\\\"Shift+D\\\"],\\\"keys\\\":[\\\"Shift+D\\\"]},{\\\"id\\\":\\\"palettes.hide\\\",\\\"default\\\":[\\\"Backslash\\\"],\\\"keys\\\":[\\\"Backslash\\\"]},{\\\"id\\\":\\\"element.C\\\",\\\"default\\\":[\\\"C\\\"],\\\"keys\\\":[\\\"C\\\"]},{\\\"id\\\":\\\"element.N\\\",\\\"default\\\":[\\\"N\\\"],\\\"keys\\\":[\\\"N\\\"]},{\\\"id\\\":\\\"element.O\\\",\\\"default\\\":[\\\"O\\\"],\\\"keys\\\":[\\\"O\\\"]},{\\\"id\\\":\\\"element.S\\\",\\\"default\\\":[\\\"S\\\"],\\\"keys\\\":[\\\"S\\\"]},{\\\"id\\\":\\\"element.P\\\",\\\"default\\\":[\\\"P\\\"],\\\"keys\\\":[\\\"P\\\"]},{\\\"id\\\":\\\"element.F\\\",\\\"default\\\":[\\\"F\\\"],\\\"keys\\\":[\\\"F\\\"]},{\\\"id\\\":\\\"element.H\\\",\\\"default\\\":[\\\"H\\\"],\\\"keys\\\":[\\\"H\\\"]},{\\\"id\\\":\\\"element.B\\\",\\\"default\\\":[\\\"B\\\"],\\\"keys\\\":[\\\"B\\\"]},{\\\"id\\\":\\\"element.I\\\",\\\"default\\\":[\\\"I\\\"],\\\"keys\\\":[\\\"I\\\"]},{\\\"id\\\":\\\"element.Cl\\\",\\\"default\\\":[\\\"Shift+C\\\"],\\\"keys\\\":[\\\"Shift+C\\\"]},{\\\"id\\\":\\\"element.Br\\\",\\\"default\\\":[\\\"Shift+B\\\"],\\\"keys\\\":[\\\"Shift+B\\\"]},{\\\"id\\\":\\\"element.Si\\\",\\\"default\\\":[\\\"Shift+S\\\"],\\\"keys\\\":[\\\"Shift+S\\\"]},{\\\"id\\\":\\\"group.CF3\\\",\\\"default\\\":[\\\"Shift+F\\\"],\\\"keys\\\":[\\\"Shift+F\\\"]},{\\\"id\\\":\\\"group.OH\\\",\\\"default\\\":[\\\"Shift+O\\\"],\\\"keys\\\":[\\\"Shift+O\\\"]},{\\\"id\\\":\\\"carbonyl\\\",\\\"default\\\":[\\\"Equal\\\"],\\\"keys\\\":[\\\"Equal\\\"]},{\\\"id\\\":\\\"sprout.C\\\",\\\"default\\\":[\\\"Alt+C\\\"],\\\"keys\\\":[\\\"Alt+C\\\"]},{\\\"id\\\":\\\"sprout.N\\\",\\\"default\\\":[\\\"Alt+N\\\"],\\\"keys\\\":[\\\"Alt+N\\\"]},{\\\"id\\\":\\\"sprout.O\\\",\\\"default\\\":[\\\"Alt+O\\\"],\\\"keys\\\":[\\\"Alt+O\\\"]},{\\\"id\\\":\\\"sprout.S\\\",\\\"default\\\":[\\\"Alt+S\\\"],\\\"keys\\\":[\\\"Alt+S\\\"]},{\\\"id\\\":\\\"sprout.P\\\",\\\"default\\\":[\\\"Alt+P\\\"],\\\"keys\\\":[\\\"Alt+P\\\"]},{\\\"id\\\":\\\"sprout.F\\\",\\\"default\\\":[\\\"Alt+F\\\"],\\\"keys\\\":[\\\"Alt+F\\\"]},{\\\"id\\\":\\\"sprout.I\\\",\\\"default\\\":[\\\"Alt+I\\\"],\\\"keys\\\":[\\\"Alt+I\\\"]},{\\\"id\\\":\\\"sprout.B\\\",\\\"default\\\":[\\\"Alt+B\\\"],\\\"keys\\\":[\\\"Alt+B\\\"]},{\\\"id\\\":\\\"sprout.Cl\\\",\\\"default\\\":[\\\"Alt+Shift+C\\\"],\\\"keys\\\":[\\\"Alt+Shift+C\\\"]},{\\\"id\\\":\\\"sprout.Br\\\",\\\"default\\\":[\\\"Alt+Shift+B\\\"],\\\"keys\\\":[\\\"Alt+Shift+B\\\"]},{\\\"id\\\":\\\"sprout.Si\\\",\\\"default\\\":[\\\"Alt+Shift+S\\\"],\\\"keys\\\":[\\\"Alt+Shift+S\\\"]},{\\\"id\\\":\\\"group.Me.alt\\\",\\\"default\\\":[\\\"Alt+M\\\"],\\\"keys\\\":[\\\"Alt+M\\\"]},{\\\"id\\\":\\\"group.Et.alt\\\",\\\"default\\\":[\\\"Alt+E\\\"],\\\"keys\\\":[\\\"Alt+E\\\"]},{\\\"id\\\":\\\"group.CF3.alt\\\",\\\"default\\\":[\\\"Alt+Shift+F\\\"],\\\"keys\\\":[\\\"Alt+Shift+F\\\"]},{\\\"id\\\":\\\"group.OH.alt\\\",\\\"default\\\":[\\\"Alt+Shift+O\\\"],\\\"keys\\\":[\\\"Alt+Shift+O\\\"]},{\\\"id\\\":\\\"chain.1\\\",\\\"default\\\":[\\\"Alt+1\\\"],\\\"keys\\\":[\\\"Alt+1\\\"]},{\\\"id\\\":\\\"chain.2\\\",\\\"default\\\":[\\\"Alt+2\\\"],\\\"keys\\\":[\\\"Alt+2\\\"]},{\\\"id\\\":\\\"chain.3\\\",\\\"default\\\":[\\\"Alt+3\\\"],\\\"keys\\\":[\\\"Alt+3\\\"]},{\\\"id\\\":\\\"chain.4\\\",\\\"default\\\":[\\\"Alt+4\\\"],\\\"keys\\\":[\\\"Alt+4\\\"]},{\\\"id\\\":\\\"chain.5\\\",\\\"default\\\":[\\\"Alt+5\\\"],\\\"keys\\\":[\\\"Alt+5\\\"]},{\\\"id\\\":\\\"chain.6\\\",\\\"default\\\":[\\\"Alt+6\\\"],\\\"keys\\\":[\\\"Alt+6\\\"]},{\\\"id\\\":\\\"chain.7\\\",\\\"default\\\":[\\\"Alt+7\\\"],\\\"keys\\\":[\\\"Alt+7\\\"]},{\\\"id\\\":\\\"chain.8\\\",\\\"default\\\":[\\\"Alt+8\\\"],\\\"keys\\\":[\\\"Alt+8\\\"]},{\\\"id\\\":\\\"chain.9\\\",\\\"default\\\":[\\\"Alt+9\\\"],\\\"keys\\\":[\\\"Alt+9\\\"]}]}\",\"created\":{},\"removed\":{},\"dirty\":false}",
+      "request": {
+        "out": "shortcuts",
+        "report": true
+      }
+    },
+    {
+      "name": "a settings file with the section, read and written back with the same bytes",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"{\\\"format\\\":\\\"mzdraw-settings/1\\\",\\\"shortcuts\\\":{\\\"map\\\":{\\\"Ctrl+Alt+K\\\":\\\"undo\\\"},\\\"profile\\\":\\\"left\\\",\\\"single_keys\\\":false},\\\"style\\\":{\\\"bold_width\\\":6.0,\\\"bond_length\\\":30.0,\\\"bond_spacing\\\":0.13,\\\"colour\\\":\\\"element\\\",\\\"crossing_gap\\\":0.0,\\\"font_size\\\":12.0,\\\"hash_spacing\\\":3.6,\\\"line_width\\\":1.35,\\\"margin\\\":2.04,\\\"pathway.col_gap\\\":2.5,\\\"pathway.margin\\\":0.35,\\\"pathway.max_angle\\\":40.0,\\\"pathway.min_arrow\\\":1.2,\\\"pathway.row_gap\\\":1.0,\\\"preset\\\":\\\"mzlab\\\",\\\"subscript_scale\\\":0.7}}\",\"created\":{},\"removed\":{},\"dirty\":false}",
+      "request": {
+        "out": "settings",
+        "report": true,
+        "style": "{\"format\":\"mzdraw-settings/1\",\"shortcuts\":{\"map\":{\"ctrl+alt+k\":\"undo\"},\"profile\":\"left\",\"single_keys\":false}}"
+      }
+    }
+  ]
+}

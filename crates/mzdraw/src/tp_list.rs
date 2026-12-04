@@ -571,7 +571,14 @@ fn structure(row: &Row) -> Result<Document, &'static str> {
     if s.is_empty() || s.chars().any(char::is_whitespace) || s.starts_with(['{', '<']) {
         return Err(ROW_SMILES);
     }
-    let (d, info) = crate::io::import(s).map_err(|_| ROW_SMILES)?;
+    // the size refusal keeps its own key: a SMILES above the limit of one import is not a SMILES that cannot be read
+    let (d, info) = crate::io::import(s).map_err(|e| {
+        if e == crate::io::IMPORT_SIZE {
+            e
+        } else {
+            ROW_SMILES
+        }
+    })?;
     if info.format != "smiles" || d.atoms.is_empty() || !d.objects.is_empty() {
         return Err(ROW_SMILES);
     }

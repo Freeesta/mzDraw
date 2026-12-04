@@ -70,13 +70,12 @@
 </main>
 <!-- the unsaved-changes guard (web/unsaved.js): asked before an action that replaces the drawing when it holds unsaved work -->
 <div id="d2-unsaved" hidden>
-  <div id="d2-unsaved-box" role="alertdialog" aria-modal="true" aria-labelledby="d2-unsaved-title" aria-describedby="d2-unsaved-text">
-    <h2 id="d2-unsaved-title" data-i18n="draw2.unsaved.title">Save changes?</h2>
-    <p id="d2-unsaved-text" data-i18n="draw2.unsaved.text">The drawing has changes that were not saved. Save them before you go on?</p>
+  <div id="d2-unsaved-box" role="alertdialog" aria-modal="true" aria-labelledby="d2-unsaved-title">
+    <button id="d2-unsaved-close" type="button" aria-label="Close" data-i18n-aria-label="draw2.unsaved.close" title="Close" data-i18n-title="draw2.unsaved.close">&times;</button>
+    <h2 id="d2-unsaved-title" data-i18n="draw2.unsaved.title">Save first?</h2>
     <div class="row">
-      <button id="d2-unsaved-save" type="button" data-i18n="draw2.unsaved.save" title="Save the drawing, then go on" data-i18n-title="draw2.unsaved.save.title">Save</button>
-      <button id="d2-unsaved-discard" type="button" data-i18n="draw2.unsaved.discard" title="Go on without saving; the changes are lost" data-i18n-title="draw2.unsaved.discard.title">Don't save</button>
-      <button id="d2-unsaved-cancel" type="button" data-i18n="draw2.unsaved.cancel" title="Do nothing; keep the drawing as it is" data-i18n-title="draw2.unsaved.cancel.title">Cancel</button>
+      <button id="d2-unsaved-save" type="button" data-i18n="draw2.unsaved.save" title="Save the drawing, then go on" data-i18n-title="draw2.unsaved.save.title">Save and clear</button>
+      <button id="d2-unsaved-discard" type="button" data-i18n="draw2.unsaved.discard" title="Go on without saving; the changes are lost" data-i18n-title="draw2.unsaved.discard.title">Clear without saving</button>
     </div>
   </div>
 </div>
@@ -143,11 +142,13 @@
   <div class="pal side" data-pal="keys"><details id="d2-keys"><summary data-i18n="draw2.keys">Drawing with the keyboard</summary>
       <ul><li data-i18n="draw2.keys.walk">Arrow keys: move the focus along the bonds; Home: first atom; Page Down / Page Up: next or previous structure.</li>
         <li data-i18n="draw2.keys.grow">Enter: grow a single bond from the focused atom; Shift+Enter: a double bond. On an empty canvas Enter places a carbon.</li>
-        <li data-i18n="draw2.keys.set">A letter sets the element (C N O S P F H B I, Shift+C chlorine, Shift+B bromine); 1 2 3 set the order of the bond under the pointer or just walked (the table below); + and − change the charge. Over an atom, with the select tool or the plain single-bond tool, Shift+F and Shift+O now give the groups CF3 and OH instead of the element F or O (the plain letters F and O still set the elements).</li>
+        <li data-i18n="draw2.keys.set">A letter sets the element (C N O S P F H B I, Shift+C chlorine, Shift+B bromine); 1 2 3 set the order of the bond under the pointer or just walked (the table below); + and − change the charge of the focused atom, or of the atom under the pointer (there with the select tool or the plain single-bond tool; with another tool they pick the charge tools). Over an atom, with the select tool or the plain single-bond tool, Shift+F and Shift+O now give the groups CF3 and OH instead of the element F or O (the plain letters F and O still set the elements).</li>
         <li data-i18n="draw2.keys.move">With a selection: Alt+Arrow moves it by 0.1 bond length, Alt+Shift+Arrow by 1; Alt+[ and Alt+] turn it by 15° (repeated presses are one undo step). Shift+Arrow adds the atom the focus walks to. M: click an empty spot to bring the selection there.</li>
         <li data-i18n="draw2.keys.derive">Shift+D (when pathway.derive is on): derive a transformation product: copy the focused or selected structure with its atom maps, with an arrow to the copy; the copy is selected, so the next edit applies to it.</li>
         <li data-i18n="draw2.keys.lens">Shift+L: the diff lens on the products of anchored arrows, off, tint, then tint and ghost.</li>
         <li data-i18n="draw2.keys.more">Space: select the focused atom; Delete: remove it; Escape: leave the focus. Tab leaves the canvas. U: lone-pair tool (on a focused atom: one more pair); Shift+U: place lone pairs from the valence; K, Shift+K: curved arrow for a pair, for one electron (with no pointer: Enter on the focused source, walk, Enter on the target, Shift+Enter for the bond walked, Escape cancels); with a curve selected, the comma and the full stop bow it.</li></ul>
+      <p data-i18n="draw2.keys.rings">R: a ring of six, Shift+R: a benzene ring: fused on the bond under the pointer (the bond is one side of it), or sharing the atom under the pointer; Shift+3 to Shift+8 over a bond fuse a ring of that size. By the keyboard alone: with nothing drawn or no focus the ring is placed and takes the focus; the same key again fuses the next ring on its far side (Shift+R three times: three rings in a line).</p>
+      <p data-i18n="draw2.keys.repeat">G: repeat the last key command made on an atom or a bond (an element letter, an order, a wedge, a group, a chain, a ring, a substituent) on the one under the pointer; with a selection and the pointer over nothing, on every selected atom or bond as one undo step.</p>
       <p data-i18n="draw2.keys.hover">Hover keys: with the pointer over an atom or a bond (or the focus on an atom, or on the bond just walked), a key acts on it without selecting it first, as one undo step. Over nothing, or with a drawing tool other than the plain bond active, these keys pick their tools (the Alt keys and the rings work with any tool). Touch has no hover: use the keyboard focus.</p>
       <table id="d2-hotkeys"></table></details></div>
 </div>

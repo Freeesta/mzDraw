@@ -1,0 +1,283 @@
+//! The numbers of the page that are choices live in Rust (`page`): the zoom factors, the view commands, the delays; the scripts of
+//! the page hold none of them.
+
+use mzdraw::page::{page_json, AUTOSAVE_MS, SETTINGS_MS, VIEW_COMMANDS, WHEEL, ZOOM_IN, ZOOM_OUT};
+use mzdraw::Editor;
+
+fn root() -> std::path::PathBuf {
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn drawn() -> Editor {
+    let mut e = Editor::default();
+    e.import("CCO").unwrap();
+    e.fit(800.0, 600.0);
+    e
+}
+
+#[test]
+fn the_numbers_are_those_the_page_had() {
+    assert_eq!((ZOOM_IN, ZOOM_OUT, WHEEL), (1.25, 0.8, 1.1));
+    assert_eq!((AUTOSAVE_MS, SETTINGS_MS), (1000, 500));
+    let v: serde_json::Value = serde_json::from_str(&page_json()).unwrap();
+    assert_eq!(v["format"], "page/1");
+    assert_eq!(v["zoom"]["in"], 1.25);
+    assert_eq!(v["autosave_ms"], 1000);
+    assert_eq!(v["settings_ms"], 500);
+    assert_eq!(v["view_commands"], serde_json::json!(VIEW_COMMANDS));
+}
+
+#[test]
+fn a_view_command_is_the_zoom_about_the_centre_of_the_canvas_and_changes_no_drawing() {
+    for (name, factor) in [("zoom-in", ZOOM_IN), ("zoom-out", ZOOM_OUT)] {
+        let (mut a, mut b) = (drawn(), drawn());
+        let before = a.save("mzdraw").unwrap();
+        assert!(a.view_command(name).is_some());
+        b.zoom(400.0, 300.0, factor);
+        assert_eq!(a.view, b.view, "{name}");
+        assert_eq!(a.save("mzdraw").unwrap(), before, "{name}: the drawing");
+    }
+    // fit is the fit to the canvas as it is known
+    let (mut a, mut b) = (drawn(), drawn());
+    a.zoom(10.0, 10.0, 3.0);
+    b.zoom(10.0, 10.0, 3.0);
+    assert!(a.view_command("fit").is_some());
+    b.fit(800.0, 600.0);
+    assert_eq!(a.view, b.view);
+    assert_eq!(a.fit_canvas(), b.fit(800.0, 600.0));
+    assert_eq!(a.view, b.view);
+    // a name that is no view command is none, and changes nothing
+    let mut c = drawn();
+    let view = c.view;
+    for other in ["undo", "clear", "zoom", "", "fit "] {
+        assert_eq!(c.view_command(other), None, "{other:?}");
+    }
+    assert_eq!(c.view, view);
+}
+
+#[test]
+fn the_wheel_zooms_in_when_pushed_away_and_out_otherwise_about_the_pointer() {
+    let (mut a, mut b) = (drawn(), drawn());
+    a.wheel(120.0, 80.0, -100.0);
+    b.zoom(120.0, 80.0, WHEEL);
+    assert_eq!(a.view, b.view);
+    a.wheel(120.0, 80.0, 100.0);
+    b.zoom(120.0, 80.0, 1.0 / WHEEL);
+    assert_eq!(a.view, b.view);
+    // a delta of nothing zooms out, as the page did; a point that is no number changes nothing
+    let (mut a, mut b) = (drawn(), drawn());
+    a.wheel(1.0, 1.0, 0.0);
+    b.zoom(1.0, 1.0, 1.0 / WHEEL);
+    assert_eq!(a.view, b.view);
+    let view = a.view;
+    assert_eq!(a.wheel(f64::NAN, 1.0, -1.0), 0);
+    assert_eq!(a.view, view);
+}
+
+#[test]
+fn the_page_holds_none_of_the_numbers() {
+    let page = std::fs::read_to_string(root().join("web/mzdraw.js")).unwrap();
+    let ctx = std::fs::read_to_string(root().join("web/context.js")).unwrap();
+    for gone in [
+        "1.25", "0.8)", "1.1", ", 1000)", "}, 500)", "ed.fit(", "ed.zoom(",
+    ] {
+        assert!(!page.contains(gone), "web/mzdraw.js still holds {gone}");
+    }
+    assert!(!ctx.contains("ed.fit("), "web/context.js fits by itself");
+    for asked in [
+        "ed.view_command(",
+        "ed.wheel(",
+        "autosave_ms",
+        "settings_ms",
+        "info.flags",
+    ] {
+        assert!(page.contains(asked), "web/mzdraw.js does not ask {asked}");
+    }
+}
+
+#[test]
+fn a_typed_entry_is_read_by_the_module() {
+    use mzdraw::page::{typed_value, ARRANGE_FIELDS, LIMITS};
+    // a line of text is taken as typed; anything else loses the blanks around it; blanks alone are nothing
+    assert_eq!(
+        typed_value("text", " two words "),
+        Some(" two words ".into())
+    );
+    assert_eq!(typed_value("atom", " Cl "), Some("Cl".into()));
+    assert_eq!(typed_value("rotate", "\t30 "), Some("30".into()));
+    for kind in ["atom", "label", "text", "rotate", "scale"] {
+        assert_eq!(typed_value(kind, ""), None, "{kind}");
+        assert_eq!(typed_value(kind, " \t "), None, "{kind}");
+    }
+    // the limits the page had: 3 characters for an element, 200 for the other entries, the name of a data row as an SDF holds it
+    let limit = |k: &str| LIMITS.iter().find(|(n, _)| *n == k).unwrap().1;
+    assert_eq!(limit("atom"), 3);
+    for k in ["label", "text", "rotate", "scale", "ann.identifier"] {
+        assert_eq!(limit(k), 200, "{k}");
+    }
+    assert_eq!(limit("data.name"), 80);
+    assert_eq!(limit("data.name"), mzdraw::doc::MAX_DATA.1);
+    assert_eq!(ARRANGE_FIELDS, ["rotate", "scale"]);
+    let v: serde_json::Value = serde_json::from_str(&page_json()).unwrap();
+    assert_eq!(v["limits"]["atom"], 3);
+    assert_eq!(v["limits"]["data.name"], 80);
+    assert_eq!(v["global_keys"][0], "Backslash");
+    // every symbol the module takes as an element fits the limit of its entry
+    for el in ["C", "Cl", "Uue", "Og"] {
+        assert!(el.chars().count() <= limit("atom"));
+    }
+}
+
+#[test]
+fn the_rows_of_data_are_made_ready_by_the_module() {
+    use mzdraw::page::data_rows;
+    let row = |k: &str, v: &str| (k.to_string(), v.to_string());
+    assert_eq!(
+        data_rows(vec![
+            row("  name ", "a\r\nb\n\n"),
+            row("", "dropped"),
+            row("   ", "dropped too"),
+            row("kept", "  spaces stay  "),
+            row("empty value", ""),
+        ]),
+        vec![
+            row("name", "a\nb"),
+            row("kept", "  spaces stay  "),
+            row("empty value", "")
+        ]
+    );
+    assert!(data_rows(Vec::new()).is_empty());
+    // the lines of a box lose their carriage returns and nothing else
+    assert_eq!(
+        mzdraw::page::typed_lines("ms2: a\r\nnmr: b \r\n"),
+        "ms2: a\nnmr: b \n"
+    );
+    // what is made ready is what the editor then takes: one undo step, the data on the structure
+    let mut e = Editor::default();
+    e.import("CCO").unwrap();
+    let anchor = e.doc().atoms[0].id;
+    let before = e.save("mzdraw").unwrap();
+    e.set_data(anchor, data_rows(vec![row(" id ", "7\n"), row("", "x")]));
+    assert_eq!(e.doc().atoms[0].data(), [row("id", "7")]);
+    e.undo();
+    assert_eq!(e.save("mzdraw").unwrap(), before);
+}
+
+#[test]
+fn the_colour_choices_start_with_the_automatic_colour() {
+    let v: serde_json::Value = serde_json::from_str(&mzdraw::page::colour_choices_json()).unwrap();
+    let rows = v.as_array().unwrap();
+    assert_eq!(
+        rows[0],
+        serde_json::json!({"key": "auto", "name": "", "hex": ""})
+    );
+    assert_eq!(rows.len(), 1 + mzdraw::ink::PALETTE.len());
+    for (r, (k, n, h)) in rows[1..].iter().zip(mzdraw::ink::PALETTE.iter()) {
+        assert_eq!(
+            (r["key"].as_str(), r["name"].as_str(), r["hex"].as_str()),
+            (Some(*k), Some(*n), Some(*h))
+        );
+        assert!(!h.is_empty());
+    }
+}
+
+#[test]
+fn the_script_of_the_theme_knows_the_words_the_module_knows() {
+    // web/theme.js runs before the module is loaded and cannot ask it: the words it accepts are the module's, checked here
+    let js = std::fs::read_to_string(root().join("web/theme.js")).unwrap();
+    let line = js
+        .lines()
+        .find(|l| l.trim_start().starts_with("if (v !=="))
+        .expect("the line that checks the stored word");
+    let mut words: Vec<&str> = line
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .filter(|w| !w.is_empty())
+        .collect();
+    let mut known: Vec<&str> = mzdraw::prefs::THEMES.to_vec();
+    words.sort_unstable();
+    known.sort_unstable();
+    assert_eq!(words, known, "web/theme.js and prefs::THEMES");
+}
+
+#[test]
+fn the_page_holds_no_input_rule() {
+    let page = std::fs::read_to_string(root().join("web/mzdraw.js")).unwrap();
+    for gone in [
+        "maxLength = 80",
+        "maxLength = 200",
+        "? 3 : 200",
+        "key: \"auto\", hex: \"\"",
+        "e.key !== \"\\\\\"",
+        ".value.trim(), /**",
+        "replace(/\\r/g",
+        "kind === \"rotate\" || kind === \"scale\"",
+        "kind === \"text\" ? input.value",
+    ] {
+        assert!(!page.contains(gone), "web/mzdraw.js still holds {gone}");
+    }
+    for asked in ["ed.typed(", "LIMITS[kind]", "ed.global_key("] {
+        assert!(page.contains(asked), "web/mzdraw.js does not ask {asked}");
+    }
+}
+
+#[test]
+fn the_global_keys_are_a_view_of_the_shortcut_table() {
+    use mzdraw::editor::{ALT, CTRL, SHIFT};
+    use mzdraw::page::GLOBAL_COMMANDS;
+    assert_eq!(GLOBAL_COMMANDS, ["palettes.hide"]);
+    for id in GLOBAL_COMMANDS {
+        assert!(
+            mzdraw::shortcuts::command(id).is_some(),
+            "{id} is a command of the table"
+        );
+    }
+    let mut e = Editor::default();
+    let keys = |e: &Editor| -> Vec<String> {
+        let v: serde_json::Value = serde_json::from_str(&e.page_json()).unwrap();
+        (v["global_keys"].as_array().unwrap().iter())
+            .map(|k| k.as_str().unwrap().to_string())
+            .collect()
+    };
+    // without a key map: the backslash, with or without Shift (a layout that shifts the sign), and nothing else
+    assert_eq!(keys(&e), ["Backslash"]);
+    assert_eq!(keys(&e), e.global_chords());
+    assert!(e.global_key("\\", 0) && e.global_key("\\", SHIFT));
+    for (k, m) in [
+        ("\\", CTRL),
+        ("\\", ALT),
+        ("a", 0),
+        ("h", CTRL | ALT),
+        ("Enter", 0),
+        ("", 0),
+    ] {
+        assert!(!e.global_key(k, m), "{k:?} {m}");
+    }
+    // the key map gives the command another chord: that chord is forwarded too, as the page names it (the letter in either case)
+    e.set("shortcuts.map.Ctrl+Alt+H=palettes.hide").unwrap();
+    assert_eq!(keys(&e), ["Backslash", "Ctrl+Alt+H"]);
+    assert!(
+        e.global_key("h", CTRL | ALT) && e.global_key("H", CTRL | ALT) && e.global_key("\\", 0)
+    );
+    assert!(!e.global_key("h", CTRL) && !e.global_key("h", 0));
+    // the forwarded key does what the command does: every palette is hidden, by the moved chord as by the default one
+    assert!(!e.layout.all_hidden);
+    e.key("h", CTRL | ALT);
+    assert!(e.layout.all_hidden);
+    e.key("\\", 0);
+    assert!(!e.layout.all_hidden);
+    // the map takes the backslash away from the command: it is no longer forwarded, the other chord still is
+    e.set("shortcuts.map.Backslash=").unwrap();
+    assert_eq!(keys(&e), ["Ctrl+Alt+H"]);
+    assert!(!e.global_key("\\", 0) && e.global_key("h", CTRL | ALT));
+    // back to the default
+    e.set("shortcuts.map.Backslash=default").unwrap();
+    e.set("shortcuts.map.Ctrl+Alt+H=default").unwrap();
+    assert_eq!(keys(&e), ["Backslash"]);
+    // the shortcuts of one key off: the backslash is one key, it is not forwarded; a chord with Ctrl or Alt would be
+    e.set("shortcuts.single_keys=false").unwrap();
+    assert!(!e.global_key("\\", 0));
+    e.set("shortcuts.map.Ctrl+Alt+H=palettes.hide").unwrap();
+    assert!(e.global_key("h", CTRL | ALT));
+}

@@ -123,7 +123,7 @@ export function contextMenu(h) {
   /** what the module asked the page to do after an item @param {string} asked */
   function answer(asked) {
     const i = asked.indexOf(":"), what = i < 0 ? asked : asked.slice(0, i), arg = i < 0 ? "" : asked.slice(i + 1);
-    if (what === "clipboard") navigator.clipboard?.writeText(ed.clipboard("molfile")).catch(() => { });      // best effort: the editor keeps its own copy
+    if (what === "clipboard") navigator.clipboard?.writeText(ed.clipboard("text")).catch(() => { });         // best effort: the editor keeps its own copy (the module chooses the text format)
     else if (what === "element") { h.pick("atoms", "d2-element"); h.say(t("draw2.ctx.say.element")); }
     else if (what === "colour") { h.pick("colour", "d2-colour-hex"); h.say(t("draw2.ctx.say.colour")); }
     else if (what === "label") { h.pick("charges", "d2-label"); h.say(t("draw2.ctx.say.label")); }
@@ -131,7 +131,7 @@ export function contextMenu(h) {
     else if (what === "import") side("d2-text");
     else if (what === "data") side("d2-data", arg);
     else if (what === "annotation") side("d2-ann", arg);
-    else if (what === "fit") h.after(ed.fit(cv.clientWidth, cv.clientHeight));
+    else if (what === "fit") h.after(ed.view_command("fit"));
     else if (what === "save-image") h.saveDefault();
     else if (what === "copy-as") copyAs(arg);
   }
