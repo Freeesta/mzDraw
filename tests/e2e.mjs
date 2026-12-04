@@ -894,7 +894,18 @@ try {
       await reveal(p, UNDO); await p.focus(UNDO); await p.keyboard.press("\\"); eq(await hidden(), false);
       await p.keyboard.press("Control+Alt+h"); await allHidden(true);
       await p.keyboard.press("Control+Alt+h"); await allHidden(false);
-      await p.evaluate(() => { window.MZDRAW.set("shortcuts.map.Ctrl+Alt+H=default"); window.MZDRAW.set("shortcuts.map.Backslash=default"); });
+      // a chord of the key map as a layout types it, from the same button: Alt and a letter where Alt changes the character typed
+      // (the physical key says the letter), a digit on a layout whose digit row types symbols (AZERTY: the key of 9 types a letter).
+      // The page sends the typed key and the physical key, as the canvas does, and the module decides
+      const typed = (key, code, mods = {}) => p.evaluate(([sel, key, code, mods]) => document.querySelector(sel).dispatchEvent(new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true, ...mods })), [UNDO, key, code, mods]);
+      await p.evaluate(() => { window.MZDRAW.set("shortcuts.map.Ctrl+Alt+H=default"); window.MZDRAW.set("shortcuts.map.Alt+H=palettes.hide"); window.MZDRAW.set("shortcuts.map.9=palettes.hide"); });
+      eq(JSON.stringify(JSON.parse(await p.evaluate("window.MZDRAW.page()")).global_keys), JSON.stringify(["9", "Alt+H"]));
+      await typed("\u02d9", "KeyH", { altKey: true }); await allHidden(true);
+      await typed("\u02d9", "KeyH", { altKey: true }); await allHidden(false);
+      await typed("\u00e7", "Digit9"); await allHidden(true);
+      await typed("9", "Digit9", { shiftKey: true }); await allHidden(false);        // AZERTY: the digit is typed with Shift
+      await typed("\u00e7", "KeyC"); eq(await hidden(), false);                      // the same letter from a letter key is no chord
+      await p.evaluate(() => { for (const c of ["Alt+H", "9", "Backslash"]) window.MZDRAW.set(`shortcuts.map.${c}=default`); });
       eq(JSON.stringify(JSON.parse(await p.evaluate("window.MZDRAW.page()")).global_keys), JSON.stringify(["Backslash"]));
       // from a button of a palette the module takes it: every palette is hidden
       await reveal(p, UNDO); await p.focus(UNDO); await p.keyboard.press("\\"); await until(p, "JSON.parse(window.MZDRAW.palettes(innerWidth, innerHeight, '')).all_hidden === true");
@@ -1540,8 +1551,14 @@ try {
     eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.scaled', { what: '1.5' })"));
     await pg.keyboard.press("Escape"); await tool(pg, "fit"); await frames(pg); await shot(pg, "arrange-scale-after");
     await tool(pg, "undo"); eq(await save(), start);                               // one step
+    // one axis only: "x:2" typed in the same field, the bytes of the command scale:x:2, one step
+    await pg.keyboard.press("Escape"); await pg.focus("#d2-canvas"); await pg.keyboard.press("Escape");
+    await reveal(pg, "#d2-scale"); await pg.focus("#d2-scale"); await pg.keyboard.press("Control+A"); await pg.keyboard.type("x:2"); await shot(pg, "arrange-scale-axis"); await pg.keyboard.press("Enter"); await frames(pg);
+    eq(await save(), g("whole drawing: scale along x by 2").out.mzdraw);
+    eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('draw2.say.scaled', { what: 'x:2' })"));
+    await tool(pg, "undo"); eq(await save(), start);
     // a factor that is none is refused in words and nothing changes
-    for (const bad of ["0", "abc", "1000"]) {
+    for (const bad of ["0", "abc", "1000", "z:2", "x:"]) {
       await reveal(pg, "#d2-scale"); await pg.fill("#d2-scale", bad); await pg.press("#d2-scale", "Enter"); await frames(pg);
       eq(await pg.getAttribute("#d2-scale", "aria-invalid"), "true"); eq(await save(), start);
       eq(await pg.innerText("#d2-live"), await pg.evaluate("I18N.t('error.draw2.arrangeScale')"));
@@ -2540,6 +2557,32 @@ try {
       for (const [a, b] of [[8, 6], [3, 2], [0, 0]]) { await pg.keyboard.press("Control+z"); await want(pg, { atoms: a, bonds: b }); }
     } finally { await t.ctx.close(); }
   });
+  await step("tablet with touch: two fingers, one lifts, the other moves on alone and a second finger lands again: the view does not jump, a tap still lands on the atom", async () => {
+    // (a page of its own, the tap first, as above)
+    const t = await context(browser, { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const { pg, cx, cy } = t;
+    try {
+      const cdp = await t.ctx.newCDPSession(pg);
+      const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
+      await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 2, bonds: 1 });          // a bond from (cx, cy)
+      const doc = await pg.evaluate("window.MZDRAW.save('mzdraw')");
+      // two fingers below the drawing; the second lifts (touchEnd names the finger that ends), the first wanders 300 px away
+      await touch("touchStart", [[1, cx - 200, cy + 200]]);
+      await touch("touchStart", [[1, cx - 200, cy + 200], [2, cx - 100, cy + 200]]);
+      await touch("touchEnd", [[2, cx - 100, cy + 200]]);
+      await touch("touchMove", [[1, cx + 100, cy + 300]]);
+      // a second finger lands again beside it and both move 2 px down: the view goes 2 px down, and no further
+      await touch("touchStart", [[1, cx + 100, cy + 300], [3, cx + 200, cy + 300]]);
+      await touch("touchMove", [[1, cx + 100, cy + 302], [3, cx + 200, cy + 302]]);
+      await touch("touchEnd", []);
+      eq(await pg.evaluate("window.MZDRAW.save('mzdraw')"), doc);                         // a view gesture never edits
+      // the atom is still under (cx, cy): a finger with the eraser takes it
+      await tool(pg, "erase"); await want(pg, { tool: "erase" });
+      await touch("touchStart", [[1, cx, cy]]); await touch("touchEnd", []);
+      await want(pg, { atoms: 1, bonds: 0 });
+      await pg.keyboard.press("Control+z"); await want(pg, { atoms: 2, bonds: 1 });
+    } finally { await t.ctx.close(); }
+  });
   await step("tablet with touch and a pen: a messy scheme is selected and laid out by the button, with a finger and with a pen, and each press is undone", async () => {
     const gold = JSON.parse(readFileSync(path.join(root, "tests/data/log/scheme-row.json"), "utf8")).cases[0];
     const openMessy = async () => { await pg.evaluate(text => /** @type {any} */ (window).MZDRAW.open(text), gold.request.import); await tool(pg, "fit"); await tool(pg, "select"); await frames(pg); await want(pg, { atoms: 8, objects: 4 }); };       // (the page repaints on the next command)
@@ -2610,6 +2653,11 @@ try {
     await hold(pg, 800);
     await reveal(pg, "#d2-scale"); await pg.tap("#d2-scale"); await pg.fill("#d2-scale", "1.5"); await pg.press("#d2-scale", "Enter"); await frames(pg);
     eq(await save(), want15);
+    await tool(pg, "undo"); eq(await save(), start);
+    // a finger taps the field and one axis is typed
+    await hold(pg, 800);
+    await reveal(pg, "#d2-scale"); await pg.tap("#d2-scale"); await pg.fill("#d2-scale", "x:2"); await pg.press("#d2-scale", "Enter"); await frames(pg);
+    eq(await save(), gold.find(c => c.name === "whole drawing: scale along x by 2").out.mzdraw);
     await tool(pg, "undo"); eq(await save(), start);
   });
 
@@ -4494,6 +4542,51 @@ try {
     for (const [f, v] of [[fS, "V"], [fB, "1"], [fA, "Shift+A"]]) { await pg.fill(f, v); await pg.press(f, "Tab"); await frames(pg); }
     eq([await T(S), await T(B), await T(A)], [s0, b0, a0]);
     await closePrefs();
+  });
+  await step("keys that are off are shown nowhere: with Single-key shortcuts off the menus, the help table and the tooltips show no key of one key and keep the chords with Ctrl or Alt; switched off by keyboard, seen with the mouse and the Menu key, switched on again by a finger; the keys come back as they were", async () => {
+    const T = tip => pg.evaluate(t => { const b = document.querySelector(`[data-tip="${t}"]`); return [b.title, b.getAttribute("aria-label")]; }, tip);
+    const H = id => pg.evaluate(t => document.querySelector(`[data-testid="${t}"] kbd`)?.textContent ?? null, id);
+    const K = id => pg.evaluate(sel => document.querySelector(sel)?.querySelector(".k")?.textContent ?? null, item(id));
+    const openPrefs = async () => { await pg.focus('[data-testid="d2-prefs"]'); await pg.keyboard.press("Enter"); await until(pg, `!document.getElementById("d2-fly-prefs").hidden`); };
+    const closePrefs = async () => { await pg.keyboard.press("Escape"); await until(pg, `document.getElementById("d2-fly-prefs").hidden`); };
+    await pg.evaluate("window.MZDRAW.set_style('mzlab')");
+    await ring(pg, cx, cy); await tool(pg, "select");
+    const S = "draw2.tool.select.title", D = "draw2.tool.duplicate.title", atom = await rightmost(pg);
+    const help = () => pg.evaluate("[...document.querySelectorAll('#d2-hotkeys kbd')].map(k => k.textContent)"), help0 = await help(), s0 = await T(S), d0 = await T(D);
+    eq([s0[0], d0[0], await H("d2-hot-bond-1"), await H("d2-hot-atom-alt-o")], ["Select and move (V)", "Duplicate the selection (Ctrl+D)", "1", "Alt+O"]);
+    // keyboard: the switch off by its focus and Space
+    await openPrefs(); await pg.focus("#d2-keys-single"); await pg.keyboard.press("Space"); await frames(pg);
+    eq(await pg.evaluate("window.MZDRAW.get('shortcuts.single_keys')"), "false");
+    await closePrefs();
+    // the tooltips and the names of the buttons: a key of one key is gone, a chord with Ctrl stays
+    eq(await T(S), ["Select and move", "Select and move"]); eq(await T(D), d0);
+    // the help table: a row of one key draws no key, a row with Alt is as it was
+    eq([await H("d2-hot-bond-1"), await H("d2-hot-bond-shift-w"), await H("d2-hot-atom-shift-6"), await H("d2-hot-atom-alt-o"), await H("d2-hot-atom-alt-2")], ["", "", "", "Alt+O", "Alt+2"]);
+    // mouse: the menu of an atom shows no key of one key and names none to assistive technology; the keys that are no shortcut of one key stay
+    await pg.mouse.click(...atom, { button: "right" }); await shown(pg);
+    eq([await K("atom.chg.plus"), await K("atom.chg.minus"), await K("atom.label"), await K("hot.repeat"), await K("edit.copy"), await K("edit.delete")], [null, null, null, null, "Ctrl+C", "Del"]);
+    eq(await pg.getAttribute(item("atom.label"), "aria-keyshortcuts"), null);
+    await shot(pg, "keys-off-shown-menu");
+    await pg.keyboard.press("Escape"); await shown(pg, false);
+    // what the menu no longer shows does nothing: the charge key over the atom
+    const before = await pg.evaluate("window.MZDRAW.save('mzdraw')");
+    await pg.focus("#d2-canvas"); await pg.mouse.move(...atom, { steps: 2 }); await pg.keyboard.press("+"); await frames(pg);
+    eq(await pg.evaluate("window.MZDRAW.save('mzdraw')"), before);
+    // keyboard: the Menu key on the focused atom shows the same
+    await pg.mouse.move(5, 5); await pg.focus("#d2-canvas"); await pg.keyboard.press("Home"); await until(pg, `${STATE}.focus === 1`);
+    await pg.keyboard.press("ContextMenu"); await shown(pg);
+    eq([await K("atom.chg.plus"), await K("atom.label"), await K("edit.copy")], [null, null, "Ctrl+C"]);
+    await pg.keyboard.press("Escape"); await shown(pg, false); await pg.keyboard.press("Escape");
+    // a finger: a tap on the switch turns the keys on again, and every key is shown as it was
+    await openPrefs(); await pg.locator("#d2-keys-single").scrollIntoViewIfNeeded(); await pg.touchscreen.tap(...await center(pg, "#d2-keys-single")); await frames(pg);
+    eq(await pg.evaluate("window.MZDRAW.get('shortcuts.single_keys')"), "true");
+    await closePrefs();
+    eq([await T(S), await T(D), await help()], [s0, d0, help0]);
+    await pg.mouse.click(...atom, { button: "right" }); await shown(pg);
+    eq([await K("atom.chg.plus"), await K("atom.label")], ["+", "L"]);
+    await pg.keyboard.press("Escape"); await shown(pg, false);
+    assert(!(await pg.evaluate("window.MZDRAW.save('settings')")).includes("shortcuts"), "the default keys write no section");
+    await tool(pg, "clear");
   });
   await step("preferences by keyboard: the gear in the File palette opens the panel without blocking the canvas, atom colours toggle to the golden pictures, Escape closes and gives the focus back; the panel is built from the schema", async () => {
     await pfOpenDoc();

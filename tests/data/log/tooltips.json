@@ -57,6 +57,34 @@
           "shortcuts.keys.tool.select=Ctrl+Alt+V"
         ]
       }
+    },
+    {
+      "name": "a tooltip with the shortcuts of one key off: the key is left out",
+      "out": "Select and move",
+      "request": {
+        "args": {
+          "text": "Select and move (V)"
+        },
+        "import": "CC",
+        "out": "tooltip",
+        "set": [
+          "shortcuts.single_keys=false"
+        ]
+      }
+    },
+    {
+      "name": "a tooltip with the shortcuts of one key off: a chord with Ctrl stays",
+      "out": "Duplicate the selection (Ctrl+D)",
+      "request": {
+        "args": {
+          "text": "Duplicate the selection (Ctrl+D)"
+        },
+        "import": "CC",
+        "out": "tooltip",
+        "set": [
+          "shortcuts.single_keys=false"
+        ]
+      }
     }
   ]
 }

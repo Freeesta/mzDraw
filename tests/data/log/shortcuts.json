@@ -160,6 +160,159 @@
           "shortcuts.keys.ring.six="
         ]
       }
+    },
+    {
+      "name": "the menu of an atom with the shortcuts of one key off: no key of one key is shown, the Alt keys are",
+      "out": "{\"items\":[{\"children\":[{\"checked\":false,\"enabled\":true,\"id\":\"atom.el.C\",\"label\":\"C\"},{\"checked\":true,\"enabled\":true,\"id\":\"atom.el.N\",\"label\":\"N\"},{\"checked\":false,\"enabled\":true,\"id\":\"atom.el.O\",\"label\":\"O\"},{\"checked\":false,\"enabled\":true,\"id\":\"atom.el.S\",\"label\":\"S\"},{\"checked\":false,\"enabled\":true,\"id\":\"atom.el.P\",\"label\":\"P\"},{\"checked\":false,\"enabled\":true,\"id\":\"atom.el.F\",\"label\":\"F\"},{\"checked\":false,\"enabled\":true,\"id\":\"atom.el.Cl\",\"label\":\"Cl\"},{\"checked\":false,\"enabled\":true,\"id\":\"atom.el.Br\",\"label\":\"Br\"},{\"checked\":false,\"enabled\":true,\"id\":\"atom.el.I\",\"label\":\"I\"},{\"enabled\":true,\"id\":\"atom.el.more\",\"label\":\"More...\"}],\"enabled\":true,\"id\":\"atom.element\",\"label\":\"Element\"},{\"enabled\":true,\"id\":\"atom.chg.plus\",\"label\":\"Charge +\"},{\"enabled\":true,\"id\":\"atom.chg.minus\",\"label\":\"Charge −\"},{\"enabled\":true,\"id\":\"atom.label\",\"label\":\"Label or abbreviation...\"},{\"enabled\":true,\"id\":\"atom.data\",\"label\":\"Data...\"},{\"enabled\":true,\"id\":\"atom.ann\",\"label\":\"Annotation...\"},{\"children\":[{\"checked\":true,\"enabled\":true,\"id\":\"colour.auto\",\"label\":\"Automatic\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.black\",\"label\":\"Black\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.red\",\"label\":\"Red\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.orange\",\"label\":\"Orange\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.yellow\",\"label\":\"Yellow\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.green\",\"label\":\"Green\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.teal\",\"label\":\"Teal\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.blue\",\"label\":\"Blue\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.purple\",\"label\":\"Purple\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.magenta\",\"label\":\"Magenta\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.brown\",\"label\":\"Brown\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.grey\",\"label\":\"Grey\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.custom\",\"label\":\"Custom...\"}],\"enabled\":true,\"id\":\"edit.colour\",\"label\":\"Colour\"},{\"children\":[{\"enabled\":true,\"id\":\"hot.sprout.C\",\"key\":\"Alt+C\",\"label\":\"Add C\"},{\"enabled\":true,\"id\":\"hot.sprout.N\",\"key\":\"Alt+N\",\"label\":\"Add N\"},{\"enabled\":true,\"id\":\"hot.sprout.O\",\"key\":\"Alt+O\",\"label\":\"Add O\"},{\"enabled\":true,\"id\":\"hot.sprout.S\",\"key\":\"Alt+S\",\"label\":\"Add S\"},{\"enabled\":true,\"id\":\"hot.sprout.F\",\"key\":\"Alt+F\",\"label\":\"Add F\"},{\"enabled\":true,\"id\":\"hot.sprout.Cl\",\"key\":\"Alt+Shift+C\",\"label\":\"Add Cl\"},{\"enabled\":true,\"id\":\"hot.sprout.Br\",\"key\":\"Alt+Shift+B\",\"label\":\"Add Br\"},{\"enabled\":false,\"id\":\"hot.sprout.O2\",\"label\":\"Add =O\"},{\"enabled\":false,\"id\":\"hot.six\",\"label\":\"Ring of six here\"},{\"enabled\":false,\"id\":\"hot.sixBenzene\",\"label\":\"Benzene ring here\"},{\"enabled\":true,\"id\":\"hot.chain.2\",\"key\":\"Alt+2\",\"label\":\"Chain of 2 bonds\"},{\"enabled\":true,\"id\":\"hot.chain.3\",\"key\":\"Alt+3\",\"label\":\"Chain of 3 bonds\"},{\"enabled\":true,\"id\":\"hot.chain.4\",\"key\":\"Alt+4\",\"label\":\"Chain of 4 bonds\"}],\"enabled\":true,\"id\":\"hot.add\",\"label\":\"Grow\"},{\"enabled\":false,\"id\":\"hot.repeat\",\"label\":\"Repeat the last key command\"},{\"enabled\":true,\"id\":\"edit.copy\",\"key\":\"Ctrl+C\",\"label\":\"Copy\"},{\"enabled\":true,\"id\":\"edit.cut\",\"key\":\"Ctrl+X\",\"label\":\"Cut\"},{\"enabled\":true,\"id\":\"edit.delete\",\"key\":\"Del\",\"label\":\"Delete\"},{\"enabled\":true,\"id\":\"atom.connected\",\"label\":\"Select connected\"}],\"target\":\"atom\"}",
+      "request": {
+        "log": [
+          {
+            "arom": true,
+            "n": 6,
+            "op": "ring",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "el": "N",
+            "op": "atom.add",
+            "x": 2.6,
+            "y": 0.5
+          },
+          {
+            "a": 2,
+            "b": 13,
+            "op": "bond.add"
+          },
+          {
+            "chg": 1,
+            "id": 13,
+            "op": "atom.set"
+          },
+          {
+            "bond": 8,
+            "n": 5,
+            "op": "ring"
+          },
+          {
+            "el": "O",
+            "op": "atom.add",
+            "x": -2.5,
+            "y": 0.3333333
+          },
+          {
+            "a": 5,
+            "b": 22,
+            "o": 2,
+            "op": "bond.add"
+          },
+          {
+            "atoms": [
+              22
+            ],
+            "dx": 0.12345678,
+            "dy": -0.2,
+            "op": "move"
+          },
+          {
+            "id": 23,
+            "o": 1,
+            "op": "bond.set"
+          },
+          {
+            "atom": 13,
+            "n": 6,
+            "op": "ring"
+          },
+          {
+            "atoms": [
+              1
+            ],
+            "op": "remove"
+          }
+        ],
+        "out": "context:304,180",
+        "set": [
+          "shortcuts.single_keys=false"
+        ]
+      }
+    },
+    {
+      "name": "the menu of a bond with the shortcuts of one key off: the double-bond key shows its chord with Ctrl, the others none",
+      "out": "{\"items\":[{\"checked\":true,\"enabled\":true,\"id\":\"bond.o.1\",\"label\":\"Single\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.o.2\",\"key\":\"Ctrl+Alt+2\",\"label\":\"Double\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.o.3\",\"label\":\"Triple\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.s.up\",\"label\":\"Wedge\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.s.down\",\"label\":\"Hash\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.s.wavy\",\"label\":\"Wavy\"},{\"enabled\":false,\"id\":\"bond.reverse\",\"label\":\"Reverse direction\"},{\"children\":[{\"checked\":true,\"enabled\":true,\"id\":\"bond.k.solid\",\"label\":\"Solid\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.k.dash\",\"label\":\"Dashed\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.k.bdash\",\"label\":\"Bold dashed\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.k.hash\",\"label\":\"Hashed\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.k.bold\",\"label\":\"Bold\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.k.dative\",\"label\":\"Dative (arrow)\"},{\"checked\":false,\"enabled\":true,\"id\":\"bond.k.hbond\",\"label\":\"Hydrogen bond (dotted)\"}],\"enabled\":true,\"id\":\"bond.k\",\"label\":\"Line style\"},{\"children\":[{\"checked\":true,\"enabled\":true,\"id\":\"colour.auto\",\"label\":\"Automatic\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.black\",\"label\":\"Black\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.red\",\"label\":\"Red\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.orange\",\"label\":\"Orange\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.yellow\",\"label\":\"Yellow\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.green\",\"label\":\"Green\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.teal\",\"label\":\"Teal\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.blue\",\"label\":\"Blue\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.purple\",\"label\":\"Purple\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.magenta\",\"label\":\"Magenta\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.brown\",\"label\":\"Brown\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.grey\",\"label\":\"Grey\"},{\"checked\":false,\"enabled\":true,\"id\":\"colour.custom\",\"label\":\"Custom...\"}],\"enabled\":true,\"id\":\"edit.colour\",\"label\":\"Colour\"},{\"children\":[{\"enabled\":false,\"id\":\"hot.fuseBenzene\",\"label\":\"Fuse a benzene ring\"},{\"enabled\":false,\"id\":\"hot.fuse.6\",\"label\":\"Fuse a ring of 6\"},{\"enabled\":false,\"id\":\"hot.fuse.5\",\"label\":\"Fuse a ring of 5\"},{\"enabled\":false,\"id\":\"hot.fuse.3\",\"label\":\"Fuse a ring of 3\"},{\"enabled\":false,\"id\":\"hot.fuse.4\",\"label\":\"Fuse a ring of 4\"},{\"enabled\":false,\"id\":\"hot.fuse.7\",\"label\":\"Fuse a ring of 7\"},{\"enabled\":false,\"id\":\"hot.fuse.8\",\"label\":\"Fuse a ring of 8\"}],\"enabled\":true,\"id\":\"hot.add\",\"label\":\"Grow\"},{\"enabled\":false,\"id\":\"hot.repeat\",\"label\":\"Repeat the last key command\"},{\"enabled\":true,\"id\":\"bond.delete\",\"key\":\"Del\",\"label\":\"Delete\"}],\"target\":\"bond\"}",
+      "request": {
+        "log": [
+          {
+            "arom": true,
+            "n": 6,
+            "op": "ring",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "el": "N",
+            "op": "atom.add",
+            "x": 2.6,
+            "y": 0.5
+          },
+          {
+            "a": 2,
+            "b": 13,
+            "op": "bond.add"
+          },
+          {
+            "chg": 1,
+            "id": 13,
+            "op": "atom.set"
+          },
+          {
+            "bond": 8,
+            "n": 5,
+            "op": "ring"
+          },
+          {
+            "el": "O",
+            "op": "atom.add",
+            "x": -2.5,
+            "y": 0.3333333
+          },
+          {
+            "a": 5,
+            "b": 22,
+            "o": 2,
+            "op": "bond.add"
+          },
+          {
+            "atoms": [
+              22
+            ],
+            "dx": 0.12345678,
+            "dy": -0.2,
+            "op": "move"
+          },
+          {
+            "id": 23,
+            "o": 1,
+            "op": "bond.set"
+          },
+          {
+            "atom": 13,
+            "n": 6,
+            "op": "ring"
+          },
+          {
+            "atoms": [
+              1
+            ],
+            "op": "remove"
+          }
+        ],
+        "out": "context:165.36,200",
+        "set": [
+          "shortcuts.single_keys=false",
+          "shortcuts.keys.tool.bond.2=2 Ctrl+Alt+2"
+        ]
+      }
     }
   ],
   "refused": [

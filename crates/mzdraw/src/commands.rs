@@ -147,7 +147,7 @@ pub(crate) const TABLE: &[CommandSpec] = &[
         "scale:1.5",
         |n| n.starts_with("scale:"),
         "`{\"atoms\":[ids],\"objects\":[ids]}`: `atoms` is needed (naming nothing takes the selection of the editor)",
-        "scales the named atoms by the factor (0.01 to 100) about the centre of their box, one undo step; the objects named with them go with them (their free points are scaled about the same centre; an arrow end anchored to a structure follows the structure). The atoms are required (`error.draw2.arrangeAtoms`); a factor that is no number or outside 0.01 to 100 is `error.draw2.arrangeScale`",
+        "scales the named atoms by the factor (0.01 to 100) about the centre of their box, one undo step (`scale:x:<f>` or `scale:y:<f>` scales along that axis only, the other axis staying as it is: bonds change length); the objects named with them go with them (their free points are scaled about the same centre; an arrow end anchored to a structure follows the structure). The atoms are required (`error.draw2.arrangeAtoms`); a factor that is no number or outside 0.01 to 100 is `error.draw2.arrangeScale`",
     ),
     c(
         "undo:N",

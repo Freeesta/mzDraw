@@ -267,3 +267,34 @@ fn a_finger_on_the_middle_of_a_bond_hits_the_bond() {
     }
     assert_eq!(e.hit(900.0, 900.0, TOUCH), Hit::None);
 }
+
+/// After two fingers one lifts and the other moves on alone (the view gesture is still on: nothing is drawn, nothing moves). A second
+/// finger that lands again takes the gesture up from where the fingers ARE: the view does not jump by the way the lone finger went.
+#[test]
+fn a_finger_that_lands_again_takes_the_view_gesture_up_without_a_jump() {
+    let mut e = benzene();
+    let doc = e.doc().to_json();
+    e.pointer_event(DOWN, 1, 100.0, 300.0, TOUCH, 0, 0.0);
+    e.pointer_event(DOWN, 2, 200.0, 300.0, TOUCH, 0, 10.0);
+    e.pointer_event(UP, 2, 200.0, 300.0, TOUCH, 0, 20.0);
+    let view = (e.view.scale, e.view.ox, e.view.oy);
+    // the finger left over wanders 300 px away: the view stays
+    e.pointer_event(MOVE, 1, 400.0, 500.0, TOUCH, 0, 30.0);
+    assert_eq!((e.view.scale, e.view.ox, e.view.oy), view);
+    // another finger lands 100 px beside it and the first one does not move: the view stays
+    e.pointer_event(DOWN, 3, 500.0, 500.0, TOUCH, 0, 40.0);
+    e.pointer_event(MOVE, 1, 400.0, 500.0, TOUCH, 0, 50.0);
+    assert_eq!(
+        (e.view.scale, e.view.ox, e.view.oy),
+        view,
+        "no jump when the second finger lands again"
+    );
+    // from there the two fingers pan and zoom as ever: 10 px to the right together
+    e.pointer_event(MOVE, 1, 410.0, 500.0, TOUCH, 0, 60.0);
+    e.pointer_event(MOVE, 3, 510.0, 500.0, TOUCH, 0, 70.0);
+    assert!((e.view.scale - view.0).abs() < 1e-9, "{}", e.view.scale);
+    assert!((e.view.ox - view.1 - 10.0).abs() < 1e-6 && (e.view.oy - view.2).abs() < 1e-6);
+    e.pointer_event(UP, 3, 510.0, 500.0, TOUCH, 0, 80.0);
+    e.pointer_event(UP, 1, 410.0, 500.0, TOUCH, 0, 90.0);
+    assert_eq!(e.doc().to_json(), doc, "a view gesture never edits");
+}
