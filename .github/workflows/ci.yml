@@ -8,7 +8,10 @@ permissions:
   contents: read
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push cancels the run of a PR branch (only its head counts), but never a run on main: main takes several merges an hour and
+  # a run lasts 16-20 minutes, so cancelling there left most commits of main with no finished ci run at all (2026-12-04). Runs of main
+  # wait for one another instead (the group keeps one running and one pending, the newest).
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 env:
   CARGO_TERM_COLOR: always
   PLAYWRIGHT_VERSION: 1.63.0
