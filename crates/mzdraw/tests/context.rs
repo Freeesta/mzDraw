@@ -771,3 +771,146 @@ fn the_barrel_button_of_a_pen_asks_for_the_menu_and_never_uses_the_tool() {
     );
     assert_eq!(f & MENU, 0);
 }
+
+/// A chain of three carbons drawn at the centre, with the select tool.
+fn propane() -> Editor {
+    let mut e = Editor::default();
+    e.session
+        .replay(r#"[{"op":"chain","n":2,"x":0,"y":0,"deg":30}]"#)
+        .unwrap();
+    e.set_tool("select");
+    e
+}
+
+#[test]
+fn the_menu_of_an_atom_offers_the_commands_of_the_hover_keys_and_runs_them_as_the_keys_do() {
+    let mut e = propane();
+    let end = e.doc().atoms[0].id;
+    let at = atom_px(&e, end);
+    let m = parse(&e.context_menu(at.0, at.1));
+    // a group "Grow" after the colour and before Copy, with the substituents, the rings and the chains, each with the key that does the same
+    let all = ids(&m);
+    let place = |id: &str| {
+        all.iter()
+            .position(|i| i == id)
+            .unwrap_or_else(|| panic!("no {id}"))
+    };
+    assert!(place("colour.custom") < place("hot.add") && place("hot.repeat") < place("edit.copy"));
+    assert_eq!(find(&m, "hot.add")["label"], "Grow");
+    let add = find(&m, "hot.add");
+    let kids: Vec<&str> = (add["children"].as_array().unwrap().iter())
+        .map(|k| k["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        kids,
+        [
+            "hot.sprout.C",
+            "hot.sprout.N",
+            "hot.sprout.O",
+            "hot.sprout.S",
+            "hot.sprout.F",
+            "hot.sprout.Cl",
+            "hot.sprout.Br",
+            "hot.sprout.O2",
+            "hot.six",
+            "hot.sixBenzene",
+            "hot.chain.2",
+            "hot.chain.3",
+            "hot.chain.4"
+        ]
+    );
+    assert_eq!(find(&m, "hot.sprout.O")["key"], "Alt+O");
+    assert_eq!(find(&m, "hot.sprout.Cl")["key"], "Alt+Shift+C");
+    assert_eq!(find(&m, "hot.sprout.O2")["key"], "=");
+    assert_eq!(find(&m, "hot.sixBenzene")["key"], "Shift+R");
+    assert_eq!(find(&m, "hot.chain.3")["key"], "Alt+3");
+    // nothing was done by a key yet: nothing to repeat
+    assert_eq!(find(&m, "hot.repeat")["enabled"], false);
+    assert_eq!(find(&m, "hot.repeat")["key"], "G");
+    // an item runs the command of the key: one undo step, the same log as the key
+    let before = e.doc().to_json();
+    assert_ne!(e.context_run("hot.sprout.O2") & CHANGED, 0);
+    let by_menu = (e.doc().to_json(), e.session.log_json());
+    assert!(e.undo() > 0);
+    assert_eq!(e.doc().to_json(), before);
+    let mut k = propane();
+    k.key_over("=", 0, Some((true, end)), None);
+    assert_eq!((k.doc().to_json(), k.session.log_json()), by_menu);
+    // after it, "Repeat" is offered on another atom and does the same there
+    assert!(e.redo() > 0);
+    let other = e.doc().atoms[2].id;
+    let at = atom_px(&e, other);
+    let m = parse(&e.context_menu(at.0, at.1));
+    assert_eq!(find(&m, "hot.repeat")["enabled"], true);
+    let n = e.doc().atoms.len();
+    assert_ne!(e.context_run("hot.repeat") & CHANGED, 0);
+    assert_eq!(e.doc().atoms.len(), n + 1);
+    assert_eq!(e.doc().atoms.last().unwrap().el, "O");
+    // an item the key would refuse is offered disabled and does nothing: a double bond on a carbon with one valence left
+    let mid = e.doc().atoms[1].id;
+    e.key_over("o", mzdraw::editor::ALT, Some((true, mid)), None);
+    let at = atom_px(&e, mid);
+    let m = parse(&e.context_menu(at.0, at.1));
+    assert_eq!(find(&m, "hot.sprout.O2")["enabled"], false);
+    assert_eq!(find(&m, "hot.six")["enabled"], false);
+    assert_eq!(find(&m, "hot.sprout.F")["enabled"], true);
+    let before = e.doc().to_json();
+    assert_eq!(e.context_run("hot.sprout.O2"), 0);
+    assert_eq!(e.doc().to_json(), before);
+}
+
+#[test]
+fn the_menu_of_a_bond_offers_the_fused_rings_and_the_repeat_of_a_bond_command() {
+    let mut e = propane();
+    let b = e.doc().bonds[0].clone();
+    let (p, q) = (atom_px(&e, b.a), atom_px(&e, b.b));
+    let at = ((p.0 + q.0) / 2.0, (p.1 + q.1) / 2.0);
+    let m = parse(&e.context_menu(at.0, at.1));
+    assert_eq!(m["target"], "bond");
+    let kids: Vec<&str> = (find(&m, "hot.add")["children"].as_array().unwrap().iter())
+        .map(|k| k["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        kids,
+        [
+            "hot.fuseBenzene",
+            "hot.fuse.6",
+            "hot.fuse.5",
+            "hot.fuse.3",
+            "hot.fuse.4",
+            "hot.fuse.7",
+            "hot.fuse.8"
+        ]
+    );
+    assert_eq!(find(&m, "hot.fuseBenzene")["key"], "Shift+R");
+    assert_eq!(find(&m, "hot.fuse.6")["key"], "Shift+6");
+    assert_eq!(find(&m, "hot.fuse.5")["key"], "Shift+5");
+    // the last key command was none: after a command of atoms "Repeat" is still not offered on a bond
+    assert_eq!(find(&m, "hot.repeat")["enabled"], false);
+    let before = e.doc().to_json();
+    assert_ne!(e.context_run("hot.fuseBenzene") & CHANGED, 0);
+    assert_eq!(e.doc().atoms.len(), 7);
+    assert_eq!(e.doc().bonds.iter().filter(|x| x.o == 2).count(), 3);
+    assert!(e.undo() > 0);
+    assert_eq!(e.doc().to_json(), before);
+    // a command of bonds repeats from the menu of another bond; a command of atoms does not show there
+    assert!(e.redo() > 0);
+    let far = (e.doc().bonds.iter())
+        .rev()
+        .find(|x| x.a > 3 && x.b > 3)
+        .unwrap()
+        .clone();
+    let (p, q) = (atom_px(&e, far.a), atom_px(&e, far.b));
+    let m = parse(&e.context_menu((p.0 + q.0) / 2.0, (p.1 + q.1) / 2.0));
+    assert_eq!(find(&m, "hot.repeat")["enabled"], true);
+    assert_ne!(e.context_run("hot.repeat") & CHANGED, 0);
+    assert_eq!(e.doc().atoms.len(), 11);
+    e.key_over("n", 0, Some((true, 1)), None);
+    let (p, q) = (atom_px(&e, far.a), atom_px(&e, far.b));
+    let m = parse(&e.context_menu((p.0 + q.0) / 2.0, (p.1 + q.1) / 2.0));
+    assert_eq!(
+        find(&m, "hot.repeat")["enabled"],
+        false,
+        "the last command is one of atoms"
+    );
+}
