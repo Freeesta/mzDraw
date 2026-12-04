@@ -894,7 +894,18 @@ try {
       await reveal(p, UNDO); await p.focus(UNDO); await p.keyboard.press("\\"); eq(await hidden(), false);
       await p.keyboard.press("Control+Alt+h"); await allHidden(true);
       await p.keyboard.press("Control+Alt+h"); await allHidden(false);
-      await p.evaluate(() => { window.MZDRAW.set("shortcuts.map.Ctrl+Alt+H=default"); window.MZDRAW.set("shortcuts.map.Backslash=default"); });
+      // a chord of the key map as a layout types it, from the same button: Alt and a letter where Alt changes the character typed
+      // (the physical key says the letter), a digit on a layout whose digit row types symbols (AZERTY: the key of 9 types a letter).
+      // The page sends the typed key and the physical key, as the canvas does, and the module decides
+      const typed = (key, code, mods = {}) => p.evaluate(([sel, key, code, mods]) => document.querySelector(sel).dispatchEvent(new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true, ...mods })), [UNDO, key, code, mods]);
+      await p.evaluate(() => { window.MZDRAW.set("shortcuts.map.Ctrl+Alt+H=default"); window.MZDRAW.set("shortcuts.map.Alt+H=palettes.hide"); window.MZDRAW.set("shortcuts.map.9=palettes.hide"); });
+      eq(JSON.stringify(JSON.parse(await p.evaluate("window.MZDRAW.page()")).global_keys), JSON.stringify(["9", "Alt+H"]));
+      await typed("\u02d9", "KeyH", { altKey: true }); await allHidden(true);
+      await typed("\u02d9", "KeyH", { altKey: true }); await allHidden(false);
+      await typed("\u00e7", "Digit9"); await allHidden(true);
+      await typed("9", "Digit9", { shiftKey: true }); await allHidden(false);        // AZERTY: the digit is typed with Shift
+      await typed("\u00e7", "KeyC"); eq(await hidden(), false);                      // the same letter from a letter key is no chord
+      await p.evaluate(() => { for (const c of ["Alt+H", "9", "Backslash"]) window.MZDRAW.set(`shortcuts.map.${c}=default`); });
       eq(JSON.stringify(JSON.parse(await p.evaluate("window.MZDRAW.page()")).global_keys), JSON.stringify(["Backslash"]));
       // from a button of a palette the module takes it: every palette is hidden
       await reveal(p, UNDO); await p.focus(UNDO); await p.keyboard.press("\\"); await until(p, "JSON.parse(window.MZDRAW.palettes(innerWidth, innerHeight, '')).all_hidden === true");

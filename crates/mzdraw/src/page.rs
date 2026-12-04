@@ -126,6 +126,15 @@ impl Editor {
             })
     }
 
+    /// `global_key` for a press as the page has it: what the layout typed (`key`) and the physical key (`code`), read through
+    /// the one layout rule of the canvas keys (`Editor::layout_key`) first. A chord the key map gives a global command is then
+    /// forwarded from a palette button on the same presses that reach it on the canvas: Alt and a letter where Alt changes the
+    /// character typed, a digit on a layout whose digit row types symbols.
+    pub fn global_key_typed(&mut self, key: &str, code: &str, mods: u32) -> bool {
+        let (name, mods) = self.layout_key(key, code, mods);
+        self.global_key(&name, mods)
+    }
+
     /// `page/1`: `{"format","zoom":{"in","out","wheel"},"view_commands":[name],"autosave_ms","settings_ms","limits":{entry:characters},
     /// "global_keys":[chord],"arrange_fields":[entry]}`. `global_keys` follows the shortcuts of the settings; the rest is the same
     /// for every editor.

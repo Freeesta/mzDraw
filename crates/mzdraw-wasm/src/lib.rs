@@ -269,10 +269,11 @@ pub fn page() -> String {
 }
 
 /// Whether a key pressed outside the canvas is one the page forwards to `key` (`Editor::global_key`): a chord that reaches a
-/// global command of the shortcut table now (hiding every palette), whatever the key map made of it.
+/// global command of the shortcut table now (hiding every palette), whatever the key map made of it. `key` and `code` as for
+/// `key`: the typed key and the physical key, read by the same layout rule (`Editor::global_key_typed`).
 #[wasm_bindgen]
-pub fn global_key(key: &str, mods: u32) -> bool {
-    with(|p| p.editor.global_key(key, mods))
+pub fn global_key(key: &str, code: &str, mods: u32) -> bool {
+    with(|p| p.editor.global_key_typed(key, code, mods))
 }
 
 /// Tells the editor the size of the canvas in pixels, so that a paste lands at the view centre; the view does not change.
