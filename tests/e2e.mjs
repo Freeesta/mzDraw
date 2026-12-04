@@ -3302,6 +3302,38 @@ try {
     assert(["canvas", "atom", "bond"].includes(c.target), c.target);
     await pg.keyboard.press("Escape");
   });
+  await step("moved keys in the menu: a key the settings moved is shown as it is now in the context menu of an atom, opened with the mouse and with the Menu key; a command without a key shows none; the defaults come back", async () => {
+    const K = id => pg.evaluate(sel => document.querySelector(sel)?.querySelector(".k")?.textContent ?? null, item(id));
+    await ring(pg, cx, cy); await tool(pg, "select");
+    // the defaults first, with the mouse: the right button on an atom
+    const atom = await rightmost(pg);
+    await pg.mouse.click(...atom, { button: "right" }); await shown(pg);
+    eq([await K("atom.chg.plus"), await K("atom.label"), await K("edit.copy")], ["+", "L", "Ctrl+C"]);
+    await pg.keyboard.press("Escape"); await shown(pg, false);
+    // the charge key moved, the label key taken away (the settings of the Keys part of the Preferences)
+    await pg.evaluate("window.MZDRAW.set('shortcuts.keys.tool.charge.plus=Ctrl+Alt+P'); window.MZDRAW.set('shortcuts.keys.label=')");
+    await pg.mouse.click(...atom, { button: "right" }); await shown(pg);
+    eq([await K("atom.chg.plus"), await K("atom.label"), await K("edit.copy"), await K("atom.chg.minus")], ["Ctrl+Alt+P", null, "Ctrl+C", "-"]);
+    eq(await pg.getAttribute(item("atom.chg.plus"), "aria-keyshortcuts"), "Control+Alt+P");
+    await shot(pg, "shortcuts-shown-menu");
+    await pg.keyboard.press("Escape"); await shown(pg, false);
+    // keyboard: the Menu key on the focused atom shows the same
+    await pg.focus("#d2-canvas"); await pg.keyboard.press("Home"); await until(pg, `${STATE}.focus === 1`);
+    await pg.keyboard.press("ContextMenu"); await shown(pg);
+    eq([await K("atom.chg.plus"), await K("atom.label")], ["Ctrl+Alt+P", null]);
+    await pg.keyboard.press("Escape"); await shown(pg, false);
+    // the shown chord is the one that works: the charge of the focused atom goes up by it, not by the old key
+    const before = await doc();
+    await pg.keyboard.press("+"); await frames(pg); eq(await doc(), before);
+    await pg.keyboard.press("Control+Alt+p"); await frames(pg); assert((await doc()) !== before, "the moved key charges the atom");
+    await pg.keyboard.press("Control+z"); eq(await doc(), before);
+    // back to the defaults
+    await pg.evaluate("window.MZDRAW.set('shortcuts.keys.tool.charge.plus=Plus'); window.MZDRAW.set('shortcuts.keys.label=L')");
+    await pg.keyboard.press("ContextMenu"); await shown(pg);
+    eq([await K("atom.chg.plus"), await K("atom.label")], ["+", "L"]);
+    await pg.keyboard.press("Escape"); await shown(pg, false);
+    await pg.keyboard.press("Escape"); await tool(pg, "clear");
+  });
   await step("stereo group menu (arch-std-12): the menu of a stereocentre has Stereo group, by mouse and by keyboard; an item is stereo.group, one undo step, the live line and the focus line say the group; an atom that is no centre has none", async () => {
     const stg = async () => JSON.parse(await doc()).atoms.map(a => a.stg || "");
     await tool(pg, "clear");
@@ -3457,6 +3489,29 @@ try {
     await pg.focus("#d2-canvas"); await pg.keyboard.press("ContextMenu"); await shown(pg); eq((await menuNow(pg)).kind, "key");
     eq(await pg.evaluate("[...document.querySelectorAll('#d2-menu .ctx button')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 44).length"), 0);
     await pg.keyboard.press("Escape"); await shown(pg, false);
+  });
+  await step("moved keys in the menu, touch and pen: the menu a held finger opens, and the one of a pen's barrel button, show the moved key", async () => {
+    const cdp = await ctx.newCDPSession(pg);
+    const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ id: 1, x, y })) });
+    const K = id => pg.evaluate(sel => document.querySelector(sel)?.querySelector(".k")?.textContent ?? null, item(id));
+    // (the step before ended with a pen: a finger right after a pen is a resting palm, so the tap waits)
+    await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "ring:6a"); await hold(pg, 800); await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 6, bonds: 6 }); await tool(pg, "select");
+    await pg.evaluate("window.MZDRAW.set('shortcuts.keys.tool.charge.plus=Ctrl+Alt+P')");
+    const atom = await rightmost(pg);
+    // a pen first (a finger right after a pen is a resting palm): its barrel button on the atom
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: atom[0], y: atom[1], pointerType: "pen", button: "none", buttons: 0 });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: atom[0], y: atom[1], pointerType: "pen", button: "right", buttons: 2, clickCount: 1 });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: atom[0], y: atom[1], pointerType: "pen", button: "right", buttons: 0, clickCount: 1 });
+    await shown(pg); eq(await K("atom.chg.plus"), "Ctrl+Alt+P");
+    await pg.keyboard.press("Escape"); await shown(pg, false);
+    await hold(pg, 800);
+    // a finger held still on the atom
+    await touch("touchStart", [atom]); await hold(pg); await touch("touchEnd", []);
+    await shown(pg); eq(await K("atom.chg.plus"), "Ctrl+Alt+P");
+    await shot(pg, "shortcuts-shown-menu-touch");
+    await pg.keyboard.press("Escape"); await shown(pg, false);
+    await pg.evaluate("window.MZDRAW.set('shortcuts.keys.tool.charge.plus=Plus')");
+    await tool(pg, "clear");
   });
   // speed-05: the commands of the hover keys in the menu of an atom and of a bond: the route of a finger and a pen, which have no key
   await step("hover-key commands in the menu: a finger held on an atom opens its menu, Grow then =O adds a carbonyl oxygen in one undo step; Repeat does it again from the menu of another atom; a pen held on a bond fuses a benzene ring from Grow; by the keyboard the Menu key reaches the same items; an item the key would refuse is disabled", async () => {

@@ -160,6 +160,9 @@ impl Editor {
             Target::Object(o) => self.object_items(o),
             Target::Canvas => self.canvas_items(),
         };
+        // a key the settings moved is shown as it is now (`Shortcuts::relabel`); without a map nothing is rewritten
+        let mut items = items;
+        self.shortcuts.relabel(&mut items);
         let mut ids = Vec::new();
         runnable(&items, &mut ids);
         self.ctx.open = Some(Open {

@@ -411,3 +411,108 @@ fn the_chords_of_one_command_are_set_at_once() {
     e.set("shortcuts.keys.tool.erase=E").unwrap();
     assert!(e.shortcuts.map().is_empty(), "{:?}", e.shortcuts.map());
 }
+
+#[test]
+fn the_menus_and_the_help_show_a_moved_key_as_it_is_now() {
+    // the menu of an atom, without a map: the keys as the menu writes them
+    let menu = |e: &mut Editor| -> Value {
+        let a = e.doc().atoms[0].clone();
+        let (x, y) = e.view.to_px(a.x, a.y);
+        serde_json::from_str(&e.context_menu(x, y)).unwrap()
+    };
+    fn find<'a>(items: &'a Value, id: &str) -> Option<&'a Value> {
+        for i in items.as_array()? {
+            if i["id"] == id {
+                return Some(i);
+            }
+            if let Some(hit) = find(&i["children"], id) {
+                return Some(hit);
+            }
+        }
+        None
+    }
+    let key = |m: &Value, id: &str| find(&m["items"], id).map(|i| i["key"].clone()).unwrap();
+    let mut e = scene("none");
+    let plain = menu(&mut e);
+    assert_eq!(key(&plain, "atom.chg.plus"), json!("+"));
+    assert_eq!(key(&plain, "atom.el.N"), json!("N"));
+    assert_eq!(key(&plain, "hot.sprout.O"), json!("Alt+O"));
+    assert_eq!(key(&plain, "hot.repeat"), json!("G"));
+    // a map that touches none of the keys of the menu leaves the menu byte for byte
+    e.set("shortcuts.keys.tool.arrow=Ctrl+Alt+J").unwrap();
+    assert_eq!(menu(&mut e), plain);
+    // moved, taken away, given a second chord: the first chord that reaches the command now, or no key
+    for s in [
+        "shortcuts.keys.tool.charge.plus=Ctrl+Alt+P",
+        "shortcuts.keys.element.N=Ctrl+Alt+N N",
+        "shortcuts.keys.sprout.O=",
+        "shortcuts.keys.repeat=G Ctrl+Alt+G",
+    ] {
+        e.set(s).unwrap();
+    }
+    let moved = menu(&mut e);
+    assert_eq!(key(&moved, "atom.chg.plus"), json!("Ctrl+Alt+P"));
+    assert_eq!(
+        key(&moved, "atom.el.N"),
+        json!("N"),
+        "its default chord is still the first"
+    );
+    assert_eq!(
+        key(&moved, "hot.sprout.O"),
+        Value::Null,
+        "a command without a key shows none"
+    );
+    assert_eq!(key(&moved, "hot.repeat"), json!("G"));
+    // what is no key of the map stays as written, and nothing else of the menu changes
+    for id in [
+        "edit.copy",
+        "edit.cut",
+        "edit.delete",
+        "atom.chg.minus",
+        "hot.sprout.N",
+    ] {
+        assert_eq!(key(&moved, id), key(&plain, id), "{id}");
+    }
+    let strip = |m: &Value| {
+        let mut t = m.to_string();
+        for k in [
+            "\"key\":\"Ctrl+Alt+P\",",
+            "\"key\":\"+\",",
+            "\"key\":\"Alt+O\",",
+        ] {
+            t = t.replace(k, "");
+        }
+        t
+    };
+    assert_eq!(strip(&moved), strip(&plain));
+    // the help: each row says the chords that reach its command now
+    let rows = |text: String| -> Vec<Value> { serde_json::from_str(&text).unwrap() };
+    let row = |v: &[Value], target: &str, k: &str, alt: bool| {
+        (v.iter())
+            .find(|r| {
+                r["target"] == target && r["key"] == k && r["alt"] == alt && r["shift"] == false
+            })
+            .cloned()
+            .unwrap()
+    };
+    let help = rows(mzdraw::hotkeys::help_json());
+    assert_eq!(row(&help, "atom", "o", true)["keys"], json!(["Alt+O"]));
+    assert_eq!(row(&help, "atom", "=", false)["keys"], json!(["Equal"]));
+    assert_eq!(row(&help, "bond", "1", false)["keys"], json!(["1"]));
+    let now = rows(mzdraw::hotkeys::help_json_with(&e.shortcuts));
+    assert_eq!(row(&now, "atom", "o", true)["keys"], json!([]));
+    assert_eq!(row(&now, "bond", "1", false)["keys"], json!(["1"]));
+    e.set("shortcuts.keys.tool.bond.1=1 Ctrl+Alt+B").unwrap();
+    let now = rows(mzdraw::hotkeys::help_json_with(&e.shortcuts));
+    assert_eq!(
+        row(&now, "bond", "1", false)["keys"],
+        json!(["1", "Ctrl+Alt+B"])
+    );
+    // apart from `keys`, the rows are the rows of the table
+    for (a, b) in help.iter().zip(&now) {
+        let (mut a, mut b) = (a.clone(), b.clone());
+        a.as_object_mut().unwrap().remove("keys");
+        b.as_object_mut().unwrap().remove("keys");
+        assert_eq!(a, b);
+    }
+}

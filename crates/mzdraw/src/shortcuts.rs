@@ -469,6 +469,43 @@ impl Shortcuts {
         }
     }
 
+    /// The chords that reach, now, the command whose default chord is the text `key` (`Shift+W`, `1`, `+`, `Alt+O`: as the menus
+    /// and the help write a key). `None` when `key` is the default chord of no command (`Del`, `Ctrl+C`: not a key of the map),
+    /// and when the map says nothing about that command: the text then stands as it is written.
+    pub fn moved(&self, key: &str) -> Option<Vec<String>> {
+        if self.map.is_empty() {
+            return None;
+        }
+        let (k, m) = parse_chord(key)?;
+        let cmd = default_of(&k, m)?;
+        let now = self.chords(cmd);
+        let defaults = Shortcuts::default().chords(cmd);
+        (now != defaults).then_some(now)
+    }
+
+    /// Rewrites the `key` of every item of a menu (and of its `children`) that the map moved: the first chord that reaches the
+    /// command now, or no `key` at all when the command has none. Items whose key the map does not touch stay byte for byte.
+    pub fn relabel(&self, items: &mut [Value]) {
+        if self.map.is_empty() {
+            return;
+        }
+        for item in items {
+            let moved = item
+                .get("key")
+                .and_then(Value::as_str)
+                .and_then(|k| self.moved(k));
+            if let (Some(now), Some(o)) = (moved, item.as_object_mut()) {
+                match now.first() {
+                    Some(chord) => o.insert("key".into(), Value::from(chord.as_str())),
+                    None => o.remove("key"),
+                };
+            }
+            if let Some(kids) = item.get_mut("children").and_then(Value::as_array_mut) {
+                self.relabel(kids);
+            }
+        }
+    }
+
     /// The list for the page and the help: `{"single_keys":bool,"reserved":[chord],"commands":[{"id","default":[chord],"keys":[chord]}]}`,
     /// the commands in the order of the table; `keys` are the chords that reach the command now.
     pub fn json(&self) -> String {
