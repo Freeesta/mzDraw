@@ -667,7 +667,7 @@ function hotkeyHelp() {
   const table = $("d2-hotkeys");
   table.replaceChildren(...JSON.parse(ed.hotkeys()).map((/** @type {any} */ h) => {
     const tr = document.createElement("tr"), k = document.createElement("kbd");
-    k.textContent = (h.alt ? t("draw2.hot.alt") : "") + (h.shift ? t("draw2.hot.shift") : "") + h.key.toUpperCase();
+    k.textContent = h.moved ?? (h.alt ? t("draw2.hot.alt") : "") + (h.shift ? t("draw2.hot.shift") : "") + h.key.toUpperCase();   // a key the settings moved: the module's text
     for (const [i, x] of [k, t("draw2.hot.target." + h.target + (h.target === "atom" && !h.focus ? "Hover" : "")), t("draw2.hot." + h.cmd, h)].entries()) {
       const td = document.createElement(i === 0 ? "th" : "td"); td.append(x); tr.append(td);
     }
@@ -868,7 +868,7 @@ async function styles() {
     const style = JSON.parse(ed.style()).style;
     sel.value = style.preset; if (sel.selectedIndex < 0) sel.selectedIndex = 0;
     for (const [key, input] of Object.entries(inputs)) { input.value = key in words ? ed.choice(key) : String(style[key]); input.removeAttribute("aria-invalid"); }
-    box_sync(); prefsSync(); applyTheme(ed, beforeTheme);
+    box_sync(); prefsSync(); hotkeyHelp(); applyTheme(ed, beforeTheme);
   };
   /** one change asked of the module; a refusal is said in words, the field is marked and nothing changes */
   const ask = (/** @type {() => number} */ change, /** @type {string} */ said, /** @type {Element | null} */ field) => {
@@ -943,7 +943,7 @@ function preferences() {
   const note = () => $("d2-prefs-note");
   prefsSync = buildPrefs($("d2-fly-prefs"), { ed, t, close: () => { open("prefs", false); /** @type {HTMLElement} */ (document.querySelector('[data-testid="d2-prefs"]')).focus(); },
     change: (/** @type {() => number} */ fn, /** @type {string} */ said, /** @type {Element | null} */ field) => {
-      try { after(fn() | CHANGED); prefsSync(); applyTheme(ed, beforeTheme); restyle(); keep(); note().textContent = said; $("d2-live").textContent = said; }
+      try { after(fn() | CHANGED); prefsSync(); hotkeyHelp(); applyTheme(ed, beforeTheme); restyle(); keep(); note().textContent = said; $("d2-live").textContent = said; }
       catch (e) { note().textContent = I.err(JSON.parse(String(e))).message; field?.setAttribute("aria-invalid", "true"); }
     } });
   prefsSync(); applyTheme(ed, beforeTheme);

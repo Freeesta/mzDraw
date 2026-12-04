@@ -24,7 +24,7 @@
 
 **Not built.**
 - The key handling still matches on the default keys after the lookup: the table is the one list of commands and chords, and the lookup turns a moved chord into its default, but the `match` of `Editor::key` and the table of hover keys are not rewritten as a dispatch by command id. This keeps today's behaviour byte for byte and stays off the files other slices are changing.
-- The help table of the page ("Drawing with the keyboard") still shows the default keys, not the moved ones (the context menus show the moved keys since `docs/built/shortcuts-shown.md`, which also gives the help its data).
+- (Built since, `docs/built/shortcuts-shown.md`: the context menus and the help table of the page show the moved keys.) The tooltips of the buttons still name the default keys.
 - The keys of the interface (Enter, Escape, Tab, Delete, Backspace, the arrows, Home, PageUp, PageDown, Space, F2, F10, the Menu key), Alt+arrows and Alt+[ ] (nudge, turn), and [ ] of a patch under review cannot be moved or turned off.
 - From a palette button or a handle: the document-level key handler of the page (`web/mzdraw.js`) forwards a key from there only when it is the literal backslash, so a chord the map gives to `palettes.hide` works with the focus on the canvas and not from a palette (the slice that moves that handler into Rust will read the chords of the command, `Shortcuts::chords`).
 - While the chain tool is active, a digit key is not looked up, with or without Alt or Shift (the digits are the count of the chain): a chord moved onto a digit, or a digit chord of `chain.N` or of a ring, does there what it did before the map.
