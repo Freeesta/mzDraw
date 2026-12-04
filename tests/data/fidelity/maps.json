@@ -1,8 +1,8 @@
 {
  "format": "fidelity-maps/1",
- "date": "2026-11-21",
+ "date": "2026-12-04",
  "programs": {
-  "rdkit": "2026.09.2"
+  "rdkit": "2026.09.3"
  },
  "hash": "fnv1a-64 of the RXN text our writer gives, the product name and slug masked",
  "success": "20/20",
@@ -608,7 +608,7 @@
   },
   {
    "reaction": "[CH3:1][CH2:2][NH2:3].[CH3:4][C:5](=[O:6])[Cl:7]>>[CH3:1][CH2:2][NH:3][C:5](=[O:6])[CH3:4].[Cl:7]",
-   "hash": "3fbc870db392efe1",
+   "hash": "2a2065566c290085",
    "rdkit_rxn": [
     [
      [
