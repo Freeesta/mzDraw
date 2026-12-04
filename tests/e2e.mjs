@@ -6700,6 +6700,17 @@ try {
       await press("=", "Digit0", { shiftKey: true }); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms.length === 3");   // Italian: Shift+0 types =
       eq(await pg.evaluate("JSON.parse(window.MZDRAW.save('mzdraw')).atoms.some(a => a.el === 'O')"), true);
     });
+    await step("a character typed with AltGr on a digit key is the character, not the digit key: the page sends the AltGr state, Rust decides; over a bond, superscript two on the key of 2 and [ on the key of 8 (German) set no order, with AltGr alone (Firefox, Linux) or with Ctrl and Alt too; the plain 2 still does", async () => {
+      await draw();
+      const press = (key, code, mods = {}) => pg.evaluate(([key, code, mods]) => document.getElementById("d2-canvas").dispatchEvent(new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true, ...mods })), [key, code, mods]);
+      const log = () => pg.evaluate("window.MZDRAW.save('log')");
+      await pg.mouse.move(...await bondPx(), { steps: 3 }); await pg.focus("#d2-canvas");
+      const before = await log();
+      await press("\u00b2", "Digit2", { modifierAltGraph: true }); eq(await log(), before);                                  // German: AltGr+2, as Firefox and Linux say it
+      await press("[", "Digit8", { modifierAltGraph: true }); eq(await log(), before);
+      await press("\u00b3", "Digit3", { modifierAltGraph: true, ctrlKey: true, altKey: true }); eq(await log(), before);     // with the Ctrl and Alt another browser adds
+      await press("2", "Digit2"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).bonds[0].o === 2");
+    });
     await step("hover keys by keyboard focus: the walked bond takes 2 and W, the focused atom takes Shift+6, Alt+M, Alt+Shift+F; a key that changes nothing or loses something says so; E still picks the erase tool", async () => {
       await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "select");
       await pg.mouse.move(5, 5); await pg.focus("#d2-canvas");
