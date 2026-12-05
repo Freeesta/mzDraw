@@ -703,8 +703,9 @@ function events() {
   cv.addEventListener("pointercancel", e => { after(send(3, e)); });       // taken away by the system: nothing is committed
   // the pointer is off the canvas: the module forgets what was under it; only the highlight can change, so only a repaint follows
   cv.addEventListener("pointerleave", e => { if (send(4, e) & REPAINT) paint(); });
-  // no menu of the browser on the canvas or on our menu: the event is cancelled and nothing else is decided here
-  cv.addEventListener("contextmenu", e => e.preventDefault());
+  // no menu of the browser on the canvas or on our menu: the event is cancelled and forwarded as phase 5, and nothing is decided
+  // here (the module answers it only for the secondary click of a Mac, Control with the main button, which no button tells apart)
+  cv.addEventListener("contextmenu", e => { e.preventDefault(); const p = /** @type {PointerEvent} */ (e), f = send(5, p); if (f) { after(f); ask(f, p); } });
   cv.addEventListener("wheel", e => { e.preventDefault(); const [x, y] = at(e); after(ed.wheel(x, y, e.deltaY, e.deltaMode, e.deltaX)); }, { passive: false });
   // the text being edited has its own focus (a field that takes no look, for input methods and the keyboards of phones): its keys go to the module like the canvas's
   const key = (/** @type {KeyboardEvent} */ e) => {
