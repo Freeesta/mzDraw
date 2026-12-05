@@ -847,6 +847,34 @@ try {
       for (let i = 0; i < 7; i++) await p.mouse.wheel(0, 100);
       await p.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
       assert(await hits(cx - 20, cy), "the wheel back");
+      // a trackpad: one swipe is many small wheel events; seventy of 10 pixels are those seven notches, not seventy of them
+      const raf = () => p.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+      await p.mouse.move(cx + 20, cy);
+      for (let i = 0; i < 70; i++) await p.mouse.wheel(0, -10);
+      await raf();
+      assert(await hits(cx + 20 - 40 * page.zoom.wheel ** 7, cy), "a trackpad swipe zooms by its distance");
+      // a sideways swipe has no vertical movement: the view moves sideways by as far as the swipe went and does not zoom
+      // (slice wheel-sideways: before it the view stayed where it was), and the swipe back brings it back
+      await p.mouse.move(cx + 20, cy);
+      for (let i = 0; i < 5; i++) await p.mouse.wheel(-30, 0);
+      await raf();
+      assert(await hits(cx + 170 - 40 * page.zoom.wheel ** 7, cy), "a sideways swipe moved the left atom 150 pixels to the right");
+      assert(await hits(cx + 170, cy), "and the right atom with it: the zoom is the same");
+      assert(!await hits(cx + 20 - 40 * page.zoom.wheel ** 7, cy), "nothing is left where the atom was");
+      await p.mouse.move(cx - 90, cy + 40);
+      for (let i = 0; i < 5; i++) await p.mouse.wheel(30, 0);
+      await raf();
+      assert(await hits(cx + 20 - 40 * page.zoom.wheel ** 7, cy), "the sideways swipe back");
+      await p.mouse.move(cx + 20, cy);
+      for (let i = 0; i < 70; i++) await p.mouse.wheel(0, 10);
+      await raf();
+      assert(await hits(cx - 20, cy), "the swipe back");
+      // a browser that counts the wheel in lines sends 3 lines a notch (deltaMode 1): the page forwards the mode, seven such events are the seven notches
+      const lines = dy => p.evaluate(([x, y, dy]) => { for (let i = 0; i < 7; i++) document.getElementById("d2-canvas").dispatchEvent(new WheelEvent("wheel", { deltaY: dy, deltaMode: 1, clientX: x, clientY: y, bubbles: true, cancelable: true })); }, [cx + 20, cy, dy]);
+      await lines(-3); await raf();
+      assert(await hits(cx + 20 - 40 * page.zoom.wheel ** 7, cy), "seven notches counted in lines");
+      await lines(3); await raf();
+      assert(await hits(cx - 20, cy), "and back");
       // a finger on Zoom in, five times; a pen on Fit
       const mid = async sel => { await reveal(p, sel); const b = await p.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
       for (let i = 0; i < 5; i++) { const [x, y] = await mid('[data-testid="d2-zoom-in"]'); await p.touchscreen.tap(x, y); }
@@ -934,6 +962,12 @@ try {
       await typed("9", "Digit9", { shiftKey: true }); await allHidden(false);        // AZERTY: the digit is typed with Shift
       await typed("\u00e7", "KeyC"); eq(await hidden(), false);                      // the same letter from a letter key is no chord
       await p.evaluate(() => { for (const c of ["Alt+H", "9", "Backslash"]) window.MZDRAW.set(`shortcuts.map.${c}=default`); });
+      // the backslash typed with AltGr (German, French and Spanish keyboards; Windows reports AltGr as Ctrl with Alt) is the plain
+      // backslash, from the button and on the canvas; Ctrl with Alt on the key of the backslash itself is a chord and hides nothing
+      const altgr = { ctrlKey: true, altKey: true };
+      await typed("\\", "Minus", altgr); await allHidden(true);
+      await p.evaluate(mods => document.getElementById("d2-canvas").dispatchEvent(new KeyboardEvent("keydown", { key: "\\", code: "Digit8", bubbles: true, cancelable: true, ...mods })), altgr); await allHidden(false);
+      await typed("\\", "Backslash", altgr); eq(await hidden(), false);
       eq(JSON.stringify(JSON.parse(await p.evaluate("window.MZDRAW.page()")).global_keys), JSON.stringify(["Backslash"]));
       // from a button of a palette the module takes it: every palette is hidden
       await reveal(p, UNDO); await p.focus(UNDO); await p.keyboard.press("\\"); await until(p, "JSON.parse(window.MZDRAW.palettes(innerWidth, innerHeight, '')).all_hidden === true");
@@ -2990,6 +3024,34 @@ try {
     } finally { await t.ctx.close(); }
   });
 
+  await step("style palette: no row is wider than the palette: with Your own values open (by mouse, by keyboard, by a finger and by a pen) no side palette scrolls sideways, and a list brought into view leaves the names of the rows in view", async () => {
+    const MORE = "#d2-style-more", SUMMARY = MORE + " > summary";
+    // the side palettes whose content is wider than they are (each would scroll sideways)
+    const sideways = p => p.evaluate(() => [...document.querySelectorAll(".pal.side > details")].filter(d => d.scrollWidth > d.clientWidth).map(d => /** @type {HTMLElement} */ (d.parentElement).dataset.pal));
+    // the widest list of the palette brought into view: how far the palette went sideways to show it, and whether the list ends inside the palette
+    const lens = p => p.evaluate(() => { const e = /** @type {HTMLElement} */ (document.getElementById("d2-style-display.lens")), d = /** @type {HTMLElement} */ (e.closest(".pal.side > details")); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(), box = d.getBoundingClientRect(); return [d.scrollLeft, r.right <= box.left + d.clientLeft + d.clientWidth + 0.5 && r.width > 40]; });
+    const open = p => until(p, `document.querySelector("${MORE}").open`), shut = p => until(p, `!document.querySelector("${MORE}").open`);
+    const holds = async (p, how) => { eq(await sideways(p), [], how); eq(await lens(p), [0, true], how); };
+    const mouse = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+    try {
+      const p = mouse.pg;
+      eq(await sideways(p), [], "as the page opens");
+      await p.click(SUMMARY); await open(p); await holds(p, "mouse");
+      await shotEl(p, '.pal.side[data-pal="style"]', "style-palette-no-sideways-scroll");
+      await p.click(SUMMARY); await shut(p);
+      await p.focus(SUMMARY); await p.keyboard.press("Enter"); await open(p); await holds(p, "keyboard");
+    } finally { await mouse.ctx.close(); }
+    const touch = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, hasTouch: true });
+    try {
+      const p = touch.pg, mid = async () => { await p.locator(SUMMARY).scrollIntoViewIfNeeded(); const b = await p.locator(SUMMARY).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+      await p.touchscreen.tap(...await mid()); await open(p); await holds(p, "touch");
+      await p.touchscreen.tap(...await mid()); await shut(p);
+      const [x, y] = await mid(), cdp = await touch.ctx.newCDPSession(p);
+      const pen = (type, buttons) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+      await pen("mouseMoved", 0); await pen("mousePressed", 1); await pen("mouseReleased", 0);
+      await open(p); await holds(p, "pen");
+    } finally { await touch.ctx.close(); }
+  });
   await step("style: the pathway fields hold their defaults, are set by touch and by keyboard, and a value out of bounds is refused with its key", async () => {
     const t = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, hasTouch: true });
     try {
@@ -3379,6 +3441,37 @@ try {
     await pg.keyboard.press("Escape");
   });
 
+  await step("context menu, the secondary click of a Mac: Control with the main button, then the menu event of the system, opens the menu and uses no tool; without Control, with a finger, with a pen and from the keyboard that event opens nothing of its own", async () => {
+    // a Mac sends Control + click as a press of the main button with Control held and then asks for its menu (`contextmenu`); this
+    // machine sends no such event for that press, so the step sends it between the press and the release, as a Mac does
+    const asks = (x, y, more = {}) => pg.evaluate(`document.getElementById("d2-canvas").dispatchEvent(new PointerEvent("contextmenu", ${JSON.stringify({ clientX: x, clientY: y, cancelable: true, bubbles: true, ...more })}))`);
+    const { atom } = await firstLine(pg);
+    for (const name of ["atom:N", "select"]) {
+      await tool(pg, name); const before = await doc();
+      await pg.keyboard.down("Control"); await pg.mouse.move(...atom); await pg.mouse.down();
+      eq(await asks(...atom, { ctrlKey: true }), false);                 // cancelled: no menu of the browser
+      await shown(pg); eq((await menuNow(pg)).target, "atom");
+      await pg.mouse.up(); await pg.keyboard.up("Control");
+      await shown(pg); eq(await doc(), before);                          // the release used no tool and left the menu open
+      await pg.keyboard.press("Escape"); await shown(pg, false);
+    }
+    // without Control the press is a press: the event of the system opens nothing and the tool acts at the release
+    await tool(pg, "atom:N"); const before = await doc();
+    await pg.mouse.move(...atom); await pg.mouse.down(); await asks(...atom); await pg.mouse.up();
+    await shown(pg, false); assert((await doc()) !== before, "the tool acted"); await pg.keyboard.press("Control+z"); eq(await doc(), before);
+    await tool(pg, "select");
+    // a finger and a pen: their short press with that event in it opens nothing (their long press asks by itself)
+    for (const pointerType of ["touch", "pen"]) {
+      const ev = type => pg.evaluate(`document.getElementById("d2-canvas").dispatchEvent(new PointerEvent("${type}", ${JSON.stringify({ clientX: atom[0], clientY: atom[1], pointerId: 7, pointerType, isPrimary: true, ctrlKey: true, buttons: type === "pointerdown" ? 1 : 0, cancelable: true, bubbles: true })}))`);
+      await ev("pointerdown"); await asks(...atom, { pointerType, pointerId: 7, ctrlKey: true }); await ev("pointerup");
+      await shown(pg, false); eq(await doc(), before);
+    }
+    // the keyboard: Shift+F10 asks through its key; the menu event that the browser sends with it adds nothing
+    await pg.focus("#d2-canvas"); await pg.keyboard.press("Shift+F10"); await shown(pg);
+    await pg.keyboard.press("Escape"); await shown(pg, false);
+    await pg.keyboard.press("Escape");                                    // nothing selected for the next step
+  });
+
   await step("context menu, keyboard: the Menu key and Shift+F10 open it on the focused atom, arrows, Home, End and letters walk it, Enter runs, Escape gives the canvas back", async () => {
     await ring(pg, cx, cy); await pg.focus("#d2-canvas");
     await pg.keyboard.press("Home"); await until(pg, `${STATE}.focus === 1`);
@@ -3490,6 +3583,46 @@ try {
 
   ({ ctx, pg, cx, cy } = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, colorScheme: "dark" }));
   await setTheme(pg, "dark");       // the first visit is light whatever the system prefers: this step is the dark one, as a host sets it
+  await step("fields under a finger: where the main pointer is a finger every field has text of 16 px (an iPhone enlarges the page for a smaller one), reached by a tap, by a pen and by the keyboard; with a mouse the fields are as they were; nothing gets wider than its room", async () => {
+    // the text sizes of every field that takes text or shows a choice (a check box has no text)
+    const sizes = p => p.evaluate(() => [...document.querySelectorAll("input, select, textarea")].filter(e => !["checkbox", "radio", "file", "color"].includes(/** @type {HTMLInputElement} */ (e).type)).map(e => parseFloat(getComputedStyle(e).fontSize)));
+    const focused = p => p.evaluate(() => { const e = /** @type {HTMLElement} */ (document.activeElement); return [e.id, parseFloat(getComputedStyle(e).fontSize) >= 16, /** @type {VisualViewport} */ (window.visualViewport).scale]; });
+    const fits = p => p.evaluate(() => [document.documentElement.scrollWidth <= window.innerWidth, [...document.querySelectorAll(".pal.side .field")].filter(f => !f.querySelector("select")).every(f => f.scrollWidth <= f.clientWidth)]);   // (the rows of the lists are held by the step of the Style palette)
+    const FIELDS = "#d2-style-fields input";
+    const mouse = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+    try {
+      const all = await sizes(mouse.pg);
+      assert(all.length > 20 && all.every(s => s < 16), "with a mouse the fields keep their size");
+      eq(await mouse.pg.evaluate(`getComputedStyle(document.querySelector("${FIELDS}")).fontSize`), "14px");
+    } finally { await mouse.ctx.close(); }
+    const touch = await context(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, hasTouch: true });
+    try {
+      const p = touch.pg, ids = await p.evaluate(`[...document.querySelectorAll("${FIELDS}")].slice(0, 3).map(e => e.id)`);
+      const all = await sizes(p);
+      assert(all.length > 20 && all.every(s => s >= 16), `a field under 16 px: ${Math.min(...all)}`);
+      eq(await fits(p), [true, true]);
+      const mid = async id => { const l = p.locator(`[id="${id}"]`); await l.scrollIntoViewIfNeeded(); const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+      // a finger: Your own values opened, then its first field
+      { const l = p.locator("#d2-style-more > summary"); await l.scrollIntoViewIfNeeded(); const b = await l.boundingBox(); await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await until(p, 'document.querySelector("#d2-style-more").open'); }
+      await p.touchscreen.tap(...await mid(ids[0])); eq(await focused(p), [ids[0], true, 1]);
+      // the keyboard: the next field
+      await p.keyboard.press("Tab"); eq(await focused(p), [ids[1], true, 1]);
+      // a pen
+      const [x, y] = await mid(ids[2]), cdp = await touch.ctx.newCDPSession(p);
+      const pen = (type, buttons) => cdp.send("Input.dispatchMouseEvent", { type, x, y, pointerType: "pen", button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+      await pen("mouseMoved", 0); await pen("mousePressed", 1); await pen("mouseReleased", 0);
+      eq(await focused(p), [ids[2], true, 1]);
+      await shotEl(p, '.pal.side[data-pal="style"]', "ios-no-focus-zoom");
+    } finally { await touch.ctx.close(); }
+    // a phone: the same, and the page is not wider than the window
+    const phone = await context(browser, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    try {
+      const all = await sizes(phone.pg);
+      assert(all.length > 20 && all.every(s => s >= 16), `a field under 16 px on a phone: ${Math.min(...all)}`);
+      eq((await fits(phone.pg))[0], true);
+    } finally { await phone.ctx.close(); }
+  });
+
   await step("context menu, dark: the colours come from the page's variables", async () => {
     await ring(pg, cx, cy);
     const { atom } = await firstLine(pg);
@@ -5720,6 +5853,41 @@ try {
     }
     const rows = tp9Gold["tptable-csv"].trim().split("\n"); eq([rows.length, rows[0].split(",").length], [14, 16]);
   });
+  await step("TP table as JSON is read back: the file saved from the Save list by the mouse is opened again with the file button, put in the Add field by keyboard and opened by a tap; each time the table is the golden again and the page says a table was read", async () => {
+    const table = async how => {
+      await until(pg, `${STATE}.atoms > 0`);
+      eq(await pg.evaluate("window.MZDRAW.save('tptable')"), tp9Gold.tptable, how + ": the JSON of the table is the golden again");
+      eq(await pg.evaluate("window.MZDRAW.save('tptable-csv')"), tp9Gold["tptable-csv"], how + ": and so is the CSV");
+      assert((await pg.innerText("#d2-note")).includes(await pg.evaluate("I18N.t('draw2.import.tpTableIgnored', { n: 7 })")), how + ": the page says the computed columns were not read: " + await pg.innerText("#d2-note"));
+    };
+    // mouse: the JSON entry of the Save list, then the file button with that file
+    await reveal(pg, "#d2-ex-tptable");
+    const [dl] = await Promise.all([pg.waitForEvent("download"), pg.click("#d2-ex-tptable")]);
+    const file = readFileSync(await dl.path(), "utf8"); eq(file, tp9Gold.tptable);
+    await tool(pg, "clear"); await want(pg, { atoms: 0 });
+    await reveal(pg, '[data-testid="d2-open"]');
+    let [chooser] = await Promise.all([pg.waitForEvent("filechooser"), pg.click('[data-testid="d2-open"]')]);
+    await chooser.setFiles({ name: dl.suggestedFilename(), mimeType: "application/json", buffer: Buffer.from(file) });
+    await table("mouse");
+    await tool(pg, "undo"); await want(pg, { atoms: 0 });  // one undo step
+    await tool(pg, "redo"); await until(pg, `${STATE}.atoms > 0`);
+    // keyboard: the text of the file in the Add field, Enter on Add
+    await tool(pg, "clear"); await want(pg, { atoms: 0 });
+    await pg.fill("#d2-text", file); await pg.focus("#d2-add"); await pg.keyboard.press("Enter");
+    await table("keyboard");
+    // touch: the file button tapped
+    await tool(pg, "clear"); await want(pg, { atoms: 0 });
+    await reveal(pg, '[data-testid="d2-open"]');
+    const ob = await pg.locator('[data-testid="d2-open"]').boundingBox();
+    [chooser] = await Promise.all([pg.waitForEvent("filechooser"), pg.touchscreen.tap(ob.x + ob.width / 2, ob.y + ob.height / 2)]);
+    await chooser.setFiles({ name: "drawing.tptable.json", mimeType: "application/json", buffer: Buffer.from(file) });
+    await table("touch");
+    // a table that names a column it does not have is refused in words and adds nothing
+    await tool(pg, "clear"); await want(pg, { atoms: 0 });
+    await pg.fill("#d2-text", JSON.stringify({ format: "tptable/1", columns: ["tp_id", "smiles", "colour"], rows: [] })); await pg.click("#d2-add");
+    await until(pg, "document.querySelector('#d2-note').textContent.length > 0");
+    eq(await pg.innerText("#d2-note"), await pg.evaluate("I18N.t('error.draw2.tpHeader')")); eq((await state(pg)).atoms, 0);
+  });
   // tp-reaction-type: the reaction of an edge of a model stands before the label of its arrow and is the last column of the TP table; the downloads are the
   // goldens of tests/data/log/tp-reaction.json (masses of the engine of the bridge), by keyboard, by touch and by a pen
   await step("reaction type: a model whose edges name their reaction is added by keyboard, the arrows say it; the TP table (CSV by keyboard and by a tap, JSON by a pen) has it as its last column and is the golden; the check reads it", async () => {
@@ -6271,6 +6439,34 @@ try {
   });
 
 
+  await step("a phone (412x839, finger): the page, the menu a finger opens and the list of a tool group are cut to the height in view (dvh), and stand inside it", async () => {
+    const t = await context(browser, { viewport: { width: 412, height: 839 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const { pg, cx, cy } = t;
+    try {
+      const cdp = await t.ctx.newCDPSession(pg);
+      const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
+      assert(await pg.evaluate("CSS.supports('height', '100dvh')"), "this browser knows dvh");
+      // what the stylesheet says the height of a rule is (the last declaration wins): the height in view, not the largest the page can have
+      const said = (sel, prop) => pg.evaluate(([sel, prop]) => {
+        let v = "";
+        const walk = rules => { for (const r of rules) { if (r.cssRules && !r.selectorText) walk(r.cssRules); else if (r.selectorText === sel && r.style[prop]) v = r.style[prop]; } };
+        for (const sheet of document.styleSheets) walk(sheet.cssRules);
+        return v;
+      }, [sel, prop]);
+      eq(await said("#d2-stage", "height"), "100dvh");
+      for (const sel of [".ctx", "#d2-flys .fly", ".pal.side"]) { const v = await said(sel, "maxHeight"); assert(/\ddvh/.test(v) && !/\dvh/.test(v), `${sel} is cut to the height in view: ${v}`); }
+      // the stage (the module's layout places it between the palettes) ends inside the window in view
+      eq(await pg.evaluate("(r => r.top >= 0 && r.bottom <= innerHeight)(document.getElementById('d2-stage').getBoundingClientRect())"), true);
+      // the menu a finger opens on an atom, with its longest group unfolded, ends inside the window
+      await pg.touchscreen.tap(cx, cy); await want(pg, { atoms: 2, bonds: 1 });
+      await touch("touchStart", [[1, cx, cy]]); await hold(pg, 700); await touch("touchEnd", []);
+      await until(pg, "!document.getElementById('d2-menu').hidden");
+      await pg.locator('[data-testid="d2-ctx-hot.add"]').scrollIntoViewIfNeeded(); await pg.tap('[data-testid="d2-ctx-hot.add"]');
+      await until(pg, "document.querySelector('[data-testid=\"d2-ctx-hot.add\"]').getAttribute('aria-expanded') === 'true'");
+      eq(await pg.evaluate("(r => r.top >= 0 && r.bottom <= innerHeight)(document.querySelector('#d2-menu .ctx').getBoundingClientRect())"), true);
+      await pg.keyboard.press("Escape"); await until(pg, "document.getElementById('d2-menu').hidden");
+    } finally { await t.ctx.close(); }
+  });
   await step("calculated values by touch and by pen: on a tablet a tap on an atom with the select tool gives the values of the selection, a pen press on a style checkbox changes the adducts, and the panel follows", async () => {
     const t = await context(browser, { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
     try {
@@ -6586,6 +6782,17 @@ try {
       await pg.keyboard.press("Control+z"); await want(pg, { atoms: 2, bonds: 1 });
       await press("=", "Digit0", { shiftKey: true }); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).atoms.length === 3");   // Italian: Shift+0 types =
       eq(await pg.evaluate("JSON.parse(window.MZDRAW.save('mzdraw')).atoms.some(a => a.el === 'O')"), true);
+    });
+    await step("a character typed with AltGr on a digit key is the character, not the digit key: the page sends the AltGr state, Rust decides; over a bond, superscript two on the key of 2 and [ on the key of 8 (German) set no order, with AltGr alone (Firefox, Linux) or with Ctrl and Alt too; the plain 2 still does", async () => {
+      await draw();
+      const press = (key, code, mods = {}) => pg.evaluate(([key, code, mods]) => document.getElementById("d2-canvas").dispatchEvent(new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true, ...mods })), [key, code, mods]);
+      const log = () => pg.evaluate("window.MZDRAW.save('log')");
+      await pg.mouse.move(...await bondPx(), { steps: 3 }); await pg.focus("#d2-canvas");
+      const before = await log();
+      await press("\u00b2", "Digit2", { modifierAltGraph: true }); eq(await log(), before);                                  // German: AltGr+2, as Firefox and Linux say it
+      await press("[", "Digit8", { modifierAltGraph: true }); eq(await log(), before);
+      await press("\u00b3", "Digit3", { modifierAltGraph: true, ctrlKey: true, altKey: true }); eq(await log(), before);     // with the Ctrl and Alt another browser adds
+      await press("2", "Digit2"); await until(pg, "JSON.parse(window.MZDRAW.save('mzdraw')).bonds[0].o === 2");
     });
     await step("hover keys by keyboard focus: the walked bond takes 2 and W, the focused atom takes Shift+6, Alt+M, Alt+Shift+F; a key that changes nothing or loses something says so; E still picks the erase tool", async () => {
       await tool(pg, "clear"); await want(pg, { atoms: 0 }); await tool(pg, "select");

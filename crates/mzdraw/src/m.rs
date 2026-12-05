@@ -17,6 +17,11 @@ pub fn atan2(y: f64, x: f64) -> f64 {
     libm::atan2(y, x)
 }
 
+/// `x` to the power `y` (`libm`: the same bits everywhere; `pow(x, 1.0)` is `x` and `pow(x, -1.0)` is `1.0 / x`, exactly).
+pub fn pow(x: f64, y: f64) -> f64 {
+    libm::pow(x, y)
+}
+
 pub fn hypot(x: f64, y: f64) -> f64 {
     (x * x + y * y).sqrt()
 }

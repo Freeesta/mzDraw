@@ -114,7 +114,8 @@ done <<< "$mv_list"
 sed -i "s/\"$old_slug/\"$slug/g" Cargo.lock
 cargo update --workspace --offline >/dev/null 2>&1 || { echo "rename: cargo update --workspace --offline failed (run cargo fetch --locked first): Cargo.lock is not in order" >&2; exit 1; }
 cargo fmt >/dev/null 2>&1 || { echo "rename: cargo fmt failed: the sources are not formatted" >&2; exit 1; }
-# 4. a golden file that holds a file written under the name as base64 (a PDF: `JVBERi0` is `%PDF-`) cannot be rewritten as text: it is
+# 4. a golden file that holds a file written under the name as base64 (a PDF: `JVBERi0` is `%PDF-`; a PNG: `iVBORw0KGgo` is its
+# signature) cannot be rewritten as text: it is
 # recorded again by the existing bless of the replay test, which also puts the keys in order (the key of the document is sorted by its
 # new name). Any other change of a golden (a value that differs) was left wrong by the rename: that is an error, never accepted.
 if [ "${RENAME_DRY:-0}" != 1 ] && [ -d tests/data/log ] && command -v cargo >/dev/null 2>&1; then
@@ -123,9 +124,9 @@ if [ "${RENAME_DRY:-0}" != 1 ] && [ -d tests/data/log ] && command -v cargo >/de
   for f in tests/data/log/*.json; do
     b=$(basename "$f")
     if ! cmp -s "$f" "$keep/$b"; then
-      # a golden without a PDF may only change the order of its keys (the key of the document is sorted by its new name)
-      grep -q JVBERi0 "$keep/$b" || python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])) == json.load(open(sys.argv[2])) else 1)' "$keep/$b" "$f" \
-        || { echo "rename: re-recording changed the content of $b, which holds no PDF: the rename left it wrong" >&2; exit 1; }
+      # a golden without a PDF or a PNG may only change the order of its keys (the key of the document is sorted by its new name)
+      grep -qE 'JVBERi0|iVBORw0KGgo' "$keep/$b" || python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])) == json.load(open(sys.argv[2])) else 1)' "$keep/$b" "$f" \
+        || { echo "rename: re-recording changed the content of $b, which holds no PDF and no PNG: the rename left it wrong" >&2; exit 1; }
       echo "re-recorded $f"
     fi
   done

@@ -511,6 +511,22 @@ pub(crate) fn assemble_unit(
     Ok(d)
 }
 
+/// The hydrogen counts a file states atom by atom (`counts`: the index of the atom in file order and its count of implicit
+/// hydrogens) put on the drawing read from it: a count is kept on its atom only where the valence rules would show another number
+/// (as `Document::from_mol` keeps one), so a file that states what the rules give anyway reads as before. An atom drawn as a label
+/// has none.
+pub(crate) fn settle_hydrogens(d: &mut Document, counts: &[(usize, u8)]) {
+    let shown = d.all_hydrogens();
+    for (i, h) in counts {
+        if let (Some(a), Some(s)) = (d.atoms.get_mut(*i), shown.get(*i))
+            && a.lab.is_empty()
+            && *s != u32::from(*h)
+        {
+            a.h = Some(*h);
+        }
+    }
+}
+
 /// `assemble`, with the enhanced-stereo groups the file gives atom by atom (`groups`: the index of the atom in `atoms` and its
 /// group, `abs`, `andN` or `orN`): put on the atoms and settled as every reader does (`io::settle_read_groups`: only on a
 /// stereocentre of the drawing, a group that loses an atom said, the numbers compacted).
@@ -675,9 +691,13 @@ impl Document {
     /// of the structure (V2000; V3000 above 999 atoms), then its data (the data of its atoms in pool order) as `>  <name>`
     /// fields, then its annotation if it has one (`ann::FIELDS`: the level, the identifier and the evidence of the current
     /// entry, and the whole annotation as one line of JSON), then `$$$$`. Arrows, plus signs and texts have no place in an SDF.
-    /// The same drawing gives the same bytes.
+    /// The same drawing gives the same bytes. A canvas without atoms gives one record without atoms and not a text of no bytes,
+    /// which no reader could take for an SDF.
     pub fn to_sdf(&self) -> String {
         let mut out = String::new();
+        if self.atoms.is_empty() {
+            return format!("{}\n$$$$\n", self.to_molfile().trim_end_matches('\n'));
+        }
         for ids in crate::layout::pieces(self) {
             let piece = self.part(&ids);
             out += piece.to_molfile().trim_end_matches('\n');

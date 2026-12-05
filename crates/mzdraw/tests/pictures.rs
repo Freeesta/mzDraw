@@ -90,8 +90,13 @@ fn the_svg_carries_its_document() {
     assert_eq!(other.doc().to_json(), e.doc().to_json());
     other.undo();
     assert!(other.doc().is_empty());
-    // an empty drawing carries nothing; an SVG of another program is refused in words; a damaged document says so
-    assert!(!Editor::default().save("svg").unwrap().contains("metadata"));
+    // an empty drawing carries its empty document, so the file opens again; an SVG of another program is refused in words; a
+    // damaged document says so
+    let empty = Editor::default().save("svg").unwrap();
+    assert_eq!(
+        import(&empty).unwrap().0.to_json(),
+        Document::default().to_json()
+    );
     assert_eq!(
         import("<svg xmlns=\"http://www.w3.org/2000/svg\"><circle r=\"4\"/></svg>").unwrap_err(),
         "error.draw2.svgPlain"

@@ -42,6 +42,8 @@ struct Read {
     /// Abbreviations of the table found as labels: atom index and label.
     groups: Vec<(usize, String)>,
     far: (f64, usize, bool),
+    /// The count of hydrogens a node of an element states (`NumHydrogens`): atom index and count.
+    hydrogens: Vec<(usize, u8)>,
     other: usize,
     /// The font table (id, family name) of the file.
     fonts: std::collections::HashMap<String, String>,
@@ -264,6 +266,9 @@ impl Read {
                         props += &format!(" {name}={v}");
                     }
                 }
+                if let Some(h) = int("NumHydrogens").and_then(|h| u8::try_from(h).ok()) {
+                    self.hydrogens.push((index, h));
+                }
                 // no element: carbon
                 let z = int("Element").unwrap_or(6);
                 (SYMBOLS
@@ -403,6 +408,7 @@ pub(crate) fn from_tree(
             a.lab = lab;
         }
     }
+    crate::formats::settle_hydrogens(&mut d, &r.hydrogens);
     // the colours: the atoms are in file order; the bonds only when the reader kept every one of them (it may refuse some)
     let table = std::mem::take(&mut r.table);
     let hex = |c: &Option<usize>| c.and_then(|i| table.get(i)).cloned().unwrap_or_default();
@@ -630,6 +636,9 @@ impl Document {
             let z = mzlab_mol::atomic_number(&a.el).unwrap_or(6);
             if z != 6 {
                 out += &format!(" Element=\"{z}\" NumHydrogens=\"{}\"", a.h);
+            } else if self.atoms.get(i).is_some_and(|d| d.h.is_some()) {
+                // a carbon whose count was set by hand says it; the others leave it to the valence rules, as before
+                out += &format!(" NumHydrogens=\"{}\"", a.h);
             }
             // the molfile codes of a radical are the ones of CDXML: 2 one unpaired electron, 3 two
             for (name, v) in [

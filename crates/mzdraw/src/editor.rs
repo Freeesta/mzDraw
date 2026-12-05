@@ -36,6 +36,10 @@ pub const SHIFT: u32 = 1;
 pub const CTRL: u32 = 2;
 /// Bit 4 of a pointer event is the eraser end of a pen; bit 8 is Alt (Option) on a key.
 pub const ALT: u32 = 8;
+/// AltGr on a key (bit 64, `getModifierState("AltGraph")` of the browser): the level of a layout that types `[`, `{`, `@` or the euro
+/// sign. Browsers disagree on what else they say with it (Ctrl and Alt together on Windows in some, neither in others and on Linux),
+/// so `shortcuts::key_name` reads this bit and gives the typed character with none of the three.
+pub const ALTGR: u32 = 64;
 /// The secondary button of a mouse (right) or the barrel button of a pen: the context menu, not the tool.
 pub const SECONDARY: u32 = 16;
 /// The middle button of a mouse: it pans the view, with the secondary one when it is dragged.
@@ -1071,6 +1075,9 @@ impl Editor {
         if crate::pathmodel::looks_like(text) {
             return self.import_model(text);
         }
+        if crate::tptable::looks_like_json(text) {
+            return self.import_list(&crate::tptable::json_as_csv(text)?);
+        }
         if crate::tp_list::looks_like(text) {
             return self.import_list(text);
         }
@@ -1158,6 +1165,9 @@ impl Editor {
         if let Ok(text) = std::str::from_utf8(bytes) {
             if crate::pathmodel::looks_like(text) {
                 return self.import_model(text);
+            }
+            if crate::tptable::looks_like_json(text) {
+                return self.import_list(&crate::tptable::json_as_csv(text)?);
             }
             if crate::tp_list::looks_like(text) {
                 return self.import_list(text);

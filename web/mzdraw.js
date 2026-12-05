@@ -658,8 +658,9 @@ function field(kind) {
   return out;
 }
 
-// bit 8: Alt (Option); bit 4: the eraser end or eraser button of a pen (button 5, buttons bit 32)
-const mods = (/** @type {MouseEvent | KeyboardEvent} */ e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey || e.metaKey ? 2 : 0) | (e.altKey ? 8 : 0) | (e.button === 2 || ("buttons" in e && e.buttons & 2) ? 16 : 0) | (e.button === 1 || ("buttons" in e && e.buttons & 4) ? 32 : 0) | ("buttons" in e && (e.buttons & 32 || e.button === 5) ? 4 : 0);
+// bit 8: Alt (Option); bit 4: the eraser end or eraser button of a pen (button 5, buttons bit 32); bit 64: AltGr on a key, as the
+// browser says it (the module reads what a character typed with it stands for: browsers differ in what else they report held)
+const mods = (/** @type {MouseEvent | KeyboardEvent} */ e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey || e.metaKey ? 2 : 0) | (e.altKey ? 8 : 0) | (e.button === 2 || ("buttons" in e && e.buttons & 2) ? 16 : 0) | (e.button === 1 || ("buttons" in e && e.buttons & 4) ? 32 : 0) | ("buttons" in e && (e.buttons & 32 || e.button === 5) ? 4 : 0) | ("key" in e && e.getModifierState("AltGraph") ? 64 : 0);
 const kind = (/** @type {PointerEvent} */ e) => (e.pointerType === "pen" ? 1 : e.pointerType === "touch" ? 2 : 0);
 
 /** the table of hover keys, as the module gives it: one row per key (the module returns keys and parameters, the texts are the page's) */
@@ -702,9 +703,10 @@ function events() {
   cv.addEventListener("pointercancel", e => { after(send(3, e)); });       // taken away by the system: nothing is committed
   // the pointer is off the canvas: the module forgets what was under it; only the highlight can change, so only a repaint follows
   cv.addEventListener("pointerleave", e => { if (send(4, e) & REPAINT) paint(); });
-  // no menu of the browser on the canvas or on our menu: the event is cancelled and nothing else is decided here
-  cv.addEventListener("contextmenu", e => e.preventDefault());
-  cv.addEventListener("wheel", e => { e.preventDefault(); const [x, y] = at(e); after(ed.wheel(x, y, e.deltaY)); }, { passive: false });
+  // no menu of the browser on the canvas or on our menu: the event is cancelled and forwarded as phase 5, and nothing is decided
+  // here (the module answers it only for the secondary click of a Mac, Control with the main button, which no button tells apart)
+  cv.addEventListener("contextmenu", e => { e.preventDefault(); const p = /** @type {PointerEvent} */ (e), f = send(5, p); if (f) { after(f); ask(f, p); } });
+  cv.addEventListener("wheel", e => { e.preventDefault(); const [x, y] = at(e); after(ed.wheel(x, y, e.deltaY, e.deltaMode, e.deltaX)); }, { passive: false });
   // the text being edited has its own focus (a field that takes no look, for input methods and the keyboards of phones): its keys go to the module like the canvas's
   const key = (/** @type {KeyboardEvent} */ e) => {
     const f = ed.key(e.key, e.currentTarget === cv ? e.code : "", mods(e), e.timeStamp);   // the module reads the typed key and the physical key; the field that takes the typed text keeps the character typed

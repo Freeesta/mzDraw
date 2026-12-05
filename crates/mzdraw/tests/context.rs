@@ -3,8 +3,10 @@
 
 use mzdraw::context::EMPTY_NOTICE;
 use mzdraw::doc::ObjKind;
-use mzdraw::editor::{ASK, CHANGED, HANDLED, MENU, MIDDLE, MOUSE, PEN, SECONDARY, SHIFT, TOUCH};
-use mzdraw::editor_touch::{DOWN, ERASER, MOVE, UP};
+use mzdraw::editor::{
+    ASK, CHANGED, CTRL, HANDLED, MENU, MIDDLE, MOUSE, PEN, SECONDARY, SHIFT, TOUCH,
+};
+use mzdraw::editor_touch::{ASK_MENU, DOWN, ERASER, MOVE, UP};
 use mzdraw::{Editor, Op};
 use serde_json::Value;
 
@@ -624,6 +626,82 @@ fn a_finger_or_a_pen_held_still_asks_for_the_menu_and_a_mouse_does_not() {
 }
 
 #[test]
+fn control_with_the_main_button_is_the_secondary_click_when_the_system_asks_for_its_menu() {
+    // a Mac: Control + click arrives as a press of the main button with Control held, then the system asks for its menu
+    let (mut e, at) = scenario("atom");
+    e.set_tool("atom:N");
+    let doc = e.doc().to_json();
+    e.pointer_event(DOWN, 1, at.0, at.1, MOUSE, CTRL, 0.0);
+    let f = e.pointer_event(ASK_MENU, 0, at.0, at.1, MOUSE, CTRL, 1.0);
+    assert_eq!(f & (MENU | HANDLED), MENU | HANDLED);
+    // the release that follows uses no tool and asks nothing more
+    let f = e.pointer_event(UP, 1, at.0, at.1, MOUSE, CTRL, 90.0);
+    assert_eq!(f & (MENU | CHANGED), 0);
+    assert_eq!(e.doc().to_json(), doc, "the tool did not act");
+    // asked twice for one press: answered once
+    assert_eq!(
+        e.pointer_event(ASK_MENU, 0, at.0, at.1, MOUSE, CTRL, 95.0),
+        0
+    );
+
+    // the selection is what it was before the press, as after a click of the secondary button
+    let (mut e, at) = scenario("atom");
+    let other = atom_px(&e, 3);
+    e.pointer_event(DOWN, 1, other.0, other.1, MOUSE, 0, 0.0);
+    e.pointer_event(UP, 1, other.0, other.1, MOUSE, 0, 10.0);
+    assert_eq!(e.over.sel_atoms, [3]);
+    e.pointer_event(DOWN, 1, at.0, at.1, MOUSE, CTRL, 100.0);
+    assert_ne!(
+        e.pointer_event(ASK_MENU, 0, at.0, at.1, MOUSE, CTRL, 101.0) & MENU,
+        0
+    );
+    e.pointer_event(UP, 1, at.0, at.1, MOUSE, CTRL, 190.0);
+    assert_eq!(e.over.sel_atoms, [3]);
+
+    // without Control the press stays a press (a system that asks while the main button is down is not a secondary click)
+    let (mut e, at) = scenario("atom");
+    e.set_tool("atom:N");
+    let doc = e.doc().to_json();
+    e.pointer_event(DOWN, 1, at.0, at.1, MOUSE, 0, 0.0);
+    assert_eq!(e.pointer_event(ASK_MENU, 0, at.0, at.1, MOUSE, 0, 1.0), 0);
+    e.pointer_event(UP, 1, at.0, at.1, MOUSE, 0, 90.0);
+    assert_ne!(e.doc().to_json(), doc, "the tool drew");
+
+    // Control + drag is a drag: once the press has moved the question is not answered
+    let (mut e, at) = scenario("atom");
+    e.pointer_event(DOWN, 1, at.0, at.1, MOUSE, CTRL, 0.0);
+    e.pointer_event(MOVE, 1, at.0 + 40.0, at.1, MOUSE, CTRL, 50.0);
+    assert_eq!(
+        e.pointer_event(ASK_MENU, 0, at.0, at.1, MOUSE, CTRL, 60.0),
+        0
+    );
+    e.pointer_event(UP, 1, at.0 + 40.0, at.1, MOUSE, CTRL, 90.0);
+
+    // the secondary button, a finger, a pen, the menu key and no press at all: they ask for the menu themselves, once
+    let (mut e, at) = scenario("atom");
+    assert_eq!(e.pointer_event(ASK_MENU, 0, at.0, at.1, MOUSE, 0, 0.0), 0);
+    e.pointer_event(DOWN, 1, at.0, at.1, MOUSE, SECONDARY | CTRL, 10.0);
+    assert_eq!(
+        e.pointer_event(ASK_MENU, 0, at.0, at.1, MOUSE, SECONDARY, 11.0),
+        0
+    );
+    assert_ne!(e.pointer_event(UP, 1, at.0, at.1, MOUSE, 0, 90.0) & MENU, 0);
+    for kind in [TOUCH, PEN] {
+        e.pointer_event(DOWN, 1, at.0, at.1, kind, CTRL, 1000.0);
+        for asked_as in [MOUSE, kind] {
+            assert_eq!(
+                e.pointer_event(ASK_MENU, 0, at.0, at.1, asked_as, 0, 1600.0),
+                0
+            );
+        }
+        assert_ne!(
+            e.pointer_event(UP, 1, at.0, at.1, kind, 0, 1700.0) & MENU,
+            0
+        );
+    }
+}
+
+#[test]
 fn the_menu_key_and_shift_f10_ask_for_the_menu_at_the_focus() {
     let (mut e, _) = scenario("canvas");
     assert_eq!(e.key("ContextMenu", 0) & (MENU | HANDLED), MENU | HANDLED);
@@ -1083,6 +1161,31 @@ fn a_press_on_the_canvas_while_the_menu_is_open_only_closes_it() {
     e.context_menu_at(500.0, 500.0, PEN);
     let f = e.pointer_event(DOWN, 1, 100.0, 100.0, PEN, SECONDARY, 5000.0);
     assert_eq!(f & MENU, MENU);
+    // the secondary click of a Mac (Control with the main button, then the system asks for its menu) goes through as well: the
+    // press closes the menu, the question asks for the menu of the new point, once, and the tool draws nothing
+    let mut e = drawing();
+    e.set_tool("bond:1");
+    let (doc, steps) = (e.doc().to_json(), e.session.steps());
+    e.context_menu_at(500.0, 500.0, MOUSE);
+    e.pointer_event(DOWN, 1, 100.0, 100.0, MOUSE, CTRL, 5000.0);
+    assert!(!e.context_open());
+    let f = e.pointer_event(ASK_MENU, 0, 100.0, 100.0, MOUSE, CTRL, 5001.0);
+    assert_eq!(f & (MENU | HANDLED), MENU | HANDLED);
+    assert_eq!(
+        e.pointer_event(ASK_MENU, 0, 100.0, 100.0, MOUSE, CTRL, 5002.0),
+        0
+    );
+    let f = e.pointer_event(UP, 1, 100.0, 100.0, MOUSE, CTRL, 5050.0);
+    assert_eq!(f & (MENU | CHANGED), 0);
+    assert_eq!((e.doc().to_json(), e.session.steps()), (doc, steps));
+    // without Control the question is not answered: the press only closed the menu
+    let mut e = drawing();
+    e.context_menu_at(500.0, 500.0, MOUSE);
+    e.pointer_event(DOWN, 1, 100.0, 100.0, MOUSE, 0, 5000.0);
+    assert_eq!(
+        e.pointer_event(ASK_MENU, 0, 100.0, 100.0, MOUSE, 0, 5001.0),
+        0
+    );
     // with no menu open a press is the tool's, as ever
     let mut e = drawing();
     e.set_tool("bond:1");
