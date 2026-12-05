@@ -12,6 +12,10 @@ pub use crate::refusal::ReplayError;
 struct Request {
     /// `diff`: two documents; the answer is the patch from the first to the second and its hunks (`diff::json`). The request stands alone.
     diff: Option<(crate::doc::Document, crate::doc::Document)>,
+    /// `open`: a saved `mzdraw/1` document opened in place of the empty drawing, as the page opens one (`Editor::open`): the same
+    /// bytes, the ids, the counter of the ids and the fields this version does not know included, and nothing in the log. Read
+    /// before `import`, which is added to it.
+    open: Option<String>,
     /// A structure text to start from: `mzdraw/1` JSON, a molfile or a SMILES.
     import: Option<String>,
     /// The bytes of a file to start from, in base64 (RFC 4648, padding optional, blanks ignored): a binary CDX file, or a PNG or a PDF
@@ -23,7 +27,7 @@ struct Request {
     paste: Option<String>,
     canvas: Option<(f64, f64)>,
     /// `view`: the zoom, pan and fit of the page, run after `canvas` and before `paste` and `events`: `[{"zoom": [x, y, factor]},
-    /// {"pan": [dx, dy]}, {"fit": [w, h]}, {"wheel": [x, y, delta]}, {"command": [NAME]}]` (`Editor::zoom`, `pan`, `fit`, `wheel`, `view_command`). The view decides where a pointer event lands in the drawing.
+    /// {"pan": [dx, dy]}, {"fit": [w, h]}, {"wheel": [x, y, delta, side?]}, {"command": [NAME]}, {"canvas": [w, h]}]` (`Editor::zoom`, `pan`, `fit`, `wheel`, `view_command`, `resize_canvas`). The view decides where a pointer event lands in the drawing.
     view: Vec<ViewStep>,
     log: Vec<Op>,
     /// The `op` name of each item of `log` and of `propose`, to name the one a run refuses.
@@ -52,7 +56,8 @@ struct Request {
     /// `id`: echoed in the document (a string or an integer).
     id: Option<serde_json::Value>,
     /// `events`: pointer and key events the page would forward, run after `commands` and before `out`: `["pointer", phase, id, x, y,
-    /// kind, mods, t]` (`Editor::pointer_event`) and `["key", key, mods, t]` (`Editor::key_at`). Their flags are kept for the
+    /// kind, mods, t]` (`Editor::pointer_event`), `["key", key, mods, t]` (`Editor::key_at`) and `["menu", x, y, kind]` (the page
+    /// opening the context menu at a point, `Editor::context_menu_at`). Their flags are kept for the
     /// output `context-state:<w>,<h>`.
     events: Vec<Event>,
     /// `keys`: keys pressed over an object, run after `events` and before `out`, each through `Editor::key_over`: `{"key", "code", "mods",
@@ -74,10 +79,13 @@ enum ViewStep {
     Zoom(f64, f64, f64),
     Pan(f64, f64),
     Fit(f64, f64),
-    /// One notch of the wheel at a point: x, y, delta.
-    Wheel(f64, f64, f64),
+    /// A wheel event at a point: x, y, delta in pixels (100 or more is one notch, less is that part of one) and its part
+    /// sideways in pixels (0 when left out).
+    Wheel(f64, f64, f64, f64),
     /// A view command of the page (`page::VIEW_COMMANDS`).
     Command(&'static str),
+    /// The canvas changes size, as when a tablet is turned (`Editor::resize_canvas`): w, h.
+    Canvas(f64, f64),
 }
 
 /// One entry of the request field `keys`: the key, its modifiers, the pointer (atom: true, else bond) and the focus (atom and origin).
@@ -93,14 +101,17 @@ struct KeyReq {
 enum Event {
     Pointer([f64; 7]),
     Key(String, u32, f64),
+    /// The page opens the context menu at a point, as it does when an event answers the flag MENU: x, y, pointer kind.
+    Menu(f64, f64, u32),
 }
 
 /// The fields of a request. A field outside this list is refused (`error.draw2.requestField`); `engines` belongs to the glue door.
-pub(crate) const FIELDS: [&str; 24] = [
+pub(crate) const FIELDS: [&str; 25] = [
     "keys",
     "propose",
     "accept",
     "diff",
+    "open",
     "import",
     "import_base64",
     "style",
@@ -229,7 +240,8 @@ impl Request {
                 .collect::<Result<_, _>>()?,
             (None, None) => Vec::new(),
         };
-        // `args` belongs to `command`, except for the outputs `sites` (`{"of", "step"}`), `pathway-check` and `tooltip` (`{"text"}`)
+        // `args` belongs to `command`, except for the outputs `sites` (`{"of", "step"}`), `pathway-check`, `tooltip` (`{"text"}`)
+        // and `png` (`{"pixels"}`: the PNG a rasteriser drew from `png-plan`, in base64)
         let out_args = match (v.get("args"), v.get("command")) {
             (Some(a), None) if v.get("out").and_then(|o| o.as_str()) == Some("sites") => {
                 crate::tp::sites_args(a)?;
@@ -241,6 +253,10 @@ impl Request {
             }
             (Some(a), None) if v.get("out").and_then(|o| o.as_str()) == Some("tooltip") => {
                 a["text"].as_str().ok_or(BAD)?;
+                Some(a.clone())
+            }
+            (Some(a), None) if v.get("out").and_then(|o| o.as_str()) == Some("png") => {
+                base64(a["pixels"].as_str().ok_or(BAD)?).ok_or(BAD)?;
                 Some(a.clone())
             }
             (Some(_), None) => return Err(BAD),
@@ -295,6 +311,7 @@ impl Request {
                             num(2)? as u32,
                             num(3)?,
                         )),
+                        (Some("menu"), 4) => Ok(Event::Menu(num(1)?, num(2)?, num(3)? as u32)),
                         _ => Err(BAD),
                     }
                 })
@@ -478,6 +495,7 @@ impl Request {
             dry_run: flag("dry_run")?,
             expect: v.get("expect").map_or(Ok(Vec::new()), read_expect)?,
             id,
+            open: text_of("open")?,
             import: text_of("import")?,
             import_base64,
             paste: text_of("paste")?,
@@ -510,13 +528,18 @@ fn parse_view(l: &serde_json::Value) -> Result<Vec<ViewStep>, ()> {
                     _ => Err(()),
                 },
                 ("pan", [dx, dy]) => Ok(ViewStep::Pan(px(dx)?, px(dy)?)),
-                ("wheel", [x, y, d]) => Ok(ViewStep::Wheel(px(x)?, px(y)?, px(d)?)),
+                ("wheel", [x, y, d]) => Ok(ViewStep::Wheel(px(x)?, px(y)?, px(d)?, 0.0)),
+                ("wheel", [x, y, d, s]) => Ok(ViewStep::Wheel(px(x)?, px(y)?, px(d)?, px(s)?)),
                 ("command", [name]) => (crate::page::VIEW_COMMANDS.into_iter())
                     .find(|c| name.as_str() == Some(c))
                     .map(ViewStep::Command)
                     .ok_or(()),
                 ("fit", [w, h]) => match (px(w)?, px(h)?) {
                     (w, h) if w > 0.0 && h > 0.0 => Ok(ViewStep::Fit(w, h)),
+                    _ => Err(()),
+                },
+                ("canvas", [w, h]) => match (px(w)?, px(h)?) {
+                    (w, h) if w > 0.0 && h > 0.0 => Ok(ViewStep::Canvas(w, h)),
                     _ => Err(()),
                 },
                 _ => Err(()),
@@ -613,6 +636,23 @@ fn produce(
         let (of, step) = crate::tp::sites_args(args.ok_or("error.draw2.request")?)?;
         return crate::tp::sites(e.doc(), of, &step).map(|s| s.json());
     }
+    // `png-plan`: what a rasteriser needs to draw the PNG of the drawing, as the page is told (`png::plan`)
+    if out == "png-plan" {
+        return Ok(e.png_plan().json());
+    }
+    // `png` (with `args` `{"pixels"}`): the PNG a rasteriser drew from `png-plan`, finished as the page finishes its own
+    // (`png::finish`: the document inside, and the resolution), in base64. Without pixels there is nothing to finish: the
+    // request cannot mean it.
+    if out == "png" {
+        let pixels = args
+            .and_then(|a| a["pixels"].as_str())
+            .and_then(base64)
+            .ok_or("error.draw2.request")?;
+        let density = e.png_plan().density;
+        return crate::png::finish(&pixels, e.doc(), density)
+            .map(|png| crate::pdf::base64(&png))
+            .ok_or("error.draw2.pngPlain");
+    }
     // `tooltip` (with `args` `{"text"}`): a tooltip of the page with the keys the settings moved (`Shortcuts::retitle`)
     if out == "tooltip" {
         let text = args.and_then(|a| a["text"].as_str());
@@ -661,7 +701,7 @@ fn produce(
     e.save(out)
 }
 
-/// Runs a request `{"import", "import_base64", "style", "set", "log", "out", "report", "dry_run", "expect", "id"}`; the error is an i18n key and the
+/// Runs a request `{"open", "import", "import_base64", "style", "set", "log", "out", "report", "dry_run", "expect", "id"}`; the error is an i18n key and the
 /// id it is about. Without `report`, `dry_run` and `expect` the answer is the bare output; with one of them it is `draw-result/1`.
 pub fn replay(request: &str) -> Result<String, OpError> {
     replay_at(request, 0).map(|r| r.text).map_err(|e| e.err)
@@ -733,11 +773,17 @@ pub fn replay_carrying(
     };
     // the notes of the import, as the page shows them: the start text, then the file
     let mut notes: Vec<(&'static str, usize)> = Vec::new();
+    if let Some(text) = &r.open {
+        e.open(text).map_err(fail)?;
+    }
+    // each start is a step named as the page names an import, so that the first operation of the log names only its own step
     if let Some(text) = &r.import {
         notes.extend(e.import(text).map_err(fail)?.notes());
+        e.name_steps();
     }
     if let Some(bytes) = &r.import_base64 {
         notes.extend(e.import_bytes(bytes).map_err(fail)?.notes());
+        e.name_steps();
     }
     let imported = crate::outcome::import_notes(notes);
     // a start text or file is an opened drawing: clean, until something is done to it
@@ -834,9 +880,10 @@ pub fn replay_carrying(
         match *step {
             ViewStep::Zoom(x, y, f) => e.zoom(x, y, f),
             ViewStep::Pan(dx, dy) => e.pan(dx, dy),
-            ViewStep::Wheel(x, y, d) => e.wheel(x, y, d),
+            ViewStep::Wheel(x, y, d, s) => e.wheel_scroll(x, y, d, s, 0),
             ViewStep::Command(n) => e.view_command(n).unwrap_or(0),
             ViewStep::Fit(w, h) => e.fit(w, h),
+            ViewStep::Canvas(w, h) => e.resize_canvas(w, h),
         };
     }
     if let Some(text) = &r.paste {
@@ -852,6 +899,10 @@ pub fn replay_carrying(
                 e.pointer_event(phase as u32, id as u32, x, y, kind as u32, mods as u32, t)
             }
             Event::Key(key, mods, t) => e.key_at(key, *mods, *t),
+            Event::Menu(x, y, kind) => {
+                e.context_menu_at(*x, *y, *kind);
+                0
+            }
         })
         .collect();
     let mut flags = flags;
@@ -999,6 +1050,9 @@ pub fn replay_carrying(
             })
             .collect()
     });
+    // what the last `core:align` found (not after a run that stopped: the numbers would be those of an earlier command, or none)
+    let core = (failed.is_none() && r.commands.iter().any(|c| c.0 == "core:align"))
+        .then_some(e.core_found);
     let mut outcome = Outcome {
         id: r
             .id
@@ -1020,6 +1074,7 @@ pub fn replay_carrying(
             .iter()
             .any(|c| c.0 == "grid")
             .then(|| e.grid_left.clone()),
+        core,
         expect,
     };
     if outcome.ok() {

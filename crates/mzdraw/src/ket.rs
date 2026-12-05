@@ -297,6 +297,8 @@ pub(crate) fn from_ket(v: &Value, info: &mut Imported) -> Result<Document, &'sta
     // the enhanced-stereo group each atom carries (`stereoLabel`): no group is assumed for an atom without one, whatever else the
     // file says (E20); a label that is no group is counted, by its text, as not kept
     let mut groups: Vec<(usize, String)> = Vec::new();
+    // the counts of implicit hydrogens the file states: atom index and count
+    let mut hydrogens: Vec<(usize, u8)> = Vec::new();
     let mut odd = std::collections::BTreeSet::new();
     let mut far: (f64, usize, bool) = (0.0, 0, false);
     for node in nodes {
@@ -362,6 +364,13 @@ pub(crate) fn from_ket(v: &Value, info: &mut Imported) -> Result<Document, &'sta
                         line += &format!(" {name}={}", int(key));
                     }
                 }
+                // the count of implicit hydrogens the file states for a plain atom
+                if let Some(h) = (a["implicitHCount"].as_u64())
+                    .filter(|_| plain && a["type"].is_null())
+                    .and_then(|h| u8::try_from(h).ok())
+                {
+                    hydrogens.push((atoms.len(), h));
+                }
                 atoms.push(line);
             }
             for b in mol["bonds"].as_array().map_or(&[][..], |b| b) {
@@ -419,7 +428,7 @@ pub(crate) fn from_ket(v: &Value, info: &mut Imported) -> Result<Document, &'sta
         }
     }
     info.stereo_groups += odd.len();
-    crate::formats::assemble_grouped(
+    let mut d = crate::formats::assemble_grouped(
         &atoms,
         &bonds,
         &groups,
@@ -427,5 +436,7 @@ pub(crate) fn from_ket(v: &Value, info: &mut Imported) -> Result<Document, &'sta
         far,
         info,
         "error.draw2.ket",
-    )
+    )?;
+    crate::formats::settle_hydrogens(&mut d, &hydrogens);
+    Ok(d)
 }

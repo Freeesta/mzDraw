@@ -19,8 +19,9 @@ pub const FORMAT: &str = "draw-batch/1";
 /// What a batch does besides answering each line.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Options {
-    /// A request with no start of its own (`import`, `import_base64`) starts from the document the one before it left; a request that
-    /// is refused or is a `dry_run` leaves the document as it was.
+    /// A request with no start of its own (`open`, `import`, `import_base64`) starts from the document the one before it left, opened
+    /// as it is (`open`: the counter of the ids goes on, so an id is never given twice in a batch, as in one session); a request
+    /// that is refused or is a `dry_run` leaves the document as it was.
     pub carry: bool,
     /// Stop after the first request that does not end with 0: its line is written, the lines after it are not read.
     pub stop_on_error: bool,
@@ -39,11 +40,12 @@ pub struct Summary {
 fn with_start(line: &str, doc: &str) -> String {
     match serde_json::from_str::<Value>(line) {
         Ok(Value::Object(mut o))
-            if !o.contains_key("import")
+            if !o.contains_key("open")
+                && !o.contains_key("import")
                 && !o.contains_key("import_base64")
                 && !o.contains_key("diff") =>
         {
-            o.insert("import".into(), Value::from(doc));
+            o.insert("open".into(), Value::from(doc));
             Value::Object(o).to_string()
         }
         _ => line.to_string(),

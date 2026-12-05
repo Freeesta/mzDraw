@@ -1,0 +1,112 @@
+{
+  "batches": [
+    {
+      "exit": 0,
+      "flags": [
+        "--batch",
+        "--carry"
+      ],
+      "input": [
+        "{\"import\": \"CCO\"}",
+        "{\"log\": [{\"op\": \"remove\", \"atoms\": [3]}]}",
+        "{\"log\": [{\"op\": \"atom.add\", \"el\": \"N\", \"x\": 3, \"y\": 0}]}",
+        "{\"out\": \"log\"}"
+      ],
+      "name": "carried: the line after a removal goes on with the counter, as one session would",
+      "out": [
+        "{\"format\":\"draw-batch/1\",\"id\":0,\"index\":0,\"line\":1,\"ok\":true,\"exit\":0,\"out\":\"{\\\"format\\\":\\\"mzdraw/1\\\",\\\"next\\\":6,\\\"atoms\\\":[{\\\"id\\\":1,\\\"el\\\":\\\"C\\\",\\\"x\\\":0.0,\\\"y\\\":0.433},{\\\"id\\\":2,\\\"el\\\":\\\"C\\\",\\\"x\\\":1.0,\\\"y\\\":0.433},{\\\"id\\\":3,\\\"el\\\":\\\"O\\\",\\\"x\\\":1.5,\\\"y\\\":-0.433}],\\\"bonds\\\":[{\\\"id\\\":4,\\\"a\\\":1,\\\"b\\\":2,\\\"o\\\":1},{\\\"id\\\":5,\\\"a\\\":2,\\\"b\\\":3,\\\"o\\\":1}]}\"}",
+        "{\"format\":\"draw-batch/1\",\"id\":1,\"index\":1,\"line\":2,\"ok\":true,\"exit\":0,\"out\":\"{\\\"format\\\":\\\"mzdraw/1\\\",\\\"next\\\":6,\\\"atoms\\\":[{\\\"id\\\":1,\\\"el\\\":\\\"C\\\",\\\"x\\\":0.0,\\\"y\\\":0.433},{\\\"id\\\":2,\\\"el\\\":\\\"C\\\",\\\"x\\\":1.0,\\\"y\\\":0.433}],\\\"bonds\\\":[{\\\"id\\\":4,\\\"a\\\":1,\\\"b\\\":2,\\\"o\\\":1}]}\"}",
+        "{\"format\":\"draw-batch/1\",\"id\":2,\"index\":2,\"line\":3,\"ok\":true,\"exit\":0,\"out\":\"{\\\"format\\\":\\\"mzdraw/1\\\",\\\"next\\\":7,\\\"atoms\\\":[{\\\"id\\\":1,\\\"el\\\":\\\"C\\\",\\\"x\\\":0.0,\\\"y\\\":0.433},{\\\"id\\\":2,\\\"el\\\":\\\"C\\\",\\\"x\\\":1.0,\\\"y\\\":0.433},{\\\"id\\\":6,\\\"el\\\":\\\"N\\\",\\\"x\\\":3.0,\\\"y\\\":0.0}],\\\"bonds\\\":[{\\\"id\\\":4,\\\"a\\\":1,\\\"b\\\":2,\\\"o\\\":1}]}\"}",
+        "{\"format\":\"draw-batch/1\",\"id\":3,\"index\":3,\"line\":4,\"ok\":true,\"exit\":0,\"out\":\"[]\"}"
+      ]
+    },
+    {
+      "exit": 1,
+      "flags": [
+        "--batch",
+        "--carry"
+      ],
+      "input": [
+        "{\"open\": \"{\\\"format\\\":\\\"mzdraw/1\\\",\\\"next\\\":50,\\\"atoms\\\":[{\\\"id\\\":1,\\\"el\\\":\\\"C\\\",\\\"x\\\":0.0,\\\"y\\\":0.0,\\\"later\\\":7},{\\\"id\\\":2,\\\"el\\\":\\\"O\\\",\\\"x\\\":1.0,\\\"y\\\":0.0}],\\\"bonds\\\":[{\\\"id\\\":3,\\\"a\\\":1,\\\"b\\\":2,\\\"o\\\":1}],\\\"future\\\":{\\\"a\\\":1}}\"}",
+        "{\"log\": [{\"op\": \"atom.add\", \"el\": \"N\", \"x\": 3, \"y\": 0}], \"out\": \"log\"}",
+        "{}",
+        "{\"open\": \"CCO\"}"
+      ],
+      "name": "carried: the unknown fields of an opened document go from line to line, and a line that is not a document is refused",
+      "out": [
+        "{\"format\":\"draw-batch/1\",\"id\":0,\"index\":0,\"line\":1,\"ok\":true,\"exit\":0,\"out\":\"{\\\"format\\\":\\\"mzdraw/1\\\",\\\"next\\\":50,\\\"atoms\\\":[{\\\"id\\\":1,\\\"el\\\":\\\"C\\\",\\\"x\\\":0.0,\\\"y\\\":0.0,\\\"later\\\":7},{\\\"id\\\":2,\\\"el\\\":\\\"O\\\",\\\"x\\\":1.0,\\\"y\\\":0.0}],\\\"bonds\\\":[{\\\"id\\\":3,\\\"a\\\":1,\\\"b\\\":2,\\\"o\\\":1}],\\\"future\\\":{\\\"a\\\":1}}\"}",
+        "{\"format\":\"draw-batch/1\",\"id\":1,\"index\":1,\"line\":2,\"ok\":true,\"exit\":0,\"out\":\"[{\\\"op\\\":\\\"atom.add\\\",\\\"id\\\":50,\\\"el\\\":\\\"N\\\",\\\"x\\\":3.0,\\\"y\\\":0.0}]\"}",
+        "{\"format\":\"draw-batch/1\",\"id\":2,\"index\":2,\"line\":3,\"ok\":true,\"exit\":0,\"out\":\"{\\\"format\\\":\\\"mzdraw/1\\\",\\\"next\\\":51,\\\"atoms\\\":[{\\\"id\\\":1,\\\"el\\\":\\\"C\\\",\\\"x\\\":0.0,\\\"y\\\":0.0,\\\"later\\\":7},{\\\"id\\\":2,\\\"el\\\":\\\"O\\\",\\\"x\\\":1.0,\\\"y\\\":0.0},{\\\"id\\\":50,\\\"el\\\":\\\"N\\\",\\\"x\\\":3.0,\\\"y\\\":0.0}],\\\"bonds\\\":[{\\\"id\\\":3,\\\"a\\\":1,\\\"b\\\":2,\\\"o\\\":1}],\\\"future\\\":{\\\"a\\\":1}}\"}",
+        "{\"format\":\"draw-batch/1\",\"id\":3,\"index\":3,\"line\":4,\"ok\":false,\"exit\":1,\"error\":{\"error_key\":\"error.draw2.document\",\"params\":{\"id\":0},\"class\":\"refused\",\"exit\":1}}"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "name": "a saved document opened in place: the same bytes, with its counter and the fields this version does not know",
+      "out": {
+        "cdxml": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE CDXML SYSTEM \"http://www.camsoft.com/xml/cdxml.dtd\">\n<CDXML CreationProgram=\"mzDraw\" BondLength=\"30\">\n<fonttable><font id=\"3\" charset=\"iso-8859-1\" name=\"Arial\"/></fonttable>\n<page>\n<fragment id=\"1\">\n<n id=\"2\" p=\"30.00 30.00\"/>\n<n id=\"3\" p=\"60.00 30.00\" Element=\"8\" NumHydrogens=\"1\"><t><s font=\"3\" size=\"10\" face=\"0\">OH</s></t></n>\n<b id=\"4\" B=\"2\" E=\"3\"/>\n</fragment>\n</page>\n</CDXML>\n",
+        "cml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<cml xmlns=\"http://www.xml-cml.org/schema\" xmlns:convention=\"http://www.xml-cml.org/convention/\" xmlns:mzdraw=\"https://freeesta.github.io/mzDraw/\" convention=\"convention:molecular\">\n<molecule id=\"m1\">\n<atomArray>\n<atom id=\"a1\" elementType=\"C\" x2=\"0.0000\" y2=\"0.0000\"/>\n<atom id=\"a2\" elementType=\"O\" x2=\"1.0000\" y2=\"0.0000\"/>\n</atomArray>\n<bondArray>\n<bond id=\"b1\" atomRefs2=\"a1 a2\" order=\"S\"/>\n</bondArray>\n</molecule>\n</cml>\n",
+        "ket": "{\"root\":{\"nodes\":[{\"$ref\":\"mol0\"}]},\"mol0\":{\"type\":\"molecule\",\"atoms\":[{\"label\":\"C\",\"location\":[0.0,0.0,0]},{\"label\":\"O\",\"location\":[1.0,0.0,0]}],\"bonds\":[{\"type\":1,\"atoms\":[0,1]}]}}",
+        "log": "[]",
+        "molfile": "mzDraw\n  mzLab             2D\n\n  2  1  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.0000    0.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0  0  0  0\nM  END\n",
+        "molfile-v3000": "mzDraw\n  mzLab             2D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 2 1 0 0 0\nM  V30 BEGIN ATOM\nM  V30 1 C 0.000000 0.000000 0.000000 0\nM  V30 2 O 1.000000 0.000000 0.000000 0\nM  V30 END ATOM\nM  V30 BEGIN BOND\nM  V30 1 1 1 2\nM  V30 END BOND\nM  V30 END CTAB\nM  END\n",
+        "mzdraw": "{\"format\":\"mzdraw/1\",\"next\":50,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0,\"later\":7},{\"id\":2,\"el\":\"O\",\"x\":1.0,\"y\":0.0}],\"bonds\":[{\"id\":3,\"a\":1,\"b\":2,\"o\":1}],\"future\":{\"a\":1}}",
+        "sdf": "mzDraw\n  mzLab             2D\n\n  2  1  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.0000    0.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0  0  0  0\nM  END\n$$$$\n",
+        "smiles": "CO",
+        "std": "{\"format\":\"std/1\",\"checks\":[]}",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"98.4pt\" height=\"68.4pt\" viewBox=\"0 0 98.4 68.4\" font-family=\"Arial, Helvetica, sans-serif\" stroke-linecap=\"round\" role=\"img\" aria-labelledby=\"t-ce24328b d-ce24328b\" xml:lang=\"en\">\n<metadata id=\"mzdraw\">{\"format\":\"mzdraw/1\",\"next\":50,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0,\"later\":7},{\"id\":2,\"el\":\"O\",\"x\":1.0,\"y\":0.0}],\"bonds\":[{\"id\":3,\"a\":1,\"b\":2,\"o\":1}],\"future\":{\"a\":1}}</metadata>\n<title id=\"t-ce24328b\">CH4O</title>\n<desc id=\"d-ce24328b\">CH4O.</desc>\n<line x1=\"34.2\" y1=\"34.2\" x2=\"56.76\" y2=\"34.2\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<text x=\"64.2\" y=\"34.2\" font-size=\"12\" fill=\"#c02020\" text-anchor=\"middle\" dominant-baseline=\"central\">O</text>\n<text x=\"68.4\" y=\"34.2\" font-size=\"12\" fill=\"#c02020\" text-anchor=\"start\" dominant-baseline=\"central\">H</text>\n</svg>\n"
+      },
+      "request": {
+        "open": "{\"format\":\"mzdraw/1\",\"next\":50,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0,\"later\":7},{\"id\":2,\"el\":\"O\",\"x\":1.0,\"y\":0.0}],\"bonds\":[{\"id\":3,\"a\":1,\"b\":2,\"o\":1}],\"future\":{\"a\":1}}"
+      }
+    },
+    {
+      "name": "an atom added to an opened document takes the id the counter says, not one given before",
+      "out": {
+        "cdxml": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE CDXML SYSTEM \"http://www.camsoft.com/xml/cdxml.dtd\">\n<CDXML CreationProgram=\"mzDraw\" BondLength=\"30\">\n<fonttable><font id=\"3\" charset=\"iso-8859-1\" name=\"Arial\"/></fonttable>\n<page>\n<fragment id=\"1\">\n<n id=\"2\" p=\"30.00 30.00\"/>\n<n id=\"3\" p=\"60.00 30.00\" Element=\"8\" NumHydrogens=\"1\"><t><s font=\"3\" size=\"10\" face=\"0\">OH</s></t></n>\n<n id=\"4\" p=\"120.00 30.00\" Element=\"7\" NumHydrogens=\"3\"><t><s font=\"3\" size=\"10\" face=\"0\">NH3</s></t></n>\n<b id=\"5\" B=\"2\" E=\"3\"/>\n</fragment>\n</page>\n</CDXML>\n",
+        "cml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<cml xmlns=\"http://www.xml-cml.org/schema\" xmlns:convention=\"http://www.xml-cml.org/convention/\" xmlns:mzdraw=\"https://freeesta.github.io/mzDraw/\" convention=\"convention:molecular\">\n<molecule id=\"m1\">\n<atomArray>\n<atom id=\"a1\" elementType=\"C\" x2=\"0.0000\" y2=\"0.0000\"/>\n<atom id=\"a2\" elementType=\"O\" x2=\"1.0000\" y2=\"0.0000\"/>\n<atom id=\"a3\" elementType=\"N\" x2=\"3.0000\" y2=\"0.0000\"/>\n</atomArray>\n<bondArray>\n<bond id=\"b1\" atomRefs2=\"a1 a2\" order=\"S\"/>\n</bondArray>\n</molecule>\n</cml>\n",
+        "ket": "{\"root\":{\"nodes\":[{\"$ref\":\"mol0\"}]},\"mol0\":{\"type\":\"molecule\",\"atoms\":[{\"label\":\"C\",\"location\":[0.0,0.0,0]},{\"label\":\"O\",\"location\":[1.0,0.0,0]},{\"label\":\"N\",\"location\":[3.0,0.0,0]}],\"bonds\":[{\"type\":1,\"atoms\":[0,1]}]}}",
+        "log": "[{\"op\":\"atom.add\",\"id\":50,\"el\":\"N\",\"x\":3.0,\"y\":0.0}]",
+        "molfile": "mzDraw\n  mzLab             2D\n\n  3  1  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.0000    0.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n    3.0000    0.0000    0.0000 N   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0  0  0  0\nM  END\n",
+        "molfile-v3000": "mzDraw\n  mzLab             2D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 3 1 0 0 0\nM  V30 BEGIN ATOM\nM  V30 1 C 0.000000 0.000000 0.000000 0\nM  V30 2 O 1.000000 0.000000 0.000000 0\nM  V30 3 N 3.000000 0.000000 0.000000 0\nM  V30 END ATOM\nM  V30 BEGIN BOND\nM  V30 1 1 1 2\nM  V30 END BOND\nM  V30 END CTAB\nM  END\n",
+        "mzdraw": "{\"format\":\"mzdraw/1\",\"next\":51,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0,\"later\":7},{\"id\":2,\"el\":\"O\",\"x\":1.0,\"y\":0.0},{\"id\":50,\"el\":\"N\",\"x\":3.0,\"y\":0.0}],\"bonds\":[{\"id\":3,\"a\":1,\"b\":2,\"o\":1}],\"future\":{\"a\":1}}",
+        "sdf": "mzDraw\n  mzLab             2D\n\n  2  1  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.0000    0.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0  0  0  0\nM  END\n$$$$\nmzDraw\n  mzLab             2D\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n    3.0000    0.0000    0.0000 N   0  0  0  0  0  0  0  0  0  0  0  0\nM  END\n$$$$\n",
+        "smiles": "CO.N",
+        "std": "{\"format\":\"std/1\",\"checks\":[]}",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"158.4pt\" height=\"68.4pt\" viewBox=\"0 0 158.4 68.4\" font-family=\"Arial, Helvetica, sans-serif\" stroke-linecap=\"round\" role=\"img\" aria-labelledby=\"t-9cf5172b d-9cf5172b\" xml:lang=\"en\">\n<metadata id=\"mzdraw\">{\"format\":\"mzdraw/1\",\"next\":51,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0,\"later\":7},{\"id\":2,\"el\":\"O\",\"x\":1.0,\"y\":0.0},{\"id\":50,\"el\":\"N\",\"x\":3.0,\"y\":0.0}],\"bonds\":[{\"id\":3,\"a\":1,\"b\":2,\"o\":1}],\"future\":{\"a\":1}}</metadata>\n<title id=\"t-9cf5172b\">CH4O and H3N</title>\n<desc id=\"d-9cf5172b\">CH4O and H3N.</desc>\n<line x1=\"34.2\" y1=\"34.2\" x2=\"56.76\" y2=\"34.2\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<text x=\"64.2\" y=\"34.2\" font-size=\"12\" fill=\"#c02020\" text-anchor=\"middle\" dominant-baseline=\"central\">O</text>\n<text x=\"68.4\" y=\"34.2\" font-size=\"12\" fill=\"#c02020\" text-anchor=\"start\" dominant-baseline=\"central\">H</text>\n<text x=\"124.2\" y=\"34.2\" font-size=\"12\" fill=\"#2040c0\" text-anchor=\"middle\" dominant-baseline=\"central\">N</text>\n<text x=\"128.4\" y=\"34.2\" font-size=\"12\" fill=\"#2040c0\" text-anchor=\"start\" dominant-baseline=\"central\">H</text>\n<text x=\"136.8\" y=\"37.8\" font-size=\"8.4\" fill=\"#2040c0\" text-anchor=\"start\" dominant-baseline=\"central\">3</text>\n</svg>\n"
+      },
+      "request": {
+        "log": [
+          {
+            "el": "N",
+            "op": "atom.add",
+            "x": 3,
+            "y": 0
+          }
+        ],
+        "open": "{\"format\":\"mzdraw/1\",\"next\":50,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0,\"later\":7},{\"id\":2,\"el\":\"O\",\"x\":1.0,\"y\":0.0}],\"bonds\":[{\"id\":3,\"a\":1,\"b\":2,\"o\":1}],\"future\":{\"a\":1}}"
+      }
+    },
+    {
+      "name": "a text added to an opened document takes the ids that follow",
+      "out": {
+        "cdxml": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE CDXML SYSTEM \"http://www.camsoft.com/xml/cdxml.dtd\">\n<CDXML CreationProgram=\"mzDraw\" BondLength=\"30\">\n<fonttable><font id=\"3\" charset=\"iso-8859-1\" name=\"Arial\"/></fonttable>\n<page>\n<fragment id=\"1\">\n<n id=\"2\" p=\"30.00 30.00\"/>\n<n id=\"3\" p=\"60.00 30.00\" Element=\"8\" NumHydrogens=\"1\"><t><s font=\"3\" size=\"10\" face=\"0\">OH</s></t></n>\n<n id=\"4\" p=\"120.00 30.00\"/>\n<n id=\"5\" p=\"150.00 30.00\"/>\n<b id=\"6\" B=\"2\" E=\"3\"/>\n<b id=\"7\" B=\"4\" E=\"5\"/>\n</fragment>\n</page>\n</CDXML>\n",
+        "cml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<cml xmlns=\"http://www.xml-cml.org/schema\" xmlns:convention=\"http://www.xml-cml.org/convention/\" xmlns:mzdraw=\"https://freeesta.github.io/mzDraw/\" convention=\"convention:molecular\">\n<molecule id=\"m1\">\n<atomArray>\n<atom id=\"a1\" elementType=\"C\" x2=\"0.0000\" y2=\"0.0000\"/>\n<atom id=\"a2\" elementType=\"O\" x2=\"1.0000\" y2=\"0.0000\"/>\n<atom id=\"a3\" elementType=\"C\" x2=\"3.0000\" y2=\"0.0000\"/>\n<atom id=\"a4\" elementType=\"C\" x2=\"4.0000\" y2=\"0.0000\"/>\n</atomArray>\n<bondArray>\n<bond id=\"b1\" atomRefs2=\"a1 a2\" order=\"S\"/>\n<bond id=\"b2\" atomRefs2=\"a3 a4\" order=\"S\"/>\n</bondArray>\n</molecule>\n</cml>\n",
+        "ket": "{\"root\":{\"nodes\":[{\"$ref\":\"mol0\"}]},\"mol0\":{\"type\":\"molecule\",\"atoms\":[{\"label\":\"C\",\"location\":[0.0,0.0,0]},{\"label\":\"O\",\"location\":[1.0,0.0,0]},{\"label\":\"C\",\"location\":[3.0,0.0,0]},{\"label\":\"C\",\"location\":[4.0,0.0,0]}],\"bonds\":[{\"type\":1,\"atoms\":[0,1]},{\"type\":1,\"atoms\":[2,3]}]}}",
+        "log": "[{\"op\":\"atom.add\",\"id\":50,\"el\":\"C\",\"x\":3.0,\"y\":0.0},{\"op\":\"atom.add\",\"id\":51,\"el\":\"C\",\"x\":4.0,\"y\":0.0},{\"op\":\"bond.add\",\"id\":52,\"a\":50,\"b\":51,\"o\":1}]",
+        "molfile": "mzDraw\n  mzLab             2D\n\n  4  2  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.0000    0.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n    3.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    4.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0  0  0  0\n  3  4  1  0  0  0  0\nM  END\n",
+        "molfile-v3000": "mzDraw\n  mzLab             2D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 4 2 0 0 0\nM  V30 BEGIN ATOM\nM  V30 1 C 0.000000 0.000000 0.000000 0\nM  V30 2 O 1.000000 0.000000 0.000000 0\nM  V30 3 C 3.000000 0.000000 0.000000 0\nM  V30 4 C 4.000000 0.000000 0.000000 0\nM  V30 END ATOM\nM  V30 BEGIN BOND\nM  V30 1 1 1 2\nM  V30 2 1 3 4\nM  V30 END BOND\nM  V30 END CTAB\nM  END\n",
+        "mzdraw": "{\"format\":\"mzdraw/1\",\"next\":53,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0,\"later\":7},{\"id\":2,\"el\":\"O\",\"x\":1.0,\"y\":0.0},{\"id\":50,\"el\":\"C\",\"x\":3.0,\"y\":0.0},{\"id\":51,\"el\":\"C\",\"x\":4.0,\"y\":0.0}],\"bonds\":[{\"id\":3,\"a\":1,\"b\":2,\"o\":1},{\"id\":52,\"a\":50,\"b\":51,\"o\":1}],\"future\":{\"a\":1}}",
+        "sdf": "mzDraw\n  mzLab             2D\n\n  2  1  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.0000    0.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0  0  0  0\nM  END\n$$$$\nmzDraw\n  mzLab             2D\n\n  2  1  0  0  0  0  0  0  0  0999 V2000\n    3.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    4.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0  0  0  0\nM  END\n$$$$\n",
+        "smiles": "CO.CC",
+        "std": "{\"format\":\"std/1\",\"checks\":[]}",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"188.4pt\" height=\"68.4pt\" viewBox=\"0 0 188.4 68.4\" font-family=\"Arial, Helvetica, sans-serif\" stroke-linecap=\"round\" role=\"img\" aria-labelledby=\"t-f1e61a3a d-f1e61a3a\" xml:lang=\"en\">\n<metadata id=\"mzdraw\">{\"format\":\"mzdraw/1\",\"next\":53,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0,\"later\":7},{\"id\":2,\"el\":\"O\",\"x\":1.0,\"y\":0.0},{\"id\":50,\"el\":\"C\",\"x\":3.0,\"y\":0.0},{\"id\":51,\"el\":\"C\",\"x\":4.0,\"y\":0.0}],\"bonds\":[{\"id\":3,\"a\":1,\"b\":2,\"o\":1},{\"id\":52,\"a\":50,\"b\":51,\"o\":1}],\"future\":{\"a\":1}}</metadata>\n<title id=\"t-f1e61a3a\">CH4O and C2H6</title>\n<desc id=\"d-f1e61a3a\">CH4O and C2H6.</desc>\n<line x1=\"34.2\" y1=\"34.2\" x2=\"56.76\" y2=\"34.2\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"124.2\" y1=\"34.2\" x2=\"154.2\" y2=\"34.2\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<text x=\"64.2\" y=\"34.2\" font-size=\"12\" fill=\"#c02020\" text-anchor=\"middle\" dominant-baseline=\"central\">O</text>\n<text x=\"68.4\" y=\"34.2\" font-size=\"12\" fill=\"#c02020\" text-anchor=\"start\" dominant-baseline=\"central\">H</text>\n</svg>\n"
+      },
+      "request": {
+        "import": "CC",
+        "open": "{\"format\":\"mzdraw/1\",\"next\":50,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0,\"later\":7},{\"id\":2,\"el\":\"O\",\"x\":1.0,\"y\":0.0}],\"bonds\":[{\"id\":3,\"a\":1,\"b\":2,\"o\":1}],\"future\":{\"a\":1}}"
+      }
+    }
+  ]
+}

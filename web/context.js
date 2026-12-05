@@ -8,7 +8,7 @@
 const ASK = 256;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
-/** @param {{ed: any, t: (key: string, params?: any) => string, cv: HTMLCanvasElement, after: (flags: number) => number,
+/** @param {{ed: any, t: (key: string, params?: any) => string, has: (key: string) => boolean, cv: HTMLCanvasElement, after: (flags: number) => number,
  *   say: (text: string) => void, pick: (palette: string, field: string) => void, saveDefault: () => any, copyPng: () => Promise<void>}} h */
 export function contextMenu(h) {
   const { ed, t, cv } = h, host = $("d2-menu");
@@ -16,8 +16,9 @@ export function contextMenu(h) {
   /** where the menu was opened, in the window, and how far from the point it stands @type {{x: number, y: number, off: number} | null} */
   let at = null;
 
-  /** the text of an item: the catalog by its id, else the module's own label @param {{id: string, label: string}} item */
-  const label = item => { const k = `draw2.ctx.${item.id}`, v = t(k); return v && v !== k ? v : item.label; };
+  /** the text of an item: the catalog by its id, else the module's own label (the module alone words the chemical symbols, the adducts
+   * and the numbered stereo groups: the catalog is asked whether it has the line, not for a line it does not hold) @param {{id: string, label: string}} item */
+  const label = item => { const k = `draw2.ctx.${item.id}`; return h.has(k) ? t(k) : item.label; };
 
   /** the buttons that can be reached by the keyboard: enabled, and not inside a group that is folded */
   const reach = () => /** @type {HTMLElement[]} */ ([...host.querySelectorAll("button:not([aria-disabled='true'])")]).filter(b => !b.closest("[hidden]"));
@@ -185,7 +186,9 @@ export function contextMenu(h) {
     }
   });
   // a press anywhere outside the menu, the window losing the focus and the Escape key from elsewhere close it
-  document.addEventListener("pointerdown", e => { if (shown && !host.contains(/** @type {Node} */ (e.target))) close(false); }, true);
+  // a press outside the menu closes it. On the canvas the module does it (the press is the module's: it closes the menu and keeps the
+  // press from the tool, and `sync` then takes the menu away); anywhere else the page does
+  document.addEventListener("pointerdown", e => { if (shown && e.target !== cv && !host.contains(/** @type {Node} */ (e.target))) close(false); }, true);
   addEventListener("blur", () => close(false));
   document.addEventListener("keydown", e => { if (shown && e.key === "Escape" && !host.contains(/** @type {Node} */ (e.target))) close(); }, true);
 

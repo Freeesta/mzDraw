@@ -268,6 +268,12 @@ impl Editor {
         self.ctx.open = None;
     }
 
+    /// Whether a menu is open (built by `context_menu` and not yet run or closed): a press on the canvas then only closes it
+    /// (`Editor::pointer_event`).
+    pub fn context_open(&self) -> bool {
+        self.ctx.open.is_some()
+    }
+
     /// What the page has to do after an item answered `ASK` (see the module text); read once.
     pub fn context_ask(&mut self) -> String {
         std::mem::take(&mut self.ctx.ask)
