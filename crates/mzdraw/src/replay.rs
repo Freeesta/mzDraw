@@ -237,7 +237,8 @@ impl Request {
                 .collect::<Result<_, _>>()?,
             (None, None) => Vec::new(),
         };
-        // `args` belongs to `command`, except for the outputs `sites` (`{"of", "step"}`), `pathway-check` and `tooltip` (`{"text"}`)
+        // `args` belongs to `command`, except for the outputs `sites` (`{"of", "step"}`), `pathway-check`, `tooltip` (`{"text"}`)
+        // and `png` (`{"pixels"}`: the PNG a rasteriser drew from `png-plan`, in base64)
         let out_args = match (v.get("args"), v.get("command")) {
             (Some(a), None) if v.get("out").and_then(|o| o.as_str()) == Some("sites") => {
                 crate::tp::sites_args(a)?;
@@ -249,6 +250,10 @@ impl Request {
             }
             (Some(a), None) if v.get("out").and_then(|o| o.as_str()) == Some("tooltip") => {
                 a["text"].as_str().ok_or(BAD)?;
+                Some(a.clone())
+            }
+            (Some(a), None) if v.get("out").and_then(|o| o.as_str()) == Some("png") => {
+                base64(a["pixels"].as_str().ok_or(BAD)?).ok_or(BAD)?;
                 Some(a.clone())
             }
             (Some(_), None) => return Err(BAD),
@@ -626,6 +631,23 @@ fn produce(
     if out == "sites" {
         let (of, step) = crate::tp::sites_args(args.ok_or("error.draw2.request")?)?;
         return crate::tp::sites(e.doc(), of, &step).map(|s| s.json());
+    }
+    // `png-plan`: what a rasteriser needs to draw the PNG of the drawing, as the page is told (`png::plan`)
+    if out == "png-plan" {
+        return Ok(e.png_plan().json());
+    }
+    // `png` (with `args` `{"pixels"}`): the PNG a rasteriser drew from `png-plan`, finished as the page finishes its own
+    // (`png::finish`: the document inside, and the resolution), in base64. Without pixels there is nothing to finish: the
+    // request cannot mean it.
+    if out == "png" {
+        let pixels = args
+            .and_then(|a| a["pixels"].as_str())
+            .and_then(base64)
+            .ok_or("error.draw2.request")?;
+        let density = e.png_plan().density;
+        return crate::png::finish(&pixels, e.doc(), density)
+            .map(|png| crate::pdf::base64(&png))
+            .ok_or("error.draw2.pngPlain");
     }
     // `tooltip` (with `args` `{"text"}`): a tooltip of the page with the keys the settings moved (`Shortcuts::retitle`)
     if out == "tooltip" {
