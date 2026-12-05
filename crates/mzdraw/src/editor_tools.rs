@@ -11,9 +11,6 @@ use crate::m;
 use crate::ops::Op;
 use std::f64::consts::PI;
 
-/// A press becomes a drag after this many pixels.
-const SLOP: f64 = 4.0;
-
 /// A chain the tool is about to draw (see `chain_plan`).
 struct ChainPlan {
     atom: Option<u32>,
@@ -126,7 +123,7 @@ impl Editor {
             return if same { 0 } else { REPAINT };
         };
         p.now = (px, py);
-        if m::hypot(px - p.start.0, py - p.start.1) > SLOP {
+        if m::hypot(px - p.start.0, py - p.start.1) > Self::slop(p.kind) {
             p.moved = true;
         }
         if !p.moved {
