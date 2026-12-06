@@ -11,7 +11,7 @@ const KEYS: [(&str, &[&str]); 3] = [
     ("style.hash_style", &["wedge", "lines"]),
 ];
 
-/// The SVG of a structure under some settings, through the replay request (the route of `mzlab-cli mol draw`).
+/// The SVG of a structure under some settings, through the replay request (`examples/replay.rs`).
 fn svg(import: &str, log: Value, set: &[&str]) -> String {
     let r = json!({"import": import, "log": log, "set": set, "out": "svg"});
     mzdraw::replay::replay(&r.to_string()).unwrap()
