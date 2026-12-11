@@ -42,7 +42,7 @@ Checked against `main` at `8241b92` (2026-12-01). Prompt files: 109. MERGED 52, 
 | `arch-cd-25-curved-arrows` | Electron-pushing curved arrows anchored to atoms, bonds and lone pairs | MERGED | PR #116, `7534f9f`; built/curved-arrows.md | arch-web-13 (arrow kinds) if merged | - |
 | `arch-cd-26-history-panel` | History panel: every step of the session, jump back to any | MERGED | PR #113, `13101ed`; built/history-panel.md | nothing | - |
 | `arch-std-01-std-report-stereo` | conformance report `std/1`, stereo checks | MERGED | PR #46, `89011cc`; built/std-stereo.md; `conform.rs` | - | - |
-| `arch-std-02-std-report-geometry` | conformance report, geometry and label checks | PARTLY BUILT | `atomClash`, `atomOnBond`, `crossing`, `length` are built (built/std-geom-collisions.md); left: `labelClash`, `std.label.chargeHidden`, the e2e of a drag | - | - |
+| `arch-std-02-std-report-geometry` | conformance report, geometry and label checks | QUEUED | partly built: `atomClash`, `atomOnBond`, `crossing`, `length` are built (built/std-geom-collisions.md); left: `labelClash`, `std.label.chargeHidden`, the e2e of a drag | - | - |
 | `arch-std-03-palette-contrast` | element palettes with tested contrast, dark background | QUEUED | no merged commit or built note names it | - | UI-2 PR 3 (#64, built/tokens.md) is the prerequisite and is not this prompt |
 | `arch-std-04-svg-accessible` | saved SVG with a text alternative | MERGED | PR #40, `fb46a0b`; built/svg-text-alternative.md | - | - |
 | `arch-std-05-drag-free-editing` | move, rotate and select without dragging | MERGED | PR #44, `37369ca`; built/drag-free-editing.md | - | - |
