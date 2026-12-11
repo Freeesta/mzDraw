@@ -617,3 +617,40 @@ fn a_structure_above_the_size_cap_is_refused_before_any_work() {
         json!({"import": chain(5000), "report": true, "commands": [derive(1, "hydroxylation", 1)]});
     assert_eq!(replay(derive_big)["failed"]["key"], "error.draw2.tpSize");
 }
+
+#[test]
+fn hydrolysis_draws_the_two_pieces_apart_and_no_atom_on_another() {
+    // An ester, an amide, an ester in a bigger molecule and a lactone (nothing leaves a ring): after the step no two atoms of the
+    // drawing stand on one spot and no atom lies on a bond (the new OH of the acid used to be drawn on the O of the alcohol).
+    for smiles in [
+        "CC(=O)OC",
+        "CC(=O)N(C)C",
+        "CN(C)c1ccccc1OC(=O)CO",
+        "O=C1CCCCO1",
+        "O=C1CCCN1",
+    ] {
+        let site = sites(smiles, "hydrolysis");
+        assert_eq!(site.len(), 1, "{smiles}");
+        let request = json!({
+            "import": smiles, "commands": [derive(1, "hydrolysis", site[0] as u32)], "out": "std"
+        });
+        let r = replay(request.clone());
+        let keys: Vec<&str> = (r["checks"].as_array().unwrap().iter())
+            .map(|c| c["key"].as_str().unwrap())
+            .collect();
+        for bad in ["std.geom.atomClash", "std.geom.atomOnBond"] {
+            assert!(!keys.contains(&bad), "{smiles}: {keys:?}");
+        }
+        // an open ester or amide gives the parent and two pieces, a ring opens into one piece; the pieces do not touch
+        let mut digest = request;
+        digest["out"] = json!("digest");
+        let d = replay(digest);
+        let ring = smiles.contains('1') && !smiles.contains("c1");
+        assert_eq!(
+            d["pieces"].as_array().unwrap().len(),
+            if ring { 2 } else { 3 },
+            "{smiles}"
+        );
+        assert!(d["clearance"].as_f64().unwrap() > 0.0, "{smiles}: {d}");
+    }
+}

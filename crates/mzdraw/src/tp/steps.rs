@@ -563,6 +563,33 @@ impl<'a> View<'a> {
         (a.x + l * libm::cos(best.1), a.y + l * libm::sin(best.1))
     }
 
+    /// The ids (ascending) of the atoms still joined to the atom `x` once the bond `cut` is gone, or `None` when the other end of
+    /// that bond is among them (the bond is in a ring: cutting it splits nothing).
+    fn leaving(&self, x: usize, cut: usize) -> Option<Vec<u32>> {
+        let (p, q) = self.ends[cut];
+        let other = if p == x { q } else { p };
+        let mut seen = vec![false; self.doc.atoms.len()];
+        let mut stack = vec![x];
+        seen[x] = true;
+        while let Some(i) = stack.pop() {
+            for &(n, b) in &self.adj[i] {
+                if b != cut && !seen[n] {
+                    seen[n] = true;
+                    stack.push(n);
+                }
+            }
+        }
+        if seen[other] {
+            return None;
+        }
+        let mut ids: Vec<u32> = (0..seen.len())
+            .filter(|&i| seen[i])
+            .map(|i| self.id(i))
+            .collect();
+        crate::m::sort(&mut ids);
+        Some(ids)
+    }
+
     /// The operation that moves an explicit hydrogen count of the atom `i` by `d` (nothing for an atom whose hydrogens follow the
     /// valence).
     fn hydrogens(&self, i: usize, d: i32) -> Option<Op> {
@@ -713,18 +740,43 @@ fn hydrolysis(v: &View, b: usize) -> Vec<Op> {
     let Some((c, x)) = v.acyl_bond(b) else {
         return Vec::new();
     };
-    let mut ops = vec![
-        Op::Remove {
-            atoms: Vec::new(),
-            bonds: vec![v.bond(b).id],
-            objects: Vec::new(),
-        },
-        add_atom("O", v.free(c, Some(x))),
-        bond(v.id(c), NEW + 1),
-    ];
+    let mut ops = vec![Op::Remove {
+        atoms: Vec::new(),
+        bonds: vec![v.bond(b).id],
+        objects: Vec::new(),
+    }];
+    // The new O takes the direction of the cut bond, which is where the leaving atom stands. So the piece that leaves is moved
+    // `APART` bond lengths further along that bond first; in a ring (lactone, lactam) nothing leaves, and the new O goes to the
+    // widest free angle of the carbonyl C with the old neighbour still counted.
+    let at = match v.leaving(x, b) {
+        Some(piece) => {
+            let (p, q) = (&v.doc.atoms[c], &v.doc.atoms[x]);
+            let d = crate::m::hypot(q.x - p.x, q.y - p.y);
+            let (ux, uy) = if d > 0.0 {
+                ((q.x - p.x) / d, (q.y - p.y) / d)
+            } else {
+                (1.0, 0.0)
+            };
+            let far = APART * v.length();
+            ops.push(Op::Move {
+                atoms: piece,
+                objects: Vec::new(),
+                dx: ux * far,
+                dy: uy * far,
+            });
+            v.free(c, Some(x))
+        }
+        None => v.free(c, None),
+    };
+    ops.push(add_atom("O", at));
+    ops.push(bond(v.id(c), NEW + 1));
     ops.extend(v.hydrogens(x, 1));
     ops
 }
+
+/// How far (in bond lengths of the structure) hydrolysis moves the piece that leaves, along the cut bond: the acid's new O is one
+/// bond from the carbonyl C, so the two pieces end two bond lengths apart.
+const APART: f64 = 2.0;
 
 /// A new atom labelled `label` bonded to the atom `i`, which loses one hydrogen.
 fn attach(v: &View, i: usize, label: &str) -> Vec<Op> {
