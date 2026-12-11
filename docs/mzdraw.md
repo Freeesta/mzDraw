@@ -71,8 +71,14 @@ A check never blocks and never changes the document. The list is `conform::CHECK
 | `std.stereo.undefined` | info | possible centre with no mark at all (a wavy bond counts as a statement); possible stereo double bond with an end that has nothing drawn on it (a wavy bond counts as a statement; a double bond with substituents drawn is defined by its geometry) |
 | `std.stereo.doubleCollinear` | warn | stereo double bond with a substituent within 10 degrees of its own line |
 | `std.stereo.allene` | warn | allene (C with two double bonds and no other bond) with wedges at its ends that are not exactly two marks, one solid and one hashed, at one end |
+| `std.geom.atomClash` | error | two atoms closer than 0.3 bond length, bonded or not |
+| `std.geom.atomOnBond` | error | an atom within 0.15 bond length of a bond it is not an end of (measured to the segment); not said when the atom already clashes with an end of that bond |
+| `std.geom.crossing` | warn | two bonds without a shared atom that cross (said also when `style.crossing_gap` draws the gap) |
+| `std.geom.length` | info | a bond more than 15 % away from the median bond length of its own structure (a structure of one bond has no finding) |
 
-Out of this slice: the five further stereo checks `fischerCross`, `reentrant`, `ringBond`, `hiddenH`, `relLabel` (follow-up prompt), the geometry checks (`std.geom.*`), export checks, CIP labels, automatic fixes. The older `check/1` of mzLab (valence, and a wedge from a non-stereocentre) stays as it is; the two lists overlap on that one case.
+Out of this slice: the five further stereo checks `fischerCross`, `reentrant`, `ringBond`, `hiddenH`, `relLabel` (follow-up prompt), the label checks (`std.geom.labelClash`, `std.label.*`), export checks, CIP labels, automatic fixes. The older `check/1` of mzLab (valence, and a wedge from a non-stereocentre) stays as it is; the two lists overlap on that one case.
+
+The geometry checks (`crates/mzdraw/src/geomcheck.rs`) are what an agent on the CLI route reads instead of looking at the picture: `"out":"std"` names the atoms and bonds that collide, `"expect":[{"std_absent":["std.geom.atomClash","std.geom.atomOnBond"]}]` turns a collision into a false verdict, and the digest counts them under `std`. Atoms and bonds are put on a grid of one bond length, so the cost is linear for a drawing of ordinary density: 4.5 ms for a lattice of 500 atoms and 140 ms for one of 10,000 (native, release build, one machine, measured once).
 
 ## Keyboard map
 This map is the default of the setting `shortcuts.map` (`docs/built/arch-std-06-shortcut-settings.md`): the shortcuts with a letter, a digit or a sign are commands of one table (`shortcuts.rs`, read with `out: shortcuts`), each can be given other chords or none, and the ones of a single key can be turned off together (`shortcuts.single_keys=false`, WCAG 2.2 SC 2.1.4). The keys of the interface (Enter, Escape, Tab, Delete, the arrows, F2, the Menu key) are fixed.

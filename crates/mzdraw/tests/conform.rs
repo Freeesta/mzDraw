@@ -515,3 +515,269 @@ fn the_report_of_a_random_document_never_panics_and_names_only_ids_that_exist() 
         assert_eq!(rep.to_json(), report(&d).to_json(), "round {round}");
     }
 }
+
+// ---- geometry checks (`std.geom.*`) ----
+
+fn geom(doc: &Document) -> Vec<(&'static str, Vec<u32>, Vec<u32>)> {
+    (report(doc).checks.into_iter())
+        .filter(|f| f.key.starts_with("std.geom."))
+        .map(|f| (f.key, f.atoms, f.bonds))
+        .collect()
+}
+
+#[test]
+fn two_atoms_closer_than_three_tenths_of_a_bond_clash() {
+    // a chain of three atoms and a lone atom beside its end: at 0.29 it clashes, at 0.31 it does not
+    let beside = |d: f64| {
+        draw(
+            &[
+                ("C", 0.0, 0.0),
+                ("C", 1.0, 0.0),
+                ("C", 2.0, 0.0),
+                ("O", 2.0, d),
+            ],
+            &[(1, 2, 1, 0), (2, 3, 1, 0)],
+        )
+    };
+    assert_eq!(
+        geom(&beside(0.29)),
+        [("std.geom.atomClash", vec![3, 4], vec![])]
+    );
+    assert_eq!(geom(&beside(0.31)), []);
+    // two bonded atoms drawn on one spot clash too (and their bond is off length)
+    let stacked = draw(
+        &[("C", 0.0, 0.0), ("C", 1.0, 0.0), ("C", 1.0, 0.0)],
+        &[(1, 2, 1, 0), (2, 3, 1, 0)],
+    );
+    assert!(geom(&stacked).contains(&("std.geom.atomClash", vec![2, 3], vec![])));
+    // the grade is the table's, and the bytes of a finding are the usual ones
+    let r = report(&beside(0.29)).to_json();
+    assert_eq!(
+        r,
+        r#"{"format":"std/1","checks":[{"key":"std.geom.atomClash","grade":"error","atoms":[3,4]}]}"#
+    );
+}
+
+#[test]
+fn an_atom_on_a_bond_it_is_not_part_of_is_found_once() {
+    // an atom above the middle of a bond: 0.14 is on it, 0.16 is not
+    let over = |d: f64| {
+        draw(
+            &[("C", 0.0, 0.0), ("C", 1.0, 0.0), ("N", 0.5, d)],
+            &[(1, 2, 1, 0)],
+        )
+    };
+    assert_eq!(
+        geom(&over(0.14)),
+        [("std.geom.atomOnBond", vec![3], vec![4])]
+    );
+    assert_eq!(geom(&over(0.16)), []);
+    // past the end of the bond the distance is to the end atom, not to the line through the bond
+    let past = draw(
+        &[("C", 0.0, 0.0), ("C", 1.0, 0.0), ("N", 1.5, 0.05)],
+        &[(1, 2, 1, 0)],
+    );
+    assert_eq!(geom(&past), []);
+    // an atom that clashes with an end of the bond is that clash, not a second finding on the bond
+    let end = draw(
+        &[("C", 0.0, 0.0), ("C", 1.0, 0.0), ("N", 0.9, 0.05)],
+        &[(1, 2, 1, 0)],
+    );
+    assert_eq!(geom(&end), [("std.geom.atomClash", vec![2, 3], vec![])]);
+}
+
+#[test]
+fn two_bonds_that_cross_are_found_and_two_that_share_an_atom_are_not() {
+    let cross = draw(
+        &[
+            ("C", -0.5, 0.0),
+            ("C", 0.5, 0.0),
+            ("C", 0.0, -0.5),
+            ("C", 0.0, 0.5),
+        ],
+        &[(1, 2, 1, 0), (3, 4, 1, 0)],
+    );
+    assert_eq!(geom(&cross), [("std.geom.crossing", vec![], vec![5, 6])]);
+    // two chains that meet in one atom, and a bond that stops short of another
+    let meet = draw(
+        &[
+            ("C", -1.0, 0.0),
+            ("C", 0.0, 0.0),
+            ("C", 1.0, 0.0),
+            ("C", 0.0, 1.0),
+            ("C", 0.0, -1.0),
+        ],
+        &[(1, 2, 1, 0), (2, 3, 1, 0), (4, 2, 1, 0), (2, 5, 1, 0)],
+    );
+    assert_eq!(geom(&meet), []);
+    let short = draw(
+        &[
+            ("C", -0.5, 0.0),
+            ("C", 0.5, 0.0),
+            ("C", 0.0, 0.2),
+            ("C", 0.0, 1.2),
+        ],
+        &[(1, 2, 1, 0), (3, 4, 1, 0)],
+    );
+    assert_eq!(geom(&short), []);
+}
+
+#[test]
+fn a_bond_off_the_median_length_of_its_structure_is_a_note() {
+    // a zigzag of five bonds of length 1 and a sixth of length `l`, straight on
+    let chain = |l: f64| {
+        draw(
+            &[
+                ("C", 0.0, 0.0),
+                ("C", 1.0, 0.0),
+                ("C", 1.0, 1.0),
+                ("C", 2.0, 1.0),
+                ("C", 2.0, 2.0),
+                ("C", 3.0, 2.0),
+                ("C", 3.0 + l, 2.0),
+            ],
+            &[
+                (1, 2, 1, 0),
+                (2, 3, 1, 0),
+                (3, 4, 1, 0),
+                (4, 5, 1, 0),
+                (5, 6, 1, 0),
+                (6, 7, 1, 0),
+            ],
+        )
+    };
+    assert_eq!(geom(&chain(1.16)), [("std.geom.length", vec![], vec![13])]);
+    assert_eq!(geom(&chain(1.14)), []);
+    assert_eq!(geom(&chain(0.84)), [("std.geom.length", vec![], vec![13])]);
+    assert_eq!(geom(&chain(0.86)), []);
+    // the median is the structure's own: a second structure drawn at twice the size is not off length
+    let two = draw(
+        &[
+            ("C", 0.0, 0.0),
+            ("C", 1.0, 0.0),
+            ("C", 1.0, 1.0),
+            ("C", 10.0, 0.0),
+            ("C", 12.0, 0.0),
+            ("C", 12.0, 2.0),
+        ],
+        &[(1, 2, 1, 0), (2, 3, 1, 0), (4, 5, 1, 0), (5, 6, 1, 0)],
+    );
+    assert_eq!(geom(&two), []);
+    // a single bond has nothing to be compared with
+    let one = draw(&[("C", 0.0, 0.0), ("C", 5.0, 0.0)], &[(1, 2, 1, 0)]);
+    assert_eq!(geom(&one), []);
+}
+
+#[test]
+fn a_long_bond_across_the_drawing_is_still_compared_with_everything() {
+    // a bond 40 bond lengths long (kept off the grid) crosses a bond far from both its ends and runs over an atom
+    let d = draw(
+        &[
+            ("C", 0.0, 0.0),
+            ("C", 40.0, 0.0),
+            ("C", 20.0, -0.5),
+            ("C", 20.0, 0.5),
+            ("N", 30.0, 0.1),
+        ],
+        &[(1, 2, 1, 0), (3, 4, 1, 0)],
+    );
+    assert_eq!(
+        geom(&d),
+        [
+            ("std.geom.atomOnBond", vec![5], vec![6]),
+            ("std.geom.crossing", vec![], vec![6, 7]),
+        ]
+    );
+}
+
+#[test]
+fn the_geometry_findings_do_not_depend_on_the_order_of_the_lists_or_on_where_the_drawing_is() {
+    let cage = draw(
+        &[
+            ("C", 0.0, 0.0),
+            ("C", 1.0, 0.0),
+            ("C", 1.0, 1.0),
+            ("C", 0.0, 1.0),
+            ("C", 0.5, 0.55),
+            ("O", 0.52, 0.5),
+        ],
+        &[
+            (1, 3, 1, 0),
+            (2, 4, 1, 0),
+            (1, 2, 1, 0),
+            (3, 4, 1, 0),
+            (5, 6, 1, 0),
+        ],
+    );
+    let want = geom(&cage);
+    assert!(want.iter().any(|f| f.0 == "std.geom.atomClash"));
+    assert!(want.iter().any(|f| f.0 == "std.geom.crossing"));
+    let mut turned = cage.clone();
+    turned.atoms.reverse();
+    turned.bonds.reverse();
+    assert_eq!(geom(&turned), want);
+    // moved by whole and by broken amounts, into negative coordinates too: the grid cells change, the findings do not
+    for (dx, dy) in [(-7.3, 4.6), (1000.5, -0.5), (-0.999, -0.001)] {
+        let mut moved = cage.clone();
+        for a in &mut moved.atoms {
+            a.x += dx;
+            a.y += dy;
+        }
+        assert_eq!(geom(&moved), want, "{dx} {dy}");
+    }
+}
+
+#[test]
+fn a_clean_lattice_of_five_hundred_atoms_has_no_geometry_finding() {
+    // 20 x 25 atoms one bond length apart, bonded along the rows and the columns
+    let (w, h) = (20u32, 25u32);
+    let atoms: Vec<(&str, f64, f64)> = (0..w * h)
+        .map(|i| ("C", f64::from(i % w), f64::from(i / w)))
+        .collect();
+    let mut bonds = Vec::new();
+    for i in 0..w * h {
+        if i % w + 1 < w {
+            bonds.push((i + 1, i + 2, 1, 0));
+        }
+        if i / w + 1 < h {
+            bonds.push((i + 1, i + 1 + w, 1, 0));
+        }
+    }
+    let d = draw(&atoms, &bonds);
+    assert_eq!(d.atoms.len(), 500);
+    assert_eq!(geom(&d), []);
+}
+
+#[test]
+fn the_flaw_sheet_laid_out_from_smiles_has_no_clash_and_no_atom_on_a_bond() {
+    // the layout of `mzlab-mol` on the synthetic sheet of the label flaws: a layout regression shows up here as a finding
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data/flaw_sheet.smi");
+    let sheet = std::fs::read_to_string(path).unwrap();
+    let mut counts = std::collections::BTreeMap::new();
+    for smiles in sheet.lines() {
+        let (doc, _) = mzdraw::io::import(smiles).unwrap_or_else(|e| panic!("{smiles}: {e:?}"));
+        for f in geom(&doc) {
+            *counts.entry(f.0).or_insert(0u32) += 1;
+        }
+    }
+    assert_eq!(counts, std::collections::BTreeMap::new(), "{counts:?}");
+}
+
+#[test]
+fn the_replay_door_says_a_clash_and_an_expectation_reads_it() {
+    // two atoms on one spot through the CLI route: the report names them, and `expect std none` is a false verdict
+    let log = serde_json::json!([
+        {"op":"atom.add","id":1,"el":"C","x":0,"y":0},
+        {"op":"atom.add","id":2,"el":"O","x":0.1,"y":0}
+    ]);
+    let request = serde_json::json!({ "log": log, "out": "std" }).to_string();
+    assert_eq!(
+        mzdraw::replay::replay(&request).unwrap(),
+        r#"{"format":"std/1","checks":[{"key":"std.geom.atomClash","grade":"error","atoms":[1,2]}]}"#
+    );
+    let request = serde_json::json!({ "log": log, "out": "mzdraw", "expect": [{"std": "none"}] });
+    let reply = mzdraw::replay::replay_at(&request.to_string(), 0).unwrap();
+    let text = format!("{reply:?}");
+    assert!(text.contains("std.geom.atomClash"), "{text}");
+}

@@ -1,7 +1,8 @@
 //! Drawing checks, the conformance report `std/1` (docs/study/arch-std.md section 4). A check never blocks and never changes the
 //! document: it names a key, a grade and the ids it is about. This slice holds the nine stereo checks (`std.stereo.*`): they read
 //! the wedge marks the way the InChI Technical Manual (software 1.07, section "Stereochemical layer") reads them, because that
-//! is the reading the other programs share.
+//! is the reading the other programs share. The geometry checks (`std.geom.*`: atoms that clash, an atom on a bond, bonds that
+//! cross, a bond off length) are in `geomcheck.rs` and join this report.
 //!
 //! What is a possible stereocentre or stereo double bond is not decided here: it is `Mol::stereo_sites` of `mzlab-mol` on the
 //! record of the drawing (`Document::to_mol`), the same perception the molfile and the SMILES go through. A site on an atom that
@@ -41,7 +42,7 @@ impl Grade {
 
 /// The checks of this slice, in the order of the study: key and grade. The page, the documentation and the tests read this list;
 /// the text of a key is the i18n key `draw2.` + the key (`draw2.std.stereo.notCentre`).
-pub const CHECKS: [(&str, Grade); 17] = [
+pub const CHECKS: [(&str, Grade); 21] = [
     ("std.stereo.wideEndCentre", Grade::Warn),
     ("std.stereo.notCentre", Grade::Warn),
     ("std.stereo.opposite", Grade::Warn),
@@ -53,6 +54,10 @@ pub const CHECKS: [(&str, Grade); 17] = [
     ("std.stereo.allene", Grade::Warn),
     ("std.stereo.hashLines", Grade::Warn),
     ("std.stereo.crossedDouble", Grade::Info),
+    ("std.geom.atomClash", Grade::Error),
+    ("std.geom.atomOnBond", Grade::Error),
+    ("std.geom.crossing", Grade::Warn),
+    ("std.geom.length", Grade::Info),
     ("std.scheme.anchor", Grade::Warn),
     ("std.scheme.gapRaised", Grade::Info),
     ("std.scheme.free", Grade::Info),
@@ -448,6 +453,8 @@ pub fn report_styled(doc: &Document, hash_lines: bool, either_crossed: bool) -> 
         out.push(f);
     }
 
+    out.extend(crate::geomcheck::findings(doc));
+
     sort_findings(&mut out);
     Report { checks: out }
 }
@@ -499,7 +506,7 @@ mod tests {
     fn the_table_has_unique_keys_in_the_stereo_family() {
         for (i, (k, _)) in CHECKS.iter().enumerate() {
             assert!(
-                ["std.stereo.", "std.scheme.", "std.tp."]
+                ["std.stereo.", "std.geom.", "std.scheme.", "std.tp."]
                     .iter()
                     .any(|f| k.starts_with(f)),
                 "{k}"
