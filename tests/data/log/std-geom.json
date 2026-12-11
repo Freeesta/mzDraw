@@ -1,0 +1,275 @@
+{
+  "cases": [
+    {
+      "name": "std-geom: a drawn molfile with two crossing bonds, an atom pair on one spot and atoms on bonds",
+      "out": {
+        "cdxml": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE CDXML SYSTEM \"http://www.camsoft.com/xml/cdxml.dtd\">\n<CDXML CreationProgram=\"mzDraw\" BondLength=\"30\">\n<fonttable><font id=\"3\" charset=\"iso-8859-1\" name=\"Arial\"/></fonttable>\n<page>\n<fragment id=\"1\">\n<n id=\"2\" p=\"30.00 60.00\"/>\n<n id=\"3\" p=\"60.00 30.00\"/>\n<n id=\"4\" p=\"30.00 30.00\"/>\n<n id=\"5\" p=\"60.00 60.00\"/>\n<n id=\"6\" p=\"45.00 45.00\" Element=\"7\" NumHydrogens=\"2\"><t><s font=\"3\" size=\"10\" face=\"0\">NH2</s></t></n>\n<n id=\"7\" p=\"48.00 45.00\" Element=\"8\" NumHydrogens=\"1\"><t><s font=\"3\" size=\"10\" face=\"0\">OH</s></t></n>\n<b id=\"8\" B=\"2\" E=\"3\"/>\n<b id=\"9\" B=\"2\" E=\"4\"/>\n<b id=\"10\" B=\"3\" E=\"5\"/>\n<b id=\"11\" B=\"4\" E=\"5\"/>\n<b id=\"12\" B=\"6\" E=\"7\"/>\n</fragment>\n</page>\n</CDXML>\n",
+        "cml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<cml xmlns=\"http://www.xml-cml.org/schema\" xmlns:convention=\"http://www.xml-cml.org/convention/\" xmlns:mzdraw=\"https://freeesta.github.io/mzDraw/\" convention=\"convention:molecular\">\n<molecule id=\"m1\">\n<atomArray>\n<atom id=\"a1\" elementType=\"C\" x2=\"0.0000\" y2=\"0.0000\"/>\n<atom id=\"a2\" elementType=\"C\" x2=\"1.0000\" y2=\"1.0000\"/>\n<atom id=\"a3\" elementType=\"C\" x2=\"0.0000\" y2=\"1.0000\"/>\n<atom id=\"a4\" elementType=\"C\" x2=\"1.0000\" y2=\"0.0000\"/>\n<atom id=\"a5\" elementType=\"N\" x2=\"0.5000\" y2=\"0.5000\"/>\n<atom id=\"a6\" elementType=\"O\" x2=\"0.6000\" y2=\"0.5000\"/>\n</atomArray>\n<bondArray>\n<bond id=\"b1\" atomRefs2=\"a1 a2\" order=\"S\"/>\n<bond id=\"b2\" atomRefs2=\"a1 a3\" order=\"S\"/>\n<bond id=\"b3\" atomRefs2=\"a2 a4\" order=\"S\"/>\n<bond id=\"b4\" atomRefs2=\"a3 a4\" order=\"S\"/>\n<bond id=\"b5\" atomRefs2=\"a5 a6\" order=\"S\"/>\n</bondArray>\n</molecule>\n</cml>\n",
+        "ket": "{\"root\":{\"nodes\":[{\"$ref\":\"mol0\"}]},\"mol0\":{\"type\":\"molecule\",\"atoms\":[{\"label\":\"C\",\"location\":[0.0,0.0,0]},{\"label\":\"C\",\"location\":[1.0,1.0,0]},{\"label\":\"C\",\"location\":[0.0,1.0,0]},{\"label\":\"C\",\"location\":[1.0,0.0,0]},{\"label\":\"N\",\"location\":[0.5,0.5,0]},{\"label\":\"O\",\"location\":[0.6,0.5,0]}],\"bonds\":[{\"type\":1,\"atoms\":[0,1]},{\"type\":1,\"atoms\":[0,2]},{\"type\":1,\"atoms\":[1,3]},{\"type\":1,\"atoms\":[2,3]},{\"type\":1,\"atoms\":[4,5]}]}}",
+        "log": "[{\"op\":\"atom.add\",\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0},{\"op\":\"atom.add\",\"id\":2,\"el\":\"C\",\"x\":1.0,\"y\":1.0},{\"op\":\"atom.add\",\"id\":3,\"el\":\"C\",\"x\":0.0,\"y\":1.0},{\"op\":\"atom.add\",\"id\":4,\"el\":\"C\",\"x\":1.0,\"y\":0.0},{\"op\":\"atom.add\",\"id\":5,\"el\":\"N\",\"x\":0.5,\"y\":0.5},{\"op\":\"atom.add\",\"id\":6,\"el\":\"O\",\"x\":0.6,\"y\":0.5},{\"op\":\"bond.add\",\"id\":7,\"a\":1,\"b\":2,\"o\":1},{\"op\":\"bond.add\",\"id\":8,\"a\":1,\"b\":3,\"o\":1},{\"op\":\"bond.add\",\"id\":9,\"a\":2,\"b\":4,\"o\":1},{\"op\":\"bond.add\",\"id\":10,\"a\":3,\"b\":4,\"o\":1},{\"op\":\"bond.add\",\"id\":11,\"a\":5,\"b\":6,\"o\":1}]",
+        "molfile": "mzDraw\n  mzLab             2D\n\n  6  5  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.0000    1.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    0.0000    1.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    0.5000    0.5000    0.0000 N   0  0  0  0  0  0  0  0  0  0  0  0\n    0.6000    0.5000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0  0  0  0\n  1  3  1  0  0  0  0\n  2  4  1  0  0  0  0\n  3  4  1  0  0  0  0\n  5  6  1  0  0  0  0\nM  END\n",
+        "molfile-v3000": "mzDraw\n  mzLab             2D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 6 5 0 0 0\nM  V30 BEGIN ATOM\nM  V30 1 C 0.000000 0.000000 0.000000 0\nM  V30 2 C 1.000000 1.000000 0.000000 0\nM  V30 3 C 0.000000 1.000000 0.000000 0\nM  V30 4 C 1.000000 0.000000 0.000000 0\nM  V30 5 N 0.500000 0.500000 0.000000 0\nM  V30 6 O 0.600000 0.500000 0.000000 0\nM  V30 END ATOM\nM  V30 BEGIN BOND\nM  V30 1 1 1 2\nM  V30 2 1 1 3\nM  V30 3 1 2 4\nM  V30 4 1 3 4\nM  V30 5 1 5 6\nM  V30 END BOND\nM  V30 END CTAB\nM  END\n",
+        "mzdraw": "{\"format\":\"mzdraw/1\",\"next\":12,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0},{\"id\":2,\"el\":\"C\",\"x\":1.0,\"y\":1.0},{\"id\":3,\"el\":\"C\",\"x\":0.0,\"y\":1.0},{\"id\":4,\"el\":\"C\",\"x\":1.0,\"y\":0.0},{\"id\":5,\"el\":\"N\",\"x\":0.5,\"y\":0.5},{\"id\":6,\"el\":\"O\",\"x\":0.6,\"y\":0.5}],\"bonds\":[{\"id\":7,\"a\":1,\"b\":2,\"o\":1},{\"id\":8,\"a\":1,\"b\":3,\"o\":1},{\"id\":9,\"a\":2,\"b\":4,\"o\":1},{\"id\":10,\"a\":3,\"b\":4,\"o\":1},{\"id\":11,\"a\":5,\"b\":6,\"o\":1}]}",
+        "sdf": "mzDraw\n  mzLab             2D\n\n  4  4  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.0000    1.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    0.0000    1.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0  0  0  0\n  1  3  1  0  0  0  0\n  2  4  1  0  0  0  0\n  3  4  1  0  0  0  0\nM  END\n$$$$\nmzDraw\n  mzLab             2D\n\n  2  1  0  0  0  0  0  0  0  0999 V2000\n    0.5000    0.5000    0.0000 N   0  0  0  0  0  0  0  0  0  0  0  0\n    0.6000    0.5000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0  0  0  0\nM  END\n$$$$\n",
+        "smiles": "C1CCC1.NO",
+        "std": "{\"format\":\"std/1\",\"checks\":[{\"key\":\"std.geom.atomClash\",\"grade\":\"error\",\"atoms\":[5,6]},{\"key\":\"std.geom.atomOnBond\",\"grade\":\"error\",\"atoms\":[5],\"bonds\":[7]},{\"key\":\"std.geom.atomOnBond\",\"grade\":\"error\",\"atoms\":[5],\"bonds\":[10]},{\"key\":\"std.geom.atomOnBond\",\"grade\":\"error\",\"atoms\":[6],\"bonds\":[7]},{\"key\":\"std.geom.atomOnBond\",\"grade\":\"error\",\"atoms\":[6],\"bonds\":[10]},{\"key\":\"std.geom.crossing\",\"grade\":\"warn\",\"bonds\":[7,10]},{\"key\":\"std.geom.length\",\"grade\":\"info\",\"bonds\":[7]},{\"key\":\"std.geom.length\",\"grade\":\"info\",\"bonds\":[8]},{\"key\":\"std.geom.length\",\"grade\":\"info\",\"bonds\":[9]},{\"key\":\"std.geom.length\",\"grade\":\"info\",\"bonds\":[10]}]}",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"98.4pt\" height=\"98.4pt\" viewBox=\"0 0 98.4 98.4\" font-family=\"Arial, Helvetica, sans-serif\" stroke-linecap=\"round\" role=\"img\" aria-labelledby=\"t-de311266 d-de311266\" xml:lang=\"en\">\n<metadata id=\"mzdraw\">{\"format\":\"mzdraw/1\",\"next\":12,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0},{\"id\":2,\"el\":\"C\",\"x\":1.0,\"y\":1.0},{\"id\":3,\"el\":\"C\",\"x\":0.0,\"y\":1.0},{\"id\":4,\"el\":\"C\",\"x\":1.0,\"y\":0.0},{\"id\":5,\"el\":\"N\",\"x\":0.5,\"y\":0.5},{\"id\":6,\"el\":\"O\",\"x\":0.6,\"y\":0.5}],\"bonds\":[{\"id\":7,\"a\":1,\"b\":2,\"o\":1},{\"id\":8,\"a\":1,\"b\":3,\"o\":1},{\"id\":9,\"a\":2,\"b\":4,\"o\":1},{\"id\":10,\"a\":3,\"b\":4,\"o\":1},{\"id\":11,\"a\":5,\"b\":6,\"o\":1}]}</metadata>\n<title id=\"t-de311266\">C4H8 and H3NO</title>\n<desc id=\"d-de311266\">C4H8 and H3NO.</desc>\n<line x1=\"34.2\" y1=\"64.2\" x2=\"64.2\" y2=\"34.2\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"34.2\" y1=\"64.2\" x2=\"34.2\" y2=\"34.2\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"64.2\" y1=\"34.2\" x2=\"64.2\" y2=\"64.2\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"34.2\" y1=\"34.2\" x2=\"64.2\" y2=\"64.2\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"50.4\" y1=\"49.2\" x2=\"51\" y2=\"49.2\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<text x=\"49.2\" y=\"49.2\" font-size=\"12\" fill=\"#2040c0\" text-anchor=\"middle\" dominant-baseline=\"central\">N</text>\n<text x=\"31.9\" y=\"49.2\" font-size=\"12\" fill=\"#2040c0\" text-anchor=\"start\" dominant-baseline=\"central\">H</text>\n<text x=\"40.3\" y=\"52.8\" font-size=\"8.4\" fill=\"#2040c0\" text-anchor=\"start\" dominant-baseline=\"central\">2</text>\n<text x=\"52.2\" y=\"49.2\" font-size=\"12\" fill=\"#c02020\" text-anchor=\"middle\" dominant-baseline=\"central\">O</text>\n<text x=\"56.4\" y=\"49.2\" font-size=\"12\" fill=\"#c02020\" text-anchor=\"start\" dominant-baseline=\"central\">H</text>\n</svg>\n"
+      },
+      "request": {
+        "import": "\n  synthetic\n\n  6  5  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.0000    1.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    0.0000    1.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    0.5000    0.5000    0.0000 N   0  0  0  0  0  0  0  0  0  0  0  0\n    0.6000    0.5000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0\n  3  4  1  0\n  1  3  1  0\n  2  4  1  0\n  5  6  1  0\nM  END\n"
+      }
+    },
+    {
+      "name": "std-geom: a log that puts an atom on a bond and draws one bond half as long again",
+      "out": {
+        "cdxml": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE CDXML SYSTEM \"http://www.camsoft.com/xml/cdxml.dtd\">\n<CDXML CreationProgram=\"mzDraw\" BondLength=\"30\">\n<fonttable><font id=\"3\" charset=\"iso-8859-1\" name=\"Arial\"/></fonttable>\n<page>\n<fragment id=\"1\">\n<n id=\"2\" p=\"30.00 33.00\"/>\n<n id=\"3\" p=\"60.00 33.00\"/>\n<n id=\"4\" p=\"90.00 33.00\"/>\n<n id=\"5\" p=\"45.00 30.00\" Element=\"8\" NumHydrogens=\"2\"><t><s font=\"3\" size=\"10\" face=\"0\">OH2</s></t></n>\n<n id=\"6\" p=\"135.00 33.00\"/>\n<b id=\"7\" B=\"2\" E=\"3\"/>\n<b id=\"8\" B=\"3\" E=\"4\"/>\n<b id=\"9\" B=\"4\" E=\"6\"/>\n</fragment>\n</page>\n</CDXML>\n",
+        "cml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<cml xmlns=\"http://www.xml-cml.org/schema\" xmlns:convention=\"http://www.xml-cml.org/convention/\" xmlns:mzdraw=\"https://freeesta.github.io/mzDraw/\" convention=\"convention:molecular\">\n<molecule id=\"m1\">\n<atomArray>\n<atom id=\"a1\" elementType=\"C\" x2=\"0.0000\" y2=\"0.0000\"/>\n<atom id=\"a2\" elementType=\"C\" x2=\"1.0000\" y2=\"0.0000\"/>\n<atom id=\"a3\" elementType=\"C\" x2=\"2.0000\" y2=\"0.0000\"/>\n<atom id=\"a4\" elementType=\"O\" x2=\"0.5000\" y2=\"0.1000\"/>\n<atom id=\"a5\" elementType=\"C\" x2=\"3.5000\" y2=\"0.0000\"/>\n</atomArray>\n<bondArray>\n<bond id=\"b1\" atomRefs2=\"a1 a2\" order=\"S\"/>\n<bond id=\"b2\" atomRefs2=\"a2 a3\" order=\"S\"/>\n<bond id=\"b3\" atomRefs2=\"a3 a5\" order=\"S\"/>\n</bondArray>\n</molecule>\n</cml>\n",
+        "ket": "{\"root\":{\"nodes\":[{\"$ref\":\"mol0\"}]},\"mol0\":{\"type\":\"molecule\",\"atoms\":[{\"label\":\"C\",\"location\":[0.0,0.0,0]},{\"label\":\"C\",\"location\":[1.0,0.0,0]},{\"label\":\"C\",\"location\":[2.0,0.0,0]},{\"label\":\"O\",\"location\":[0.5,0.1,0]},{\"label\":\"C\",\"location\":[3.5,0.0,0]}],\"bonds\":[{\"type\":1,\"atoms\":[0,1]},{\"type\":1,\"atoms\":[1,2]},{\"type\":1,\"atoms\":[2,4]}]}}",
+        "log": "[{\"op\":\"atom.add\",\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0},{\"op\":\"atom.add\",\"id\":2,\"el\":\"C\",\"x\":1.0,\"y\":0.0},{\"op\":\"atom.add\",\"id\":3,\"el\":\"C\",\"x\":2.0,\"y\":0.0},{\"op\":\"atom.add\",\"id\":4,\"el\":\"O\",\"x\":0.5,\"y\":0.1},{\"op\":\"atom.add\",\"id\":5,\"el\":\"C\",\"x\":3.5,\"y\":0.0},{\"op\":\"bond.add\",\"id\":6,\"a\":1,\"b\":2,\"o\":1},{\"op\":\"bond.add\",\"id\":7,\"a\":2,\"b\":3,\"o\":1},{\"op\":\"bond.add\",\"id\":8,\"a\":3,\"b\":5,\"o\":1}]",
+        "molfile": "mzDraw\n  mzLab             2D\n\n  5  3  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    2.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    0.5000    0.1000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n    3.5000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0  0  0  0\n  2  3  1  0  0  0  0\n  3  5  1  0  0  0  0\nM  END\n",
+        "molfile-v3000": "mzDraw\n  mzLab             2D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 5 3 0 0 0\nM  V30 BEGIN ATOM\nM  V30 1 C 0.000000 0.000000 0.000000 0\nM  V30 2 C 1.000000 0.000000 0.000000 0\nM  V30 3 C 2.000000 0.000000 0.000000 0\nM  V30 4 O 0.500000 0.100000 0.000000 0\nM  V30 5 C 3.500000 0.000000 0.000000 0\nM  V30 END ATOM\nM  V30 BEGIN BOND\nM  V30 1 1 1 2\nM  V30 2 1 2 3\nM  V30 3 1 3 5\nM  V30 END BOND\nM  V30 END CTAB\nM  END\n",
+        "mzdraw": "{\"format\":\"mzdraw/1\",\"next\":9,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0},{\"id\":2,\"el\":\"C\",\"x\":1.0,\"y\":0.0},{\"id\":3,\"el\":\"C\",\"x\":2.0,\"y\":0.0},{\"id\":4,\"el\":\"O\",\"x\":0.5,\"y\":0.1},{\"id\":5,\"el\":\"C\",\"x\":3.5,\"y\":0.0}],\"bonds\":[{\"id\":6,\"a\":1,\"b\":2,\"o\":1},{\"id\":7,\"a\":2,\"b\":3,\"o\":1},{\"id\":8,\"a\":3,\"b\":5,\"o\":1}]}",
+        "sdf": "mzDraw\n  mzLab             2D\n\n  4  3  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    2.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    3.5000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0  0  0  0\n  2  3  1  0  0  0  0\n  3  4  1  0  0  0  0\nM  END\n$$$$\nmzDraw\n  mzLab             2D\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n    0.5000    0.1000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\nM  END\n$$$$\n",
+        "smiles": "CCCC.O",
+        "std": "{\"format\":\"std/1\",\"checks\":[{\"key\":\"std.geom.atomOnBond\",\"grade\":\"error\",\"atoms\":[4],\"bonds\":[6]},{\"key\":\"std.geom.length\",\"grade\":\"info\",\"bonds\":[8]}]}",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"173.4pt\" height=\"71.4pt\" viewBox=\"0 0 173.4 71.4\" font-family=\"Arial, Helvetica, sans-serif\" stroke-linecap=\"round\" role=\"img\" aria-labelledby=\"t-7f61fb02 d-7f61fb02\" xml:lang=\"en\">\n<metadata id=\"mzdraw\">{\"format\":\"mzdraw/1\",\"next\":9,\"atoms\":[{\"id\":1,\"el\":\"C\",\"x\":0.0,\"y\":0.0},{\"id\":2,\"el\":\"C\",\"x\":1.0,\"y\":0.0},{\"id\":3,\"el\":\"C\",\"x\":2.0,\"y\":0.0},{\"id\":4,\"el\":\"O\",\"x\":0.5,\"y\":0.1},{\"id\":5,\"el\":\"C\",\"x\":3.5,\"y\":0.0}],\"bonds\":[{\"id\":6,\"a\":1,\"b\":2,\"o\":1},{\"id\":7,\"a\":2,\"b\":3,\"o\":1},{\"id\":8,\"a\":3,\"b\":5,\"o\":1}]}</metadata>\n<title id=\"t-7f61fb02\">C4H10 and H2O</title>\n<desc id=\"d-7f61fb02\">C4H10 and H2O.</desc>\n<line x1=\"34.2\" y1=\"37.2\" x2=\"64.2\" y2=\"37.2\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"64.2\" y1=\"37.2\" x2=\"94.2\" y2=\"37.2\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"94.2\" y1=\"37.2\" x2=\"139.2\" y2=\"37.2\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<text x=\"49.2\" y=\"34.2\" font-size=\"12\" fill=\"#c02020\" text-anchor=\"middle\" dominant-baseline=\"central\">O</text>\n<text x=\"53.4\" y=\"34.2\" font-size=\"12\" fill=\"#c02020\" text-anchor=\"start\" dominant-baseline=\"central\">H</text>\n<text x=\"61.8\" y=\"37.8\" font-size=\"8.4\" fill=\"#c02020\" text-anchor=\"start\" dominant-baseline=\"central\">2</text>\n</svg>\n"
+      },
+      "request": {
+        "log": [
+          {
+            "el": "C",
+            "id": 1,
+            "op": "atom.add",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "el": "C",
+            "id": 2,
+            "op": "atom.add",
+            "x": 1,
+            "y": 0
+          },
+          {
+            "el": "C",
+            "id": 3,
+            "op": "atom.add",
+            "x": 2,
+            "y": 0
+          },
+          {
+            "el": "O",
+            "id": 4,
+            "op": "atom.add",
+            "x": 0.5,
+            "y": 0.1
+          },
+          {
+            "el": "C",
+            "id": 5,
+            "op": "atom.add",
+            "x": 3.5,
+            "y": 0
+          },
+          {
+            "a": 1,
+            "b": 2,
+            "id": 6,
+            "o": 1,
+            "op": "bond.add"
+          },
+          {
+            "a": 2,
+            "b": 3,
+            "id": 7,
+            "o": 1,
+            "op": "bond.add"
+          },
+          {
+            "a": 3,
+            "b": 5,
+            "id": 8,
+            "o": 1,
+            "op": "bond.add"
+          }
+        ]
+      }
+    },
+    {
+      "name": "std-geom: a structure laid out from its SMILES has no geometry finding",
+      "out": {
+        "cdxml": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE CDXML SYSTEM \"http://www.camsoft.com/xml/cdxml.dtd\">\n<CDXML CreationProgram=\"mzDraw\" BondLength=\"30\">\n<fonttable><font id=\"3\" charset=\"iso-8859-1\" name=\"Arial\"/></fonttable>\n<page>\n<fragment id=\"1\">\n<n id=\"2\" p=\"51.14 30.00\" Element=\"8\" NumHydrogens=\"1\"><t><s font=\"3\" size=\"10\" face=\"0\">OH</s></t></n>\n<n id=\"3\" p=\"54.27 59.84\"/>\n<n id=\"4\" p=\"30.00 77.47\" Element=\"8\" NumHydrogens=\"0\"><t><s font=\"3\" size=\"10\" face=\"0\">O</s></t></n>\n<n id=\"5\" p=\"81.68 72.04\"/>\n<n id=\"6\" p=\"105.95 54.41\"/>\n<n id=\"7\" p=\"133.35 66.61\"/>\n<n id=\"8\" p=\"136.49 96.44\"/>\n<n id=\"9\" p=\"160.76 114.08\" Element=\"7\" NumHydrogens=\"1\"><t><s font=\"3\" size=\"10\" face=\"0\">NH</s></t></n>\n<n id=\"10\" p=\"151.49 142.61\"/>\n<n id=\"11\" p=\"121.49 142.61\"/>\n<n id=\"12\" p=\"112.22 114.08\"/>\n<n id=\"13\" p=\"84.81 101.87\"/>\n<b id=\"14\" B=\"2\" E=\"3\"/>\n<b id=\"15\" B=\"3\" E=\"4\" Order=\"2\"/>\n<b id=\"16\" B=\"3\" E=\"5\"/>\n<b id=\"17\" B=\"5\" E=\"6\"/>\n<b id=\"18\" B=\"5\" E=\"13\" Order=\"2\"/>\n<b id=\"19\" B=\"6\" E=\"7\" Order=\"2\"/>\n<b id=\"20\" B=\"7\" E=\"8\"/>\n<b id=\"21\" B=\"8\" E=\"9\"/>\n<b id=\"22\" B=\"8\" E=\"12\" Order=\"2\"/>\n<b id=\"23\" B=\"9\" E=\"10\"/>\n<b id=\"24\" B=\"10\" E=\"11\" Order=\"2\"/>\n<b id=\"25\" B=\"11\" E=\"12\"/>\n<b id=\"26\" B=\"12\" E=\"13\"/>\n</fragment>\n</page>\n</CDXML>\n",
+        "cml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<cml xmlns=\"http://www.xml-cml.org/schema\" xmlns:convention=\"http://www.xml-cml.org/convention/\" xmlns:mzdraw=\"https://freeesta.github.io/mzDraw/\" convention=\"convention:molecular\">\n<molecule id=\"m1\">\n<atomArray>\n<atom id=\"a1\" elementType=\"O\" x2=\"0.7045\" y2=\"1.8768\"/>\n<atom id=\"a2\" elementType=\"C\" x2=\"0.8090\" y2=\"0.8823\"/>\n<atom id=\"a3\" elementType=\"O\" x2=\"0.0000\" y2=\"0.2945\"/>\n<atom id=\"a4\" elementType=\"C\" x2=\"1.7225\" y2=\"0.4755\"/>\n<atom id=\"a5\" elementType=\"C\" x2=\"2.5316\" y2=\"1.0633\"/>\n<atom id=\"a6\" elementType=\"C\" x2=\"3.4451\" y2=\"0.6566\"/>\n<atom id=\"a7\" elementType=\"C\" x2=\"3.5497\" y2=\"-0.3379\"/>\n<atom id=\"a8\" elementType=\"N\" x2=\"4.3587\" y2=\"-0.9257\"/>\n<atom id=\"a9\" elementType=\"C\" x2=\"4.0497\" y2=\"-1.8768\"/>\n<atom id=\"a10\" elementType=\"C\" x2=\"3.0497\" y2=\"-1.8768\"/>\n<atom id=\"a11\" elementType=\"C\" x2=\"2.7407\" y2=\"-0.9257\"/>\n<atom id=\"a12\" elementType=\"C\" x2=\"1.8271\" y2=\"-0.5190\"/>\n</atomArray>\n<bondArray>\n<bond id=\"b1\" atomRefs2=\"a1 a2\" order=\"S\"/>\n<bond id=\"b2\" atomRefs2=\"a2 a3\" order=\"D\"/>\n<bond id=\"b3\" atomRefs2=\"a2 a4\" order=\"S\"/>\n<bond id=\"b4\" atomRefs2=\"a4 a5\" order=\"S\"/>\n<bond id=\"b5\" atomRefs2=\"a4 a12\" order=\"D\"/>\n<bond id=\"b6\" atomRefs2=\"a5 a6\" order=\"D\"/>\n<bond id=\"b7\" atomRefs2=\"a6 a7\" order=\"S\"/>\n<bond id=\"b8\" atomRefs2=\"a7 a8\" order=\"S\"/>\n<bond id=\"b9\" atomRefs2=\"a7 a11\" order=\"D\"/>\n<bond id=\"b10\" atomRefs2=\"a8 a9\" order=\"S\"/>\n<bond id=\"b11\" atomRefs2=\"a9 a10\" order=\"D\"/>\n<bond id=\"b12\" atomRefs2=\"a10 a11\" order=\"S\"/>\n<bond id=\"b13\" atomRefs2=\"a11 a12\" order=\"S\"/>\n</bondArray>\n</molecule>\n</cml>\n",
+        "ket": "{\"root\":{\"nodes\":[{\"$ref\":\"mol0\"}]},\"mol0\":{\"type\":\"molecule\",\"atoms\":[{\"label\":\"O\",\"location\":[0.7045,1.8768,0]},{\"label\":\"C\",\"location\":[0.809,0.8823,0]},{\"label\":\"O\",\"location\":[0.0,0.2945,0]},{\"label\":\"C\",\"location\":[1.7225,0.4755,0]},{\"label\":\"C\",\"location\":[2.5316,1.0633,0]},{\"label\":\"C\",\"location\":[3.4451,0.6566,0]},{\"label\":\"C\",\"location\":[3.5497,-0.3379,0]},{\"label\":\"N\",\"location\":[4.3587,-0.9257,0]},{\"label\":\"C\",\"location\":[4.0497,-1.8768,0]},{\"label\":\"C\",\"location\":[3.0497,-1.8768,0]},{\"label\":\"C\",\"location\":[2.7407,-0.9257,0]},{\"label\":\"C\",\"location\":[1.8271,-0.519,0]}],\"bonds\":[{\"type\":1,\"atoms\":[0,1]},{\"type\":2,\"atoms\":[1,2]},{\"type\":1,\"atoms\":[1,3]},{\"type\":1,\"atoms\":[3,4]},{\"type\":2,\"atoms\":[3,11]},{\"type\":2,\"atoms\":[4,5]},{\"type\":1,\"atoms\":[5,6]},{\"type\":1,\"atoms\":[6,7]},{\"type\":2,\"atoms\":[6,10]},{\"type\":1,\"atoms\":[7,8]},{\"type\":2,\"atoms\":[8,9]},{\"type\":1,\"atoms\":[9,10]},{\"type\":1,\"atoms\":[10,11]}]}}",
+        "log": "[{\"op\":\"atom.add\",\"id\":1,\"el\":\"O\",\"x\":0.7045,\"y\":1.8768},{\"op\":\"atom.add\",\"id\":2,\"el\":\"C\",\"x\":0.809,\"y\":0.8823},{\"op\":\"atom.add\",\"id\":3,\"el\":\"O\",\"x\":0.0,\"y\":0.2945},{\"op\":\"atom.add\",\"id\":4,\"el\":\"C\",\"x\":1.7225,\"y\":0.4755},{\"op\":\"atom.add\",\"id\":5,\"el\":\"C\",\"x\":2.5316,\"y\":1.0633},{\"op\":\"atom.add\",\"id\":6,\"el\":\"C\",\"x\":3.4451,\"y\":0.6566},{\"op\":\"atom.add\",\"id\":7,\"el\":\"C\",\"x\":3.5497,\"y\":-0.3379},{\"op\":\"atom.add\",\"id\":8,\"el\":\"N\",\"x\":4.3587,\"y\":-0.9257},{\"op\":\"atom.add\",\"id\":9,\"el\":\"C\",\"x\":4.0497,\"y\":-1.8768},{\"op\":\"atom.add\",\"id\":10,\"el\":\"C\",\"x\":3.0497,\"y\":-1.8768},{\"op\":\"atom.add\",\"id\":11,\"el\":\"C\",\"x\":2.7407,\"y\":-0.9257},{\"op\":\"atom.add\",\"id\":12,\"el\":\"C\",\"x\":1.8271,\"y\":-0.519},{\"op\":\"bond.add\",\"id\":13,\"a\":1,\"b\":2,\"o\":1},{\"op\":\"bond.add\",\"id\":14,\"a\":2,\"b\":3,\"o\":2},{\"op\":\"bond.add\",\"id\":15,\"a\":2,\"b\":4,\"o\":1},{\"op\":\"bond.add\",\"id\":16,\"a\":4,\"b\":5,\"o\":1},{\"op\":\"bond.add\",\"id\":17,\"a\":4,\"b\":12,\"o\":2},{\"op\":\"bond.add\",\"id\":18,\"a\":5,\"b\":6,\"o\":2},{\"op\":\"bond.add\",\"id\":19,\"a\":6,\"b\":7,\"o\":1},{\"op\":\"bond.add\",\"id\":20,\"a\":7,\"b\":8,\"o\":1},{\"op\":\"bond.add\",\"id\":21,\"a\":7,\"b\":11,\"o\":2},{\"op\":\"bond.add\",\"id\":22,\"a\":8,\"b\":9,\"o\":1},{\"op\":\"bond.add\",\"id\":23,\"a\":9,\"b\":10,\"o\":2},{\"op\":\"bond.add\",\"id\":24,\"a\":10,\"b\":11,\"o\":1},{\"op\":\"bond.add\",\"id\":25,\"a\":11,\"b\":12,\"o\":1}]",
+        "molfile": "mzDraw\n  mzLab             2D\n\n 12 13  0  0  0  0  0  0  0  0999 V2000\n    0.7045    1.8768    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n    0.8090    0.8823    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    0.0000    0.2945    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n    1.7225    0.4755    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    2.5316    1.0633    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    3.4451    0.6566    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    3.5497   -0.3379    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    4.3587   -0.9257    0.0000 N   0  0  0  0  0  0  0  0  0  0  0  0\n    4.0497   -1.8768    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    3.0497   -1.8768    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    2.7407   -0.9257    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.8271   -0.5190    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0  0  0  0\n  2  3  2  0  0  0  0\n  2  4  1  0  0  0  0\n  4  5  1  0  0  0  0\n  4 12  2  0  0  0  0\n  5  6  2  0  0  0  0\n  6  7  1  0  0  0  0\n  7  8  1  0  0  0  0\n  7 11  2  0  0  0  0\n  8  9  1  0  0  0  0\n  9 10  2  0  0  0  0\n 10 11  1  0  0  0  0\n 11 12  1  0  0  0  0\nM  END\n",
+        "molfile-v3000": "mzDraw\n  mzLab             2D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 12 13 0 0 0\nM  V30 BEGIN ATOM\nM  V30 1 O 0.704500 1.876800 0.000000 0\nM  V30 2 C 0.809000 0.882300 0.000000 0\nM  V30 3 O 0.000000 0.294500 0.000000 0\nM  V30 4 C 1.722500 0.475500 0.000000 0\nM  V30 5 C 2.531600 1.063300 0.000000 0\nM  V30 6 C 3.445100 0.656600 0.000000 0\nM  V30 7 C 3.549700 -0.337900 0.000000 0\nM  V30 8 N 4.358700 -0.925700 0.000000 0\nM  V30 9 C 4.049700 -1.876800 0.000000 0\nM  V30 10 C 3.049700 -1.876800 0.000000 0\nM  V30 11 C 2.740700 -0.925700 0.000000 0\nM  V30 12 C 1.827100 -0.519000 0.000000 0\nM  V30 END ATOM\nM  V30 BEGIN BOND\nM  V30 1 1 1 2\nM  V30 2 2 2 3\nM  V30 3 1 2 4\nM  V30 4 1 4 5\nM  V30 5 2 4 12\nM  V30 6 2 5 6\nM  V30 7 1 6 7\nM  V30 8 1 7 8\nM  V30 9 2 7 11\nM  V30 10 1 8 9\nM  V30 11 2 9 10\nM  V30 12 1 10 11\nM  V30 13 1 11 12\nM  V30 END BOND\nM  V30 END CTAB\nM  END\n",
+        "mzdraw": "{\"format\":\"mzdraw/1\",\"next\":26,\"atoms\":[{\"id\":1,\"el\":\"O\",\"x\":0.7045,\"y\":1.8768},{\"id\":2,\"el\":\"C\",\"x\":0.809,\"y\":0.8823},{\"id\":3,\"el\":\"O\",\"x\":0.0,\"y\":0.2945},{\"id\":4,\"el\":\"C\",\"x\":1.7225,\"y\":0.4755},{\"id\":5,\"el\":\"C\",\"x\":2.5316,\"y\":1.0633},{\"id\":6,\"el\":\"C\",\"x\":3.4451,\"y\":0.6566},{\"id\":7,\"el\":\"C\",\"x\":3.5497,\"y\":-0.3379},{\"id\":8,\"el\":\"N\",\"x\":4.3587,\"y\":-0.9257},{\"id\":9,\"el\":\"C\",\"x\":4.0497,\"y\":-1.8768},{\"id\":10,\"el\":\"C\",\"x\":3.0497,\"y\":-1.8768},{\"id\":11,\"el\":\"C\",\"x\":2.7407,\"y\":-0.9257},{\"id\":12,\"el\":\"C\",\"x\":1.8271,\"y\":-0.519}],\"bonds\":[{\"id\":13,\"a\":1,\"b\":2,\"o\":1},{\"id\":14,\"a\":2,\"b\":3,\"o\":2},{\"id\":15,\"a\":2,\"b\":4,\"o\":1},{\"id\":16,\"a\":4,\"b\":5,\"o\":1},{\"id\":17,\"a\":4,\"b\":12,\"o\":2},{\"id\":18,\"a\":5,\"b\":6,\"o\":2},{\"id\":19,\"a\":6,\"b\":7,\"o\":1},{\"id\":20,\"a\":7,\"b\":8,\"o\":1},{\"id\":21,\"a\":7,\"b\":11,\"o\":2},{\"id\":22,\"a\":8,\"b\":9,\"o\":1},{\"id\":23,\"a\":9,\"b\":10,\"o\":2},{\"id\":24,\"a\":10,\"b\":11,\"o\":1},{\"id\":25,\"a\":11,\"b\":12,\"o\":1}]}",
+        "sdf": "mzDraw\n  mzLab             2D\n\n 12 13  0  0  0  0  0  0  0  0999 V2000\n    0.7045    1.8768    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n    0.8090    0.8823    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    0.0000    0.2945    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0\n    1.7225    0.4755    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    2.5316    1.0633    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    3.4451    0.6566    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    3.5497   -0.3379    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    4.3587   -0.9257    0.0000 N   0  0  0  0  0  0  0  0  0  0  0  0\n    4.0497   -1.8768    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    3.0497   -1.8768    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    2.7407   -0.9257    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.8271   -0.5190    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0  0  0  0\n  2  3  2  0  0  0  0\n  2  4  1  0  0  0  0\n  4  5  1  0  0  0  0\n  4 12  2  0  0  0  0\n  5  6  2  0  0  0  0\n  6  7  1  0  0  0  0\n  7  8  1  0  0  0  0\n  7 11  2  0  0  0  0\n  8  9  1  0  0  0  0\n  9 10  2  0  0  0  0\n 10 11  1  0  0  0  0\n 11 12  1  0  0  0  0\nM  END\n$$$$\n",
+        "smiles": "OC(=O)C=1C=CC=2NC=CC2C1",
+        "std": "{\"format\":\"std/1\",\"checks\":[]}",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"199.16pt\" height=\"181.01pt\" viewBox=\"0 0 199.16 181.01\" font-family=\"Arial, Helvetica, sans-serif\" stroke-linecap=\"round\" role=\"img\" aria-labelledby=\"t-7a2dfa50 d-7a2dfa50\" xml:lang=\"en\">\n<metadata id=\"mzdraw\">{\"format\":\"mzdraw/1\",\"next\":26,\"atoms\":[{\"id\":1,\"el\":\"O\",\"x\":0.7045,\"y\":1.8768},{\"id\":2,\"el\":\"C\",\"x\":0.809,\"y\":0.8823},{\"id\":3,\"el\":\"O\",\"x\":0.0,\"y\":0.2945},{\"id\":4,\"el\":\"C\",\"x\":1.7225,\"y\":0.4755},{\"id\":5,\"el\":\"C\",\"x\":2.5316,\"y\":1.0633},{\"id\":6,\"el\":\"C\",\"x\":3.4451,\"y\":0.6566},{\"id\":7,\"el\":\"C\",\"x\":3.5497,\"y\":-0.3379},{\"id\":8,\"el\":\"N\",\"x\":4.3587,\"y\":-0.9257},{\"id\":9,\"el\":\"C\",\"x\":4.0497,\"y\":-1.8768},{\"id\":10,\"el\":\"C\",\"x\":3.0497,\"y\":-1.8768},{\"id\":11,\"el\":\"C\",\"x\":2.7407,\"y\":-0.9257},{\"id\":12,\"el\":\"C\",\"x\":1.8271,\"y\":-0.519}],\"bonds\":[{\"id\":13,\"a\":1,\"b\":2,\"o\":1},{\"id\":14,\"a\":2,\"b\":3,\"o\":2},{\"id\":15,\"a\":2,\"b\":4,\"o\":1},{\"id\":16,\"a\":4,\"b\":5,\"o\":1},{\"id\":17,\"a\":4,\"b\":12,\"o\":2},{\"id\":18,\"a\":5,\"b\":6,\"o\":2},{\"id\":19,\"a\":6,\"b\":7,\"o\":1},{\"id\":20,\"a\":7,\"b\":8,\"o\":1},{\"id\":21,\"a\":7,\"b\":11,\"o\":2},{\"id\":22,\"a\":8,\"b\":9,\"o\":1},{\"id\":23,\"a\":9,\"b\":10,\"o\":2},{\"id\":24,\"a\":10,\"b\":11,\"o\":1},{\"id\":25,\"a\":11,\"b\":12,\"o\":1}]}</metadata>\n<title id=\"t-7a2dfa50\">C9H7NO2</title>\n<desc id=\"d-7a2dfa50\">C9H7NO2.</desc>\n<line x1=\"56.11\" y1=\"41.6\" x2=\"58.47\" y2=\"64.04\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"57.32\" y1=\"62.46\" x2=\"39.07\" y2=\"75.72\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"59.62\" y1=\"65.61\" x2=\"41.37\" y2=\"78.87\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"58.47\" y1=\"64.04\" x2=\"85.88\" y2=\"76.24\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"85.88\" y1=\"76.24\" x2=\"110.15\" y2=\"58.6\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"85.88\" y1=\"76.24\" x2=\"89.01\" y2=\"106.07\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"90.13\" y1=\"79.41\" x2=\"92.52\" y2=\"102.09\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"110.15\" y1=\"58.6\" x2=\"137.55\" y2=\"70.81\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"111.85\" y1=\"63.63\" x2=\"132.68\" y2=\"72.9\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"137.55\" y1=\"70.81\" x2=\"140.69\" y2=\"100.64\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"140.69\" y1=\"100.64\" x2=\"158.94\" y2=\"113.9\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"140.69\" y1=\"100.64\" x2=\"116.42\" y2=\"118.28\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"135.49\" y1=\"99.6\" x2=\"117.04\" y2=\"113\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"162.66\" y1=\"125.35\" x2=\"155.69\" y2=\"146.81\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"155.69\" y1=\"146.81\" x2=\"125.69\" y2=\"146.81\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"152.09\" y1=\"142.91\" x2=\"129.29\" y2=\"142.91\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"125.69\" y1=\"146.81\" x2=\"116.42\" y2=\"118.28\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<line x1=\"116.42\" y1=\"118.28\" x2=\"89.01\" y2=\"106.07\" stroke=\"#000000\" stroke-width=\"1.35\"/>\n<text x=\"55.33\" y=\"34.2\" font-size=\"12\" fill=\"#c02020\" text-anchor=\"middle\" dominant-baseline=\"central\">O</text>\n<text x=\"42.74\" y=\"34.2\" font-size=\"12\" fill=\"#c02020\" text-anchor=\"start\" dominant-baseline=\"central\">H</text>\n<text x=\"34.2\" y=\"81.67\" font-size=\"12\" fill=\"#c02020\" text-anchor=\"middle\" dominant-baseline=\"central\">O</text>\n<text x=\"164.96\" y=\"118.28\" font-size=\"12\" fill=\"#2040c0\" text-anchor=\"middle\" dominant-baseline=\"central\">N</text>\n<text x=\"169.16\" y=\"118.28\" font-size=\"12\" fill=\"#2040c0\" text-anchor=\"start\" dominant-baseline=\"central\">H</text>\n</svg>\n"
+      },
+      "request": {
+        "import": "OC(=O)c1ccc2[nH]ccc2c1"
+      }
+    }
+  ],
+  "results": [
+    {
+      "name": "std-geom: expect std none is false on a clash and the detail names the keys",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":false,\"created\":{\"atoms\":[1,2,3,4,5],\"bonds\":[6,7,8]},\"removed\":{},\"dirty\":true,\"expect\":[{\"check\":{\"std\":\"none\"},\"ok\":false,\"detail\":\"std/1 reports std.geom.atomOnBond, std.geom.length\"},{\"check\":{\"std_absent\":[\"std.geom.atomClash\"]},\"ok\":true,\"detail\":\"\"},{\"check\":{\"std_absent\":[\"std.geom.atomOnBond\",\"std.geom.length\"]},\"ok\":false,\"detail\":\"std/1 reports std.geom.atomOnBond, std.geom.length\"}]}",
+      "request": {
+        "expect": [
+          {
+            "std": "none"
+          },
+          {
+            "std_absent": [
+              "std.geom.atomClash"
+            ]
+          },
+          {
+            "std_absent": [
+              "std.geom.atomOnBond",
+              "std.geom.length"
+            ]
+          }
+        ],
+        "log": [
+          {
+            "el": "C",
+            "id": 1,
+            "op": "atom.add",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "el": "C",
+            "id": 2,
+            "op": "atom.add",
+            "x": 1,
+            "y": 0
+          },
+          {
+            "el": "C",
+            "id": 3,
+            "op": "atom.add",
+            "x": 2,
+            "y": 0
+          },
+          {
+            "el": "O",
+            "id": 4,
+            "op": "atom.add",
+            "x": 0.5,
+            "y": 0.1
+          },
+          {
+            "el": "C",
+            "id": 5,
+            "op": "atom.add",
+            "x": 3.5,
+            "y": 0
+          },
+          {
+            "a": 1,
+            "b": 2,
+            "id": 6,
+            "o": 1,
+            "op": "bond.add"
+          },
+          {
+            "a": 2,
+            "b": 3,
+            "id": 7,
+            "o": 1,
+            "op": "bond.add"
+          },
+          {
+            "a": 3,
+            "b": 5,
+            "id": 8,
+            "o": 1,
+            "op": "bond.add"
+          }
+        ],
+        "out": "std"
+      }
+    },
+    {
+      "name": "std-geom: the report after moving the atom off the bond is empty of collisions",
+      "out": "{\"format\":\"draw-result/1\",\"id\":0,\"ok\":true,\"out\":\"{\\\"format\\\":\\\"std/1\\\",\\\"checks\\\":[{\\\"key\\\":\\\"std.geom.length\\\",\\\"grade\\\":\\\"info\\\",\\\"bonds\\\":[8]}]}\",\"created\":{\"atoms\":[1,2,3,4,5],\"bonds\":[6,7,8]},\"removed\":{},\"dirty\":true}",
+      "request": {
+        "log": [
+          {
+            "el": "C",
+            "id": 1,
+            "op": "atom.add",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "el": "C",
+            "id": 2,
+            "op": "atom.add",
+            "x": 1,
+            "y": 0
+          },
+          {
+            "el": "C",
+            "id": 3,
+            "op": "atom.add",
+            "x": 2,
+            "y": 0
+          },
+          {
+            "el": "O",
+            "id": 4,
+            "op": "atom.add",
+            "x": 0.5,
+            "y": 0.1
+          },
+          {
+            "el": "C",
+            "id": 5,
+            "op": "atom.add",
+            "x": 3.5,
+            "y": 0
+          },
+          {
+            "a": 1,
+            "b": 2,
+            "id": 6,
+            "o": 1,
+            "op": "bond.add"
+          },
+          {
+            "a": 2,
+            "b": 3,
+            "id": 7,
+            "o": 1,
+            "op": "bond.add"
+          },
+          {
+            "a": 3,
+            "b": 5,
+            "id": 8,
+            "o": 1,
+            "op": "bond.add"
+          },
+          {
+            "atoms": [
+              4
+            ],
+            "dx": 0,
+            "dy": 0.8,
+            "op": "move"
+          }
+        ],
+        "out": "std",
+        "report": true
+      }
+    }
+  ]
+}

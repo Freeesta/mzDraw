@@ -42,7 +42,7 @@ Checked against `main` at `8241b92` (2026-12-01). Prompt files: 109. MERGED 52, 
 | `arch-cd-25-curved-arrows` | Electron-pushing curved arrows anchored to atoms, bonds and lone pairs | MERGED | PR #116, `7534f9f`; built/curved-arrows.md | arch-web-13 (arrow kinds) if merged | - |
 | `arch-cd-26-history-panel` | History panel: every step of the session, jump back to any | MERGED | PR #113, `13101ed`; built/history-panel.md | nothing | - |
 | `arch-std-01-std-report-stereo` | conformance report `std/1`, stereo checks | MERGED | PR #46, `89011cc`; built/std-stereo.md; `conform.rs` | - | - |
-| `arch-std-02-std-report-geometry` | conformance report, geometry and label checks | QUEUED | no merged commit or built note names it | - | - |
+| `arch-std-02-std-report-geometry` | conformance report, geometry and label checks | PARTLY BUILT | `atomClash`, `atomOnBond`, `crossing`, `length` are built (built/std-geom-collisions.md); left: `labelClash`, `std.label.chargeHidden`, the e2e of a drag | - | - |
 | `arch-std-03-palette-contrast` | element palettes with tested contrast, dark background | QUEUED | no merged commit or built note names it | - | UI-2 PR 3 (#64, built/tokens.md) is the prerequisite and is not this prompt |
 | `arch-std-04-svg-accessible` | saved SVG with a text alternative | MERGED | PR #40, `fb46a0b`; built/svg-text-alternative.md | - | - |
 | `arch-std-05-drag-free-editing` | move, rotate and select without dragging | MERGED | PR #44, `37369ca`; built/drag-free-editing.md | - | - |
@@ -248,3 +248,4 @@ Work that is named in `docs/plan/backlog.md` or in a "Not built" line of `docs/b
 | rdkit-compare: small style options (canonical orientation, background colour, element palettes, D/T labels, chiral flag, a wedge on a centre that is not stereogenic) | study rank 18, F7, matrix #12 #13 #56 #58 | QUEUED | one row; split when one is taken |
 | rdkit-compare: guard test for the spacing of separate pieces (salt, phosphate of the comparison set) so a layout change cannot lose it | study §5, matrix #11 | QUEUED | test-only |
 | import cap lower / worker: the cap is 8,000 atoms (the floor existing tests and goldens allow: 5,001 in `props.rs`, 6,001 in `tp-lens.json`), and a record without coordinates and rich in fused rings still takes seconds in the layout of `mzlab-mol` at the cap, in the page's own thread; lower the cap (those two change) or import in a worker | built note `import-cap.md` | QUEUED | owner decision |
+| tp-10 hydrolysis: the new OH of the acid is put on the spot of the oxygen of the alcohol (`std.geom.atomClash` on the golden case "hydrolysis of an ester bond", `tp-steps.json`, atoms 38 and 57); the two pieces should be drawn apart | found by built/std-geom-collisions.md | QUEUED | moves the golden of that case |

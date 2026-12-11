@@ -36,6 +36,7 @@ pub mod editor_touch;
 pub mod feedback;
 pub mod formats;
 pub mod geom;
+pub mod geomcheck;
 pub mod grid;
 pub mod hotkeys;
 pub mod ink;
