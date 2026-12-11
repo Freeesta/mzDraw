@@ -2500,10 +2500,10 @@ try {
     await pg.focus("#d2-canvas"); await pg.keyboard.press("Escape"); await want(pg, { selected: 0 });
     await pg.keyboard.press("Control+z"); await want(pg, { atoms: 2, bonds: 1, std: 0 });      // the line goes with the wedge
   });
-  await step("geometry checks: two atoms drawn on one spot give a line of grade error; Enter on it and a click on it select the two atoms; undo takes the line away", async () => {
+  await step("geometry checks: two atoms drawn on one spot give a line of grade error; Enter on it and a click on it select the two atoms; the line goes with the atoms and comes back with undo", async () => {
     await tool(pg, "clear"); await want(pg, { atoms: 0, std: 0 });
     const clash = { format: "mzdraw/1", next: 4, atoms: [{ id: 1, el: "C", x: 0, y: 0 }, { id: 2, el: "O", x: 0.1, y: 0 }, { id: 3, el: "C", x: 2, y: 0 }], bonds: [], objects: [] };
-    await pg.evaluate(t => /** @type {any} */ (window).MZDRAW.open(t), JSON.stringify(clash)); await tool(pg, "fit"); await want(pg, { atoms: 3, std: 1 });
+    await pg.evaluate(t => /** @type {any} */ (window).MZDRAW.open(t), JSON.stringify(clash)); await tool(pg, "fit"); await tool(pg, "select"); await want(pg, { atoms: 3, std: 1 });       // (the page repaints on the next command)
     if (!(await pg.evaluate("document.querySelector('#d2-std').open"))) await pg.click("#d2-std summary");
     eq(await pg.locator("#d2-std-list button").getAttribute("data-key"), "std.geom.atomClash");
     eq(await pg.innerText("#d2-std-list button"), (await pg.evaluate("I18N.t('draw2.std.grade.error')")) + " " + (await pg.evaluate("I18N.t('draw2.std.geom.atomClash', { n: 1 })")));
@@ -2514,7 +2514,9 @@ try {
     await pg.focus("#d2-canvas"); await pg.keyboard.press("Escape"); await want(pg, { selected: 0 });
     await pg.click("#d2-std-list button"); await want(pg, { selected: 2 });
     await pg.focus("#d2-canvas"); await pg.keyboard.press("Escape"); await want(pg, { selected: 0 });
-    await pg.keyboard.press("Control+z"); await want(pg, { atoms: 0, std: 0 });                                 // the line goes with the drawing
+    await pg.keyboard.press("Control+a"); await want(pg, { selected: 3 });
+    await pg.keyboard.press("Delete"); await want(pg, { atoms: 0, std: 0 });                                    // the line goes with the atoms
+    await pg.keyboard.press("Control+z"); await want(pg, { atoms: 3, std: 1 });                                 // and comes back with them
   });
   await step("binary CDX: a file opened by the keyboard (focus on Open, Enter) is read, a cut one is refused in words", async () => {
     await tool(pg, "clear"); await want(pg, { atoms: 0 });

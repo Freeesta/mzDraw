@@ -1,6 +1,6 @@
 # Geometry checks of the report `std/1` (collisions), built
 
-(part of arch-std-02; `crates/mzdraw/src/geomcheck.rs`, joined to the report in `conform.rs`; section "Drawing checks" of docs/mzdraw.md; tests `crates/mzdraw/tests/conform.rs`; golden cases `tests/data/log/std-geom.json`; texts `draw2.std.geom.*` in `web/lang/mzdraw.js`.)
+(part of arch-std-02; `crates/mzdraw/src/geomcheck.rs`, joined to the report in `conform.rs`; section "Drawing checks" of docs/mzdraw.md; tests `crates/mzdraw/tests/conform.rs`; golden cases `tests/data/log/std-geom.json`; texts `draw2.std.geom.*` in `web/lang/mzdraw.js`. Screenshot at deviceScaleFactor 2: `docs/shots/std-geom-clash.png`.)
 
 Four checks say, with ids, what collides in a drawing, so a caller that cannot see the picture (an agent on the CLI route) reads the collision and moves the atoms:
 
@@ -20,5 +20,5 @@ The flaw sheet (`tests/data/flaw_sheet.smi`, laid out by `mzlab-mol`) gives no g
 Not built:
 - `std.geom.labelClash` (two label boxes overlapping, a label crossed by a bond) and `std.label.chargeHidden`: they need the label boxes of `scene.rs` shared with the report. `atomOnBond` covers the centre of a label, not its width.
 - A crossing is said also when `style.crossing_gap` draws the gap (the study exempts a gapped crossing).
-- The e2e drags no atom onto another: it opens a drawing with a clash and reads the panel with the keyboard and the mouse.
+- The e2e drags no atom onto another: it opens a drawing with a clash, reads the panel with the keyboard and the mouse, deletes the atoms and undoes that.
 - The stereo checks of the same report are still far from linear (a lattice of 500 four-bonded atoms takes 0.4 s in a release build, all of it outside this module); the digest keeps its cap of 1000 atoms for that reason.
